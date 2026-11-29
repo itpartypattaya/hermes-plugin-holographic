@@ -2083,6 +2083,8 @@ class HolographicMemoryProvider(MemoryProvider):
         # is the plugin's own, set below when absolute_dates dates the text (Codex review of PR #162)
         drop = {"_as_written"} | ({"category"} if tool_name == "fact_store" and args.get("category") == ""
                                   and args.get("action") in _DECLARING_ACTIONS else set())
+        # a null number is none given: min_trust / limit null raised TypeError in search, list, probe (after 0.33.3)
+        drop |= {k for k in _NUMBER_ARGUMENTS.get(tool_name, {}) if k in args and args[k] is None}
         if drop & args.keys():
             args = {k: v for k, v in args.items() if k not in drop}
         if args.get("origin") not in (None, "", *ORIGINS):
@@ -2519,6 +2521,9 @@ class HolographicMemoryProvider(MemoryProvider):
         if tags is not None and not isinstance(tags, str):  # a list raised AttributeError (review 2026-11-29)
             return (f"tags must be one string of comma-separated labels (got {type(tags).__name__}); a list of "
                     "words goes in keywords")
+        if tags is not None and (tags.startswith(_KW_MARK) or "\n" + _KW_MARK in tags):
+            # the mark keywords are stored under: such tags read back as keywords, and a change dropped them
+            return f"tags must not start a line with \"{_KW_MARK.strip()}\"; words for search go in keywords"
         tags = tags or ""
         keywords = ", ".join(_keywords(a.get("keywords")))  # a comma inside one keyword splits it once stored
         for field, values in (("keywords", (keywords, " ".join(keywords.replace(",", " ").split()))),

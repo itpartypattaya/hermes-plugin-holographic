@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Undoing an end does not bring back the text of a merged copy.** `add` refuses an ended fact's text, but another
+  fact could change into it and be merged into a third; `revert` of the end then made a second fact say what the
+  merge had kept. It is refused now, as for a revert of a change since 0.33.3.
+- **A null number is the default:** `min_trust: null` or `limit: null` in search, list, probe and related answered
+  "failed (TypeError)" (the same as `trust_delta: null` before 0.33.3).
+- **Tags that start a line with `keywords: ` are refused:** they read back as the agent's keywords (the mark they are
+  stored under), and a change dropped them. Tags that only mention the word are stored as before.
+
 ## 0.33.3 — 2026-11-29
 
 ### Fixed

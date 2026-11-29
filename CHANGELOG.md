@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **`review` lists the facts recall skips, at the floor you configured** (issue #159, reported by magicbluesmoke). It
+  listed facts below a fixed 0.3, so with `min_trust_threshold` at 0.45 a fact at 0.4 was not recalled and not
+  listed as low trust. It now uses the threshold, or a `min_trust` given with the call, as search does; a fact
+  exactly at the floor is still recalled and is not listed for low trust (it can still be listed for another
+  reason, such as never recalled). The other way round too: with the threshold below 0.3, facts between it and 0.3
+  are recalled and leave the low-trust list. The reason reads "low trust (below the recall floor)" instead of
+  "rated unhelpful": no vote is recorded, and a fact can be stored low. The memory map's `low_trust` mark keeps 0.3.
+- **The unhelpful vote that takes a fact out of recall says so.** Three such votes take a default fact (0.5) below
+  0.3 without a word; the answer to that vote now carries a `hint`: recall no longer returns the fact, and
+  `update {fact_id, trust_delta}` raises it (recall never shows the fact again, so nothing prompts a helpful vote). Other votes
+  answer as before.
+
 ## 0.33.2 — 2026-11-28
 
 ### Fixed

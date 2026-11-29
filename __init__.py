@@ -162,9 +162,11 @@ FACT_STORE_SCHEMA = {
                                         "filter by a category an older release stored."},
             "tags": {"type": "string", "description": "Comma-separated tags."},
             "trust_delta": {"type": "number", "description": "Trust adjustment for 'update'."},
-            "min_trust": {"type": "number", "description": "Minimum trust filter. Default: the min_trust_threshold "
-                                                          "setting (0.3) for search, probe, related and reason; 0 (every "
-                                                          "fact) for list, export and contradict."},
+            "min_trust": {"type": "number", "description": "Minimum trust filter; for review the other way round: "
+                                                          "facts below it are listed as low trust. Default: the "
+                                                          "min_trust_threshold setting (0.3) for search, probe, related, "
+                                                          "reason and review; 0 (every fact) for list, export and "
+                                                          "contradict."},
             "limit": {"type": "integer", "description": "Max results (default: 10, at most 100)."},
         },
         "required": ["action"],
@@ -2654,7 +2656,7 @@ class HolographicMemoryProvider(MemoryProvider):
     def _review(self, a: dict) -> str:
         """Clean-up candidates: facts (low trust, never recalled, unconfirmed inferences, near-duplicates) and, apart
         from them, names guessed from one fact that nobody confirmed in 60 days (0.16.0)."""
-        facts = self._retriever.review(limit=_limit(a))
+        facts = self._retriever.review(limit=_limit(a), min_trust=self._trust_floor(a))  # what recall skips (#159)
         names = self._store.stale_provisional_entities(limit=_limit(a))
         aliases = self._store.unconfirmed_text_aliases(limit=_limit(a))
         result = {"candidates": facts, "count": len(facts), "entity_candidates": names, "alias_candidates": aliases}
@@ -3052,8 +3054,16 @@ class HolographicMemoryProvider(MemoryProvider):
         if a["action"] == "confirmed":  # the person said again, or agreed, that it is so (0.15.0)
             return self._fact_call(a, lambda fact_id: _dumps(
                 self._store.record_confirmation(fact_id, self._source("feedback"))))
-        return self._fact_call(a, lambda fact_id: _dumps(
-            self._store.record_feedback(fact_id, helpful=a["action"] == "helpful")))
+        def vote(fact_id: int) -> str:
+            result = self._store.record_feedback(fact_id, helpful=a["action"] == "helpful")
+            # The vote that takes a fact below the recall floor says so (#159): recall never shows it again, so
+            # nothing prompts a helpful vote later, and the way back has to be named here.
+            if result["new_trust"] < self._min_trust <= result["old_trust"]:
+                result["hint"] = (f"This vote took the fact below the recall floor (min_trust_threshold "
+                                  f"{self._min_trust}): recall at that floor no longer returns it. If it still holds, raise it "
+                                  f"with update {{fact_id, trust_delta}}; review lists the facts below the floor.")
+            return _dumps(result)
+        return self._fact_call(a, vote)
 
     def _stats(self, a: dict) -> str:
         """What is in the store and whether recall works: counts, categories, how many facts were ever recalled."""

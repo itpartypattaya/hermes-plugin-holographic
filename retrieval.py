@@ -1360,17 +1360,23 @@ class FactRetriever:
             out[r["fact_id"]] = entry
         return sorted(out.values(), key=lambda e: e["word_overlap"], reverse=True)[:limit]
 
-    def review(self, limit: int = 20, stale_days: int = 60) -> list[dict]:
+    def review(self, limit: int = 20, stale_days: int = 60, min_trust: float = 0.3) -> list[dict]:
         """Clean-up candidates with a reason each: low trust; never recalled and older than *stale_days*; a
-        near-duplicate of a more trusted fact. Advisory: nothing is removed."""
+        near-duplicate of a more trusted fact. Advisory: nothing is removed.
+
+        Low trust is below *min_trust*, the floor recall uses (`trust_score >= min_trust`): the provider passes its
+        min_trust_threshold, so at that floor the low-trust list is exactly what recall skips (#159; a literal 0.3 left
+        a raised threshold's evictions unlisted). A caller's own *min_trust* moves the line for that call only. "Below the recall floor", not "rated unhelpful": no vote is recorded, and a
+        fact can be stored low."""
         out, seen = [], set()
         def add(fact, reason):
             if fact["fact_id"] not in seen:
                 seen.add(fact["fact_id"])
                 out.append({"fact_id": fact["fact_id"], "content": fact["content"], "trust_score": fact["trust_score"],
                             "retrieval_count": fact["retrieval_count"], "reason": reason})
-        for fact in self.store.read(f"SELECT {_FACT_COLUMNS} FROM facts WHERE trust_score < 0.3 ORDER BY trust_score LIMIT ?", (limit,)):
-            add(dict(fact), "low trust (rated unhelpful)")
+        for fact in self.store.read(f"SELECT {_FACT_COLUMNS} FROM facts WHERE trust_score < ? ORDER BY trust_score LIMIT ?",
+                                    (min_trust, limit)):
+            add(dict(fact), "low trust (below the recall floor)")
         for fact in self.store.read(
                 f"SELECT {_FACT_COLUMNS} FROM facts WHERE retrieval_count = 0 AND julianday('now') - julianday(created_at) > ? "
                 "ORDER BY created_at LIMIT ?", (stale_days, limit)):

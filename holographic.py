@@ -17,6 +17,7 @@ np = None  # numpy is loaded on first use (see _numpy): this module is imported 
 # import there deadlocked Kanban workers inside numpy._core._multiarray_umath's create_module.
 _TRIED = False  # _numpy() has tried already; np alone cannot say (None is both "not yet" and "missing")
 _ERROR = ""  # why a numpy that is installed did not load; "" when it loaded, is missing, or was not tried yet
+_WORKER_GATED = False  # the managed-worker gate fired in this process: numpy is left alone on purpose
 logger = logging.getLogger(__name__)
 
 # The variables OpenBLAS reads for its thread count: any of them set means the person chose, and it stays theirs.
@@ -38,9 +39,24 @@ def _one_blas_thread_for_the_import() -> bool:
 
 
 def _numpy():
-    """numpy, imported on first use; None when it is not installed or does not load."""
-    global np, _TRIED, _ERROR
+    """numpy, imported on first use; None when it is not installed, does not load, or the Windows
+    managed-worker gate kept it out (safety net for NousResearch/hermes-agent#145156: importing numpy
+    under the plugin loader's lock hangs the worker; the real fix is hermes-agent #146471 / #144287)."""
+    global np, _TRIED, _ERROR, _WORKER_GATED
     if not _TRIED:
+        _main = sys.modules.get("__main__")
+        _spec = getattr(_main, "__spec__", None)
+        _is_worker = (
+            getattr(_spec, "name", "") == "agent.managed_worker"
+            or str(getattr(_main, "__file__", "") or "").replace("\\", "/").endswith("agent/managed_worker.py")
+        )
+        if _is_worker and sys.platform == "win32":
+            _WORKER_GATED = True
+            _TRIED = True
+            logger.info("holographic: numpy import skipped in the Windows managed worker (hermes-agent#145156): "
+                        "recall goes on by words (structural recall, 'related' and search by meaning off); "
+                        "facts written here get their vectors in the next normal process")
+            return None
         one_thread = _one_blas_thread_for_the_import()
         try:
             import numpy as np
@@ -91,6 +107,13 @@ def numpy_findable() -> bool:
 def numpy_error() -> str:
     """Why an installed numpy did not load, once an import was tried; "" otherwise."""
     return _ERROR
+
+
+def worker_gate_reason() -> str:
+    """Why numpy stayed out of this process when the managed-worker gate fired: one sentence for
+    fact_store stats; "" in a process where the gate did not fire."""
+    return ("numpy import skipped: Windows managed worker (hermes-agent#145156); recall by words, "
+            "vectors are backfilled by the next normal process") if _WORKER_GATED else ""
 
 _TWO_PI = 2.0 * math.pi
 _FLOAT32_BLOB_PREFIX = b"HRR1"

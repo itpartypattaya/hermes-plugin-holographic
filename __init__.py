@@ -162,9 +162,11 @@ FACT_STORE_SCHEMA = {
                                         "filter by a category an older release stored."},
             "tags": {"type": "string", "description": "Comma-separated tags."},
             "trust_delta": {"type": "number", "description": "Trust adjustment for 'update'."},
-            "min_trust": {"type": "number", "description": "Minimum trust filter. Default: the min_trust_threshold "
-                                                          "setting (0.3) for search, probe, related, reason and review; 0 "
-                                                          "(every fact) for list, export and contradict."},
+            "min_trust": {"type": "number", "description": "Minimum trust filter; for review the other way round: "
+                                                          "facts below it are listed as low trust. Default: the "
+                                                          "min_trust_threshold setting (0.3) for search, probe, related, "
+                                                          "reason and review; 0 (every fact) for list, export and "
+                                                          "contradict."},
             "limit": {"type": "integer", "description": "Max results (default: 10, at most 100)."},
         },
         "required": ["action"],
@@ -3058,7 +3060,7 @@ class HolographicMemoryProvider(MemoryProvider):
             # nothing prompts a helpful vote later, and the way back has to be named here.
             if result["new_trust"] < self._min_trust <= result["old_trust"]:
                 result["hint"] = (f"This vote took the fact below the recall floor (min_trust_threshold "
-                                  f"{self._min_trust:g}): recall at that floor no longer returns it. If it still holds, raise it "
+                                  f"{self._min_trust}): recall at that floor no longer returns it. If it still holds, raise it "
                                   f"with update {{fact_id, trust_delta}}; review lists the facts below the floor.")
             return _dumps(result)
         return self._fact_call(a, vote)

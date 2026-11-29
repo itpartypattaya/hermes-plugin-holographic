@@ -107,11 +107,14 @@ def test_a_helpful_vote_answers_as_before(tmp_path):
         p.shutdown()
 
 
-def test_the_hint_follows_the_configured_floor(tmp_path):
-    p = _provider(tmp_path, min_trust_threshold=0.45)
+@pytest.mark.parametrize("floor", [0.45, 0.4500004])
+def test_the_hint_names_the_configured_floor_exactly(tmp_path, floor):
+    # The agent raises the fact to the floor the hint names, so a rounded floor (0.4500004 shown as 0.45) would
+    # leave it below the real cutoff.
+    p = _provider(tmp_path, min_trust_threshold=floor)
     try:
         fact = _add(p, GRAFANA)
-        answer = _call(p, "fact_feedback", action="unhelpful", fact_id=fact)  # 0.5 -> 0.4, below 0.45
-        assert "0.45" in answer.get("hint", ""), answer
+        answer = _call(p, "fact_feedback", action="unhelpful", fact_id=fact)  # 0.5 -> 0.4, below the floor
+        assert f"min_trust_threshold {floor})" in answer.get("hint", ""), answer
     finally:
         p.shutdown()

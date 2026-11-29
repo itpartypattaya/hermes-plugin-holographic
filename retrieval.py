@@ -1365,8 +1365,8 @@ class FactRetriever:
         near-duplicate of a more trusted fact. Advisory: nothing is removed.
 
         Low trust is below *min_trust*, the floor recall uses (`trust_score >= min_trust`): the provider passes its
-        min_trust_threshold, so what review lists is exactly what recall skips (#159; a literal 0.3 left a raised
-        threshold's evictions unlisted). "Below the recall floor", not "rated unhelpful": no vote is recorded, and a
+        min_trust_threshold, so at that floor the low-trust list is exactly what recall skips (#159; a literal 0.3 left
+        a raised threshold's evictions unlisted). A caller's own *min_trust* moves the line for that call only. "Below the recall floor", not "rated unhelpful": no vote is recorded, and a
         fact can be stored low."""
         out, seen = [], set()
         def add(fact, reason):

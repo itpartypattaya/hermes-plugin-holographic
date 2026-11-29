@@ -21,16 +21,20 @@
   `keywords`, instead of "failed (AttributeError)"; update with `"trust_delta": null` updates without a trust change
   instead of "failed (TypeError)"; an empty or null `category` is none given: add stores `general` (it stored `""`,
   or NULL, while its history said `general`, so list and search by `general` missed the fact) and update keeps the
-  category (it wrote `""`).
-- **Revert:** the confirmations the undone text earned go with it (a date fix alone keeps them); undoing a resume
-  leaves the ended version replaced by nothing (history showed `replaced_by_version` of the undone one); undoing an
-  end brings back the names declared on the fact, not only those its text gives.
-- **Correct** does not take the last text of a copy merged into another fact: it answers `duplicate_of` that fact,
-  as change and update did.
-- **recall_history:** a text changed recently stays marked `(changed …)` after its start date alone is corrected.
+  category (it wrote `""`). List and search by `""` still find what an older release stored with it.
+- **Revert:** the confirmations the undone text earned go with it (a date fix alone keeps them; undoing a resume
+  drops them even when the resumed text was the same); undoing a resume leaves the ended version replaced by nothing
+  (history showed `replaced_by_version` of the undone one); undoing an end brings back the names declared on the
+  fact, not only those its text gives.
+- **Correct and revert** do not take the last text of a copy merged into another fact: correct answers
+  `duplicate_of` that fact, as change and update did, and revert is refused. A text corrected away could be added
+  again, merged, and reverted to.
+- **recall_history:** a text changed recently stays marked `(changed …)`, with the day of the change, after its
+  start date alone is corrected.
 - **Search with explain** and the journal's `words:N` count the words a fact holds in its keywords too (a fact found
-  by a keyword said `words: []`).
-- **absolute_dates:** "the  day after tomorrow" with two spaces is two days ahead (it was read as "tomorrow").
+  by a keyword said `words: []`), and not the `keywords:` mark they are stored under.
+- **absolute_dates:** "the  day after tomorrow" with two spaces is two days ahead (it was read as "tomorrow"); a
+  phrase does not run across a line break.
 
 ## 0.33.2 — 2026-11-28
 

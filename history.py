@@ -608,7 +608,9 @@ class HistoryMixin:
                 if entities:  # the text and date stay, the names were linked all the same (review 0.17.0, Fable)
                     out["entities_linked"] = [n for n in entities if isinstance(n, str) and n.strip()]
                 return out
-            other = self._merged_head(new_text, fact_id) if new_text != fact["content"] else None
+            other = None  # a current fact that says it is named by the UNIQUE refusal below (_duplicate), as in update
+            if new_text != fact["content"] and not self._one("SELECT 1 FROM facts WHERE content = ?", (new_text,)):
+                other = self._merged_head(new_text, fact_id)
             if other is not None:  # the text of a copy merged into another fact: that fact says it, as change and
                 from .store import DuplicateContentError  # update answer (review 2026-11-29)
 
@@ -662,14 +664,18 @@ class HistoryMixin:
                                      "again instead)")
                 raise ValueError(f"fact #{fact_id} has a single version: nothing to revert (forget deletes it)")
             self._close_version(cur["version_id"], "corrected", trust=fact["trust_score"])
-            # The undone text's confirmations were of it, not of the text that comes back (review 2026-11-29)
-            if prev["content"] != cur["content"]:
+            # The undone text's confirmations were of it, not of the text that comes back (review 2026-11-29); a resume
+            # dropped the ended version's, so what it has were all the resumed one's, even with the same text (Codex)
+            if prev["content"] != cur["content"] or prev["status"] == "ended":
                 self._drop_confirmations(fact_id)
             if prev["status"] == "ended":  # undo a resume: the fact is ended again, replaced by nothing
                 self._write("UPDATE fact_versions SET superseded_by = NULL WHERE version_id = ?", (prev["version_id"],))
                 self._delete_fact_row(fact_id, fact["category"])
                 return {"fact_id": fact_id, "status": "reverted", "ended": prev["valid_to"]}
-            if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (prev["content"], fact_id)):
+            # a copy merged into another fact with that text: the other fact says it too (Codex review of PR #162: a
+            # text corrected away may be added again, merged, and then reverted to)
+            if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (prev["content"], fact_id)) \
+                    or self._merged_head(prev["content"], fact_id):
                 raise ValueError("another current fact already says what the previous version said; forget one of them")
             self._screened(prev["content"], screen)
             self._write("UPDATE fact_versions SET status = 'current', valid_to = NULL, valid_to_exact = 1, closed_at = NULL, "
@@ -1337,12 +1343,14 @@ class HistoryMixin:
             for r in self.read(
                     # link: a version of the current text (day: when it was recorded) and the one it replaced; a
                     # replaced one with the same text, corrected, was a date fix: its own predecessor is looked at
-                    "WITH RECURSIVE link(fact_id, content, day, prev) AS ("
-                    "SELECT c.fact_id, c.content, c.recorded_on, c.supersedes FROM fact_versions c "
+                    # each hop goes to an older version of the same fact: a damaged link cannot loop (Codex, PR #162)
+                    "WITH RECURSIVE link(fact_id, content, day, prev, seq) AS ("
+                    "SELECT c.fact_id, c.content, c.recorded_on, c.supersedes, c.seq FROM fact_versions c "
                     "JOIN facts f ON f.fact_id = c.fact_id AND f.content = c.content "
                     f"WHERE c.status = 'current' AND c.fact_id IN ({','.join('?' * len(chunk))}) "
-                    "UNION ALL SELECT l.fact_id, l.content, p.recorded_on, p.supersedes FROM link l "
-                    "JOIN fact_versions p ON p.version_id = l.prev WHERE p.status = 'corrected' AND p.content = l.content) "
+                    "UNION ALL SELECT l.fact_id, l.content, p.recorded_on, p.supersedes, p.seq FROM link l "
+                    "JOIN fact_versions p ON p.version_id = l.prev AND p.fact_id = l.fact_id AND p.seq < l.seq "
+                    "WHERE p.status = 'corrected' AND p.content = l.content) "
                     "SELECT l.fact_id, l.day, p.status FROM link l JOIN fact_versions p ON p.version_id = l.prev "
                     "WHERE p.status IN ('changed', 'corrected') AND p.content != l.content AND l.day >= ?",
                     [*chunk, since]):

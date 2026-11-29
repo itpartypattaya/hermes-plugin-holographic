@@ -6,21 +6,27 @@ Requirements, one per block below:
   is the one as written (add already checked both forms);
 - tags that are not a string are refused with an answer that names tags, not "failed (AttributeError)", and nothing
   is written; update with "trust_delta": null is an update without a trust change, not "failed (TypeError)";
-- an empty category is no category: add stores "general" (so list and search by "general" find the fact), and an
-  update with category "" leaves the fact's category as it was, in the fact and in its history alike;
-- revert: the confirmations the undone text earned do not stay on the text that comes back; undoing a resume leaves
-  no "replaced by" on the ended version pointing at the undone one; undoing an end brings back the names declared on
-  the fact, not only those its text gives;
-- correct does not make a fact say the last text of a copy merged into another fact (change and update already
-  refused it: that other fact says it);
-- recall_history: a text changed recently is still marked after its start date alone is corrected;
-- search explain counts the words a fact holds in its keywords, not only in its text;
-- "the  day after tomorrow" with two spaces is two days ahead, not "tomorrow".
-Names and facts are made up.
+- an empty category is no category on a write: add stores "general" (so list and search by "general" find the
+  fact), and an update with category "" leaves the fact's category as it was, in the fact and in its history alike;
+  list by "" still finds the "" an older release stored; "_as_written" is the plugin's own, a caller's is ignored;
+- revert: the confirmations the undone text earned do not stay on the text that comes back (undoing a resume drops
+  them even when the resumed text was the same); undoing a resume leaves no "replaced by" on the ended version
+  pointing at the undone one; undoing an end brings back the names declared on the fact, not only those its text
+  gives;
+- correct and revert do not make a fact say the last text of a copy merged into another fact (change and update
+  already refused it: that other fact says it);
+- recall_history: a text changed recently is still marked, with the day of the change, after its start date alone
+  is corrected; a damaged history link does not hang it;
+- search explain counts the words a fact holds in its keywords, not only in its text, and not the mark they are
+  stored under;
+- "the  day after tomorrow" with two spaces is two days ahead, not "tomorrow"; a phrase does not run across a
+  paragraph break.
+Tests marked by the Codex review of PR #162 came after the first round. Names and facts are made up.
 """
 from __future__ import annotations
 
 import json
+import threading
 from datetime import date, timedelta
 
 import pytest
@@ -103,6 +109,30 @@ def test_update_with_a_null_trust_delta_updates_the_text(p):
     assert _row(p, "SELECT content FROM facts WHERE fact_id = ?", (fid,))["content"] == "The observatory opens at ten"
 
 
+def test_update_with_a_null_trust_delta_leaves_the_trust(p):
+    fid = store(p, action="add", content="The observatory opens at nine", origin="said")["fact_id"]
+    store(p, action="update", fact_id=fid, trust_delta=0.2)
+    before = _row(p, "SELECT trust_score FROM facts WHERE fact_id = ?", (fid,))["trust_score"]
+    assert "error" not in store(p, action="update", fact_id=fid, tags="hours", trust_delta=None)
+    assert _row(p, "SELECT trust_score FROM facts WHERE fact_id = ?", (fid,))["trust_score"] == pytest.approx(before)
+
+
+def test_list_by_an_empty_category_still_finds_what_an_older_release_stored(p):
+    legacy = store(p, action="add", content="The observatory opens at nine", origin="said")["fact_id"]
+    store(p, action="add", content="The dome is painted white", origin="said", category="project")
+    p._store._conn.execute("UPDATE facts SET category = '' WHERE fact_id = ?", (legacy,))
+    assert [f["fact_id"] for f in store(p, action="list", category="")["facts"]] == [legacy]
+
+
+def test_the_text_as_written_is_the_plugins_own_not_the_callers(cron):
+    job, other = cron
+    answer = store(job, action="update", fact_id=other, tags="tools", _as_written=["x"])
+    assert "error" not in answer, answer
+    answer = store(job, action="update", fact_id=other, content="Zoe Quinn returns the ladder on Monday",
+                   _as_written=FORGOTTEN)
+    assert answer.get("updated") is True, answer
+
+
 @pytest.mark.parametrize("category", ["", None])
 def test_add_without_a_category_is_general_everywhere(p, category):
     fid = store(p, action="add", content="The observatory opens at nine", origin="said", category=category)["fact_id"]
@@ -149,8 +179,24 @@ def test_a_revert_of_a_date_alone_keeps_the_confirmations(tmp_path):
     a.shutdown()
     b = _provider(db, session_id="s2", platform="telegram", user_id="222")
     feedback(b, action="confirmed", fact_id=fid)
-    store(b, action="revert", fact_id=fid)
+    assert store(b, action="revert", fact_id=fid)["status"] == "reverted"
     assert _confirmations(b, fid) == 1
+    b.shutdown()
+
+
+def test_undoing_a_resume_with_the_same_text_drops_its_confirmations(tmp_path):
+    db = tmp_path / "m.db"
+    a = _provider(db, platform="telegram", user_id="111")
+    fid = store(a, action="add", content="The dome is painted white", origin="said")["fact_id"]
+    store(a, action="end", fact_id=fid)
+    assert store(a, action="change", fact_id=fid, content="The dome is painted white", origin="said")["status"] \
+        == "resumed"
+    a.shutdown()
+    b = _provider(db, session_id="s2", platform="telegram", user_id="222")
+    assert feedback(b, action="confirmed", fact_id=fid)["confirmed"] is True
+    assert store(b, action="revert", fact_id=fid)["status"] == "reverted"  # the resume
+    assert store(b, action="revert", fact_id=fid)["status"] == "reverted"  # the end
+    assert _confirmations(b, fid) == 0
     b.shutdown()
 
 
@@ -188,16 +234,45 @@ def test_correct_does_not_take_the_text_of_a_merged_copy(p):
     assert _row(p, "SELECT content FROM facts WHERE fact_id = ?", (fid,))["content"] == "The dome is painted white"
 
 
+def test_revert_does_not_bring_back_the_text_of_a_merged_copy(p):
+    """A corrected text never held, so it may be added again; merged into another fact, that fact says it."""
+    fid = store(p, action="add", content="The dome is painted blue", origin="said")["fact_id"]
+    store(p, action="correct", fact_id=fid, content="The dome is painted white", origin="said")
+    _merged_copy(p, "The dome is painted blue")
+    assert "error" in store(p, action="revert", fact_id=fid)
+    assert _row(p, "SELECT content FROM facts WHERE fact_id = ?", (fid,))["content"] == "The dome is painted white"
+
+
 # -- recall_history ------------------------------------------------------------------------------------------------
 
 def test_a_changed_text_stays_marked_after_its_start_date_is_corrected(p):
+    """The change was recorded yesterday, the date fix today: the mark says the day of the change."""
     fid = store(p, action="add", content="Alice Smith lives in Berlin", origin="said")["fact_id"]
     store(p, action="change", fact_id=fid, content="Alice Smith lives in Hamburg", origin="said")
-    day = (date.fromisoformat(p._store.today()) - timedelta(days=1)).isoformat()
-    assert store(p, action="correct", fact_id=fid, valid_from=day)["status"] == "corrected"
+    yesterday = (date.fromisoformat(p._store.today()) - timedelta(days=1)).isoformat()
+    p._store._conn.execute("UPDATE fact_versions SET recorded_on = ? WHERE fact_id = ? AND status = 'current'",
+                           (yesterday, fid))
+    assert store(p, action="correct", fact_id=fid, valid_from=yesterday)["status"] == "corrected"
     block = p.prefetch("Alice Smith Hamburg", session_id="s1")
     line = [ln for ln in block.splitlines() if ln.startswith(f"- #{fid} ")][0]
-    assert line.endswith(f"Alice Smith lives in Hamburg (changed {p._store.today()})"), block
+    assert line.endswith(f"Alice Smith lives in Hamburg (changed {yesterday})"), block
+
+
+def test_a_damaged_history_link_does_not_hang_recall(p):
+    fid = store(p, action="add", content="Alice Smith lives in Berlin", origin="said")["fact_id"]
+    store(p, action="correct", fact_id=fid, valid_from="2026-01-05")
+    first = _row(p, "SELECT version_id FROM fact_versions WHERE fact_id = ? AND seq = 1", (fid,))["version_id"]
+    p._store._conn.execute("UPDATE fact_versions SET supersedes = ? WHERE version_id = ?", (first, first))
+    done = []
+    worker = threading.Thread(target=lambda: done.append(p._store.recent_revisions([fid], "2000-01-01")),
+                              daemon=True)
+    worker.start()
+    worker.join(5)
+    hung = worker.is_alive()
+    if hung:
+        p._store._conn.interrupt()
+        worker.join(5)
+    assert not hung and done == [{}]
 
 
 # -- explain -------------------------------------------------------------------------------------------------------
@@ -208,8 +283,19 @@ def test_explain_counts_a_word_found_in_the_keywords(p):
     assert explained["results"][0]["why"] == {"kind": "words", "words": ["budget", "telescope"]}, explained
 
 
+def test_explain_does_not_count_the_mark_the_keywords_are_stored_under(p):
+    store(p, action="add", content="The observatory budget is 600 euros", origin="said", keywords=["telescope"])
+    explained = store(p, action="search", query="keywords budget telescope", explain=True)
+    assert explained["results"][0]["why"]["words"] == ["budget", "telescope"], explained
+
+
 # -- dates ---------------------------------------------------------------------------------------------------------
 
 def test_two_spaces_inside_a_day_phrase_keep_the_phrase():
     text, added = absolutize("The parcel comes the  day after tomorrow", date(2026, 11, 27))
     assert text == "The parcel comes the  day after tomorrow (2026-11-29)", (text, added)
+
+
+def test_a_day_phrase_does_not_run_across_a_paragraph_break():
+    text, _ = absolutize("I will take the day after\n\nTomorrow we return.", date(2026, 11, 27))
+    assert text == "I will take the day after\n\nTomorrow (2026-11-28) we return.", text

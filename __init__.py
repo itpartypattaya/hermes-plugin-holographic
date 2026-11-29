@@ -40,7 +40,7 @@ from .text import (  # they lived here, and tests import _split_tags from the pa
     _KW_MARK, _MAX_KEYWORD_CHARS, _MAX_KEYWORDS, _join_tags, _keywords, _split_tags)
 from .history import ORIGINS, ChangedSince, HistoryTooNew, NotFound, NotOwned, parse_day
 from .store import DuplicateContentError, MemoryStore, unusable_names
-from .retrieval import FactRetriever, _fact_text, _warn_once, error_kind
+from .retrieval import FactRetriever, _warn_once, error_kind
 from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_floor, _fact_problem, _not_a_fact,
                      _recall_problem, _role_prompt, _secret_in, _sendable)
 from .screen import (  # noqa: F401 - re-exported: they lived here, and tests import them from the package
@@ -475,6 +475,13 @@ def _write_problem(content: str, person: bool = False) -> str | None:
     """Why *content* is not stored, changed to or extracted as a fact: _fact_problem's reasons (0.22.0's decisions),
     then what is no fact though nothing in it is unsafe (screen._not_a_fact; *person*: the person's own words)."""
     return _fact_problem(content) or _not_a_fact(content, person)
+
+
+def _worded(fact: dict) -> str:
+    """What a fact holds of a message's words, for why and explain: its text, the user's tags and the keywords —
+    not the "keywords:" mark they are stored under (review 2026-11-29, Codex review of PR #162)."""
+    tags, keywords = _split_tags(fact.get("tags"))
+    return " ".join([fact.get("content", ""), tags, *keywords])
 
 
 def _said(a: dict) -> bool:
@@ -1899,7 +1906,7 @@ class HolographicMemoryProvider(MemoryProvider):
         """How a recalled fact came in, for the journal (0.32.0): "words:2", "meaning", "entity" or "graph", and
         " rerank:N" when the reranker scored it. A kind and numbers only: the journal keeps no text."""
         kind = fact.get("_why") or "words"
-        text = f"words:{len(self._retriever.matched_words(query, _fact_text(fact)))}" if kind == "words" else kind
+        text = f"words:{len(self._retriever.matched_words(query, _worded(fact)))}" if kind == "words" else kind
         return text + (f" rerank:{fact['_rank']}" if fact.get("_rank") else "")
 
     def _explained(self, query: str, fact: dict) -> dict:
@@ -1907,7 +1914,7 @@ class HolographicMemoryProvider(MemoryProvider):
         kind = "meaning" if fact.get("match") == "meaning" else fact.get("_why") or "words"
         why = {"kind": kind}
         if kind == "words":
-            why["words"] = self._retriever.matched_words(query, _fact_text(fact))  # keywords too (review 2026-11-29)
+            why["words"] = self._retriever.matched_words(query, _worded(fact))
         if fact.get("_rank"):
             why["rank"] = fact["_rank"]
         return why
@@ -2071,8 +2078,13 @@ class HolographicMemoryProvider(MemoryProvider):
         if args.get("action") is not None and not isinstance(args["action"], str):  # ["add"] raised TypeError (H17)
             return tool_error(f"action must be a string such as \"add\" (got {type(args['action']).__name__}); "
                               "nothing was changed.")
-        if args.get("category") == "":  # no category, as left out: add stored "" (its history "general"), update ""
-            args = {k: v for k, v in args.items() if k != "category"}  # in the fact (review 2026-11-29)
+        # A write with category "" gives none, as left out: add stored "" (its history "general"), update "" in the
+        # fact (review 2026-11-29); list and search keep it, a filter by the "" an older release stored. _as_written
+        # is the plugin's own, set below when absolute_dates dates the text (Codex review of PR #162)
+        drop = {"_as_written"} | ({"category"} if tool_name == "fact_store" and args.get("category") == ""
+                                  and args.get("action") in _DECLARING_ACTIONS else set())
+        if drop & args.keys():
+            args = {k: v for k, v in args.items() if k not in drop}
         if args.get("origin") not in (None, "", *ORIGINS):
             return tool_error("origin must be 'said' (the person said it), 'confirmed' (your conclusion, the person "
                               "agreed) or 'inferred' (your own conclusion).")

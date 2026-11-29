@@ -14,6 +14,28 @@
   0.3 without a word; the answer to that vote now carries a `hint`: recall no longer returns the fact, and
   `update {fact_id, trust_delta}` raises it (recall never shows the fact again, so nothing prompts a helpful vote). Other votes
   answer as before.
+- **A scheduled job does not bring back a forgotten text with a day word through change, correct or update**
+  (code review 2026-11-29). With `absolute_dates` the text was dated ("tomorrow (2026-11-30)") before the forget
+  check, so a text forgotten as written ("… tomorrow") was stored again; add already checked both forms.
+- **Argument types:** `tags` that are no string (a list) are refused with an answer that names `tags` and points to
+  `keywords`, instead of "failed (AttributeError)"; update with `"trust_delta": null` updates without a trust change
+  instead of "failed (TypeError)"; an empty or null `category` is none given: add stores `general` (it stored `""`,
+  or NULL, while its history said `general`, so list and search by `general` missed the fact) and update keeps the
+  category (it wrote `""`). List and search by `""` still find what an older release stored with it.
+- **Revert:** the confirmations the undone text earned go with it (a date fix alone keeps them; undoing a resume
+  drops them even when the resumed text was the same); undoing a resume leaves the ended version replaced by nothing
+  (history showed `replaced_by_version` of the undone one); undoing an end brings back the names declared on the
+  fact, not only those its text gives. The record of those names is dropped by a trigger in the file when any writer
+  undoes the end, so an older release that undoes it and ends the fact again leaves no stale names to come back.
+- **Correct and revert** do not take the last text of a copy merged into another fact: correct answers
+  `duplicate_of` that fact, as change and update did, and revert is refused. A text corrected away could be added
+  again, merged, and reverted to.
+- **recall_history:** a text changed recently stays marked `(changed …)`, with the day of the change, after its
+  start date alone is corrected.
+- **Search with explain** and the journal's `words:N` count the words a fact holds in its keywords too (a fact found
+  by a keyword said `words: []`), and not the `keywords:` mark they are stored under.
+- **absolute_dates:** "the  day after tomorrow" with two spaces is two days ahead (it was read as "tomorrow"); a
+  phrase does not run across a line break.
 
 ## 0.33.2 — 2026-11-28
 

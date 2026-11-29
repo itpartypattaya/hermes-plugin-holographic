@@ -443,6 +443,7 @@ def _older_store(home: Path, history: bool = True) -> Path:
     db = home / "memory_store.db"
     con = sqlite3.connect(db)
     for sql in ("DROP TRIGGER IF EXISTS version_names_ad", "DROP TRIGGER IF EXISTS version_names_tombstoned",
+                "DROP TRIGGER IF EXISTS version_names_end_undone",
                 "DROP TABLE IF EXISTS version_names", "DROP TABLE IF EXISTS fact_merges",
                 "DROP TABLE IF EXISTS fact_confirmations", "DROP TABLE IF EXISTS entity_tombstones",
                 "ALTER TABLE fact_versions DROP COLUMN src_origin", "ALTER TABLE entity_aliases DROP COLUMN source"):

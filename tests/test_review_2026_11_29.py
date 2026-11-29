@@ -21,6 +21,9 @@ Requirements, one per block below:
   stored under;
 - "the  day after tomorrow" with two spaces is two days ahead, not "tomorrow"; a phrase does not run across a
   paragraph break.
+After 0.33.3 (Anton's check of the release): undoing an end does not bring back a merged copy's text either; a
+null min_trust or limit is the default, not "failed (TypeError)"; tags that start a line with the "keywords: " mark
+are refused (they read back as keywords, and a change dropped them).
 Tests marked by the Codex review of PR #162 came after the first round. Names and facts are made up.
 """
 from __future__ import annotations
@@ -324,3 +327,42 @@ def test_two_spaces_inside_a_day_phrase_keep_the_phrase():
 def test_a_day_phrase_does_not_run_across_a_paragraph_break():
     text, _ = absolutize("I will take the day after\n\nTomorrow we return.", date(2026, 11, 27))
     assert text == "I will take the day after\n\nTomorrow (2026-11-28) we return.", text
+
+
+# -- after 0.33.3 (Anton's check of the release) ---------------------------------------------------------------------
+
+def test_undoing_an_end_does_not_bring_back_the_text_of_a_merged_copy(p):
+    """add refuses an ended fact's text, but another fact may change into it and be merged into a third one."""
+    fid = store(p, action="add", content="The dome is painted blue", origin="said")["fact_id"]
+    store(p, action="end", fact_id=fid)
+    other = store(p, action="add", content="The dome is painted green", origin="said")["fact_id"]
+    assert store(p, action="change", fact_id=other, content="The dome is painted blue", origin="said")["status"] \
+        == "changed"
+    keep = store(p, action="add", content="The dome is painted sky blue", origin="said")["fact_id"]
+    assert "error" not in store(p, action="merge", fact_id=keep, **{"from": [other]})
+    assert "error" in store(p, action="revert", fact_id=fid)
+    assert _row(p, "SELECT 1 AS x FROM facts WHERE fact_id = ?", (fid,)) is None
+
+
+@pytest.mark.parametrize("action,extra", [
+    ("search", {"query": "observatory"}), ("list", {}), ("probe", {"entity": "observatory"}),
+    ("related", {"entity": "observatory"}),
+])
+@pytest.mark.parametrize("key", ["min_trust", "limit"])
+def test_a_null_number_is_the_default(p, action, extra, key):
+    store(p, action="add", content="The observatory opens at nine", origin="said", entities=["observatory"])
+    answer = store(p, action=action, **extra, **{key: None})
+    assert "error" not in answer, answer
+
+
+@pytest.mark.parametrize("tags", ["keywords: seo, ads", "seo\nkeywords: ads"])
+def test_tags_that_read_as_the_keywords_mark_are_refused(p, tags):
+    answer = store(p, action="add", content="Leo plays chess", origin="said", tags=tags)
+    assert "error" in answer and "tags" in answer["error"], answer
+    assert p._store.read("SELECT 1 FROM facts") == []
+
+
+def test_tags_that_only_mention_keywords_are_stored(p):
+    fid = store(p, action="add", content="Leo plays chess", origin="said", tags="seo keywords: ads")["fact_id"]
+    store(p, action="change", fact_id=fid, content="Leo plays go", origin="said")
+    assert _row(p, "SELECT tags FROM facts WHERE fact_id = ?", (fid,))["tags"] == "seo keywords: ads"

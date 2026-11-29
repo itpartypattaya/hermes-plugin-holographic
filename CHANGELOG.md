@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.33.3 — 2026-11-29
 
 ### Fixed
 - **`review` lists the facts recall skips, at the floor you configured** (issue #159, reported by magicbluesmoke). It

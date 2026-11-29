@@ -2521,8 +2521,9 @@ class HolographicMemoryProvider(MemoryProvider):
         if tags is not None and not isinstance(tags, str):  # a list raised AttributeError (review 2026-11-29)
             return (f"tags must be one string of comma-separated labels (got {type(tags).__name__}); a list of "
                     "words goes in keywords")
-        if tags is not None and (tags.startswith(_KW_MARK) or "\n" + _KW_MARK in tags):
-            # the mark keywords are stored under: such tags read back as keywords, and a change dropped them
+        if tags is not None and (tags.lstrip().startswith(_KW_MARK) or "\n" + _KW_MARK in tags):
+            # the mark keywords are stored under: such tags read back as keywords, and a change dropped them (the
+            # leading spaces go when they are stored, _join_tags)
             return f"tags must not start a line with \"{_KW_MARK.strip()}\"; words for search go in keywords"
         tags = tags or ""
         keywords = ", ".join(_keywords(a.get("keywords")))  # a comma inside one keyword splits it once stored

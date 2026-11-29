@@ -355,7 +355,7 @@ def test_a_null_number_is_the_default(p, action, extra, key):
     assert "error" not in answer, answer
 
 
-@pytest.mark.parametrize("tags", ["keywords: seo, ads", "seo\nkeywords: ads"])
+@pytest.mark.parametrize("tags", ["keywords: seo, ads", "seo\nkeywords: ads", " keywords: ads", "\tkeywords: ads"])
 def test_tags_that_read_as_the_keywords_mark_are_refused(p, tags):
     answer = store(p, action="add", content="Leo plays chess", origin="said", tags=tags)
     assert "error" in answer and "tags" in answer["error"], answer

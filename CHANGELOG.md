@@ -9,7 +9,8 @@
 - **A null number is the default:** `min_trust: null` or `limit: null` in search, list, probe and related answered
   "failed (TypeError)" (the same as `trust_delta: null` before 0.33.3).
 - **Tags that start a line with `keywords: ` are refused:** they read back as the agent's keywords (the mark they are
-  stored under), and a change dropped them. Tags that only mention the word are stored as before.
+  stored under), and a change dropped them; leading spaces do not hide the mark (they go when tags are stored). Tags
+  that only mention the word are stored as before.
 
 ## 0.33.3 — 2026-11-29
 

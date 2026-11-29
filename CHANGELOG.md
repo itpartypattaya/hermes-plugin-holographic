@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.33.4 — 2026-11-29
 
 ### Fixed
 - **Undoing an end does not bring back the text of a merged copy.** `add` refuses an ended fact's text, but another

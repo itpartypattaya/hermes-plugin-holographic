@@ -20,17 +20,22 @@ def provider(tmp_path):
     ("Мне очень нравится работать в Vim.", "user_pref"),
     ("Мне не нравится шумный интерфейс.", "user_pref"),
     ("Мне больше нравится PostgreSQL.", "user_pref"),
+    ("Мне не очень нравится светлый интерфейс.", "user_pref"),
+    ("Мне тоже нравится PostgreSQL.", "user_pref"),
+    ("Мне нравиться работать в Vim.", "user_pref"),  # the common misspelling
     ("Мне удобнее отвечать короткими сообщениями.", "user_pref"),
+    ("Мне удобнее, когда сообщения короткие.", "user_pref"),
     ("Мне так удобнее.", "user_pref"),
-    ("Мне лучше писать тесты до кода.", "user_pref"),
     ("Мне так лучше.", "user_pref"),
     ("Мне лучше всего работается утром.", "user_pref"),
     ("Мне нравится, когда тесты зелёные.", "user_pref"),
     ("Мне не нравится, когда интерфейс шумит.", "user_pref"),
-    ("Давай сделаем миграцию на выходных.", "project"),
-    ("Давай используем SQLite для прототипа.", "project"),
-    ("Давай выберем Python для парсера.", "project"),
-    ("ДАВАЙ СДЕЛАЕМ МИГРАЦИЮ НА ВЫХОДНЫХ.", "project"),
+    # A short lead-in is allowed (review of #158); «твой стиль» is a lasting preference, and «мне (не) нравится +
+    # noun» judging the assistant's output («Мне нравится результат.») is the documented known limit.
+    ("Кстати, мне нравится тёмная тема.", "user_pref"),
+    ("А мне удобнее Vim.", "user_pref"),
+    ("Мне нравится твой стиль.", "user_pref"),
+    ("Мне нравится результат.", "user_pref"),
 ])
 def test_russian_sentence_is_stored_verbatim_with_its_category(provider, sentence, category):
     provider.on_session_end([{"role": "user", "content": sentence}])
@@ -50,23 +55,56 @@ def test_russian_sentence_is_stored_verbatim_with_its_category(provider, sentenc
     # «мне нравится» with nothing named after it: a comma, or the end of the clause.
     "Мне нравится, спасибо.",
     "Мне нравится.",
-    # A reply to the assistant states nothing on its own.
+    "Мне нравится, когда.",
+    # A reply to the assistant states nothing on its own: a pointer object, a possessive or an ordinal of the
+    # assistant's turn, a «то что / как …» clause without a comma, a bare «так», a text smiley, a request after the
+    # comma. «твой стиль» is NOT among the possessive nouns — a lasting preference, kept above.
     "Мне нравится это.",
     "Мне нравится этот формат.",
     "Мне нравится то, что ты предложил.",
+    "Мне нравится то что ты предложил.",
+    "Мне нравится как получилось.",
     "Мне не нравится эта идея.",
-    # «мне лучше» as a reply chooses among the assistant's options; a bare «Мне лучше.» is not a reply and stays
-    # a preference. Impersonal advice and third person have no «мне».
+    "Мне нравится твой ответ.",
+    "Мне нравится вот это.",
+    "Мне нравится идея.",
+    "Мне нравится так.",
+    "Мне нравится этот.",
+    "Мне нравится этот вариант больше.",
+    "Мне нравится :)",
+    "Мне больше нравится второй вариант.",
+    "Мне удобнее этот вариант.",
+    "Мне не нравится заголовок, переделай.",
+    # «мне лучше» is mostly "I'd better" / "I feel better", not a preference: bare, after a lead-in word, or with an
+    # infinitive / a time word. A choice among the assistant's options is a reply. Impersonal advice and third
+    # person have no «мне».
+    "Мне лучше.",
+    "Сегодня мне лучше.",
+    "Мне лучше уйти.",
+    "Мне лучше подождать.",
+    "Мне лучше в пятницу.",
     "Мне лучше этот вариант.",
     "Мне лучше то, что ты предложил.",
     "Лучше писать тесты до кода.",
     "Ему лучше отдохнуть.",
     "Мне лучше сделать так?",
+    # The sentence must OPEN with «мне» (review of #158): «мне» anywhere in it is an indirect question or a
+    # condition, which states no preference of its own.
+    "Подскажи, как мне лучше настроить nginx.",
+    "Посоветуй, что мне лучше выбрать.",
+    "Не знаю, что мне нравится больше.",
+    "Если мне нравится тёмная тема, я её оставляю.",
+    # A «давай + we-verb» proposal is a task for the assistant, a one-off, not a durable decision (review of #158,
+    # as «хочу» was in 0.17.6): the pattern is out of this PR, «теперь» does not save it.
+    "Давай напишем пост для канала.",
+    "Давай добавим тест на этот баг.",
+    "Давай попробуем ещё раз.",
+    "Давай сделаем перерыв.",
+    "Давай возьмём первый вариант.",
+    "Давай теперь сделаем вторую часть.",
     # An order to the assistant, or the speaker acting alone, is not the project's decision.
     "Давай сделаешь это сегодня.",
     "Давай я сделаю миграцию сам.",
-    # The patterns match after any whitespace, as the existing Russian lines do: «Кстати, мне нравится тёмная
-    # тема.» IS extracted, unlike the ^-anchored French ones.
 ])
 def test_russian_question_reaction_or_other_subject_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])

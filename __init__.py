@@ -309,6 +309,38 @@ _ES_EXTRACT = _ES_PREFERENCES + _ES_DECISIONS
 
 # Auto-extraction: (patterns, category) — preferences -> user_pref, decisions -> project. Matched per sentence; the
 # sentence is stored, not the whole message.
+# A Russian «мне …» sentence OPENS with it (review of #158), a short lead-in allowed («А мне …», «Кстати, мне …»);
+# «мне» anywhere in the sentence also catches indirect questions and conditions («Подскажи, как мне лучше настроить
+# nginx.», «Если мне нравится тёмная тема, я её оставляю.»), which state no preference and are not matched.
+_RU_LEAD = r'(?:а\s+|ну\s+|кстати,?\s+)?'
+# The Russian «мне …» preferences (after the per-language precedent of French #92): first person only — «ему / ей /
+# тебе нравится» is somebody else's, and a bare «нравится» has no owner. «мне не нравится» is a lasting dislike, as
+# «не ем» is. What follows has to be named: an object, or a «когда»-clause with something in it («Мне нравится,
+# когда.» names nothing); a bare «мне нравится, спасибо» says nothing. A pointer object («мне нравится это») is a
+# reply, taken out by the Russian branch of _RE_REACTION, as the French and Spanish replies are. «не очень», «тоже»
+# and the misspelling «нравиться» count too. KNOWN LIMIT: «мне (не) нравится + noun» often judges the assistant's
+# output rather than a lasting preference («Мне нравится результат.») — it stays stored, as a noun list would lose
+# «Мне нравится тёмная тема» with it; a request after the comma («Мне не нравится заголовок, переделай.») is
+# excluded in the pattern itself.
+_RU_MNE_EXTRACT = (
+    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:не\s+(?:очень\s+)?|очень\s+|больше\s+|тоже\s+)?'
+               # «… , переделай / поменяй / …» is a request to the assistant, not a preference («Мне не нравится
+               # заголовок, переделай.»); a lasting dislike names its object and stops at the clause end.
+               r'нрав(?:ится|ятся|иться)(?![^?!]*?,\s*(?:переделай|поменяй|исправь|замени|убери|добавь|перепиши|подкрути)\w*)'
+               r'(?:\s+\S|\s*,\s*когда\s+\S)', re.IGNORECASE),
+    # «мне удобнее / удобней …»: a comparative preference about the person («Мне так удобнее.», «Мне удобнее
+    # работать утром.»); unlike «нравится» it may end the sentence. A time word («Мне удобнее завтра в 15:00.») may
+    # make it a one-off scheduling — filtering by it would lose «Мне удобнее работать утром.», an accepted risk
+    # (review of #158). «Мне удобнее этот вариант.» is a reply, taken out by the Russian branch of _RE_REACTION.
+    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:так\s+|ведь\s+|тоже\s+)?'
+               r'удобн(?:ее|ей)(?:\s+\S|\s*,\s*когда\s+\S|\s*[.!?…]*\s*$)', re.IGNORECASE),
+    # «мне лучше …» is mostly «I'd better» / «I feel better», not a preference (review of #158): «Мне лучше уйти.»,
+    # «Мне лучше подождать.», «Мне лучше в пятницу.» are one-offs, so only «Мне так лучше.» and «мне лучше всего …»
+    # stay; a choice among the assistant's options («Мне лучше этот вариант.») is a reply, in _RE_REACTION.
+    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:(?:так\s+|ведь\s+)лучше\s*[.!?…]*\s*$|лучше\s+всего\s+\S)',
+               re.IGNORECASE),
+)
+
 _EXTRACT_CATEGORIES = (
     # "want"/"need" are deliberately NOT here: they state a one-off intent ("I want to ask you about the
     # date", "I need the 2023 production"), and a user who pastes a model's English draft to translate it
@@ -320,20 +352,7 @@ _EXTRACT_CATEGORIES = (
       re.compile(r'\bI\s+(?:always|never|usually)\s+\S', re.IGNORECASE),
       re.compile(r'(?:^|\s)я\s+(?:предпочитаю|люблю|использую|пользуюсь|обычно|всегда|никогда|не\s+ем|не\s+пью)\s+\S', re.IGNORECASE),
       re.compile(r'(?:^|\s)мо[йяеи]\s+любим\w+\s+\S', re.IGNORECASE),
-      # Russian «мне нравится» (after the per-language precedent of French #92): first person only — «ему / ей /
-      # тебе нравится» is somebody else's, and a bare «нравится» has no owner. «мне не нравится» is a lasting
-      # dislike, as «не ем» is. What follows has to be named: an object, or a «когда»-clause («мне нравится, когда
-      # тесты зелёные» is a lasting preference); a bare «мне нравится, спасибо» says nothing. A pointer object
-      # («мне нравится это») is a reply, taken out by the Russian branch of _RE_REACTION, as the French and Spanish
-      # replies are.
-      re.compile(r'(?:^|\s)мне\s+(?:очень\s+|больше\s+)?(?:не\s+)?нрав(?:ится|ятся)(?:\s+\S|\s*,\s*когда\b)', re.IGNORECASE),
-      # «мне удобнее / удобней …»: a comparative preference about the person, no subject needed («так удобнее»);
-      # unlike «нравится» it may end the sentence («Мне так удобнее.») and stay a preference.
-      re.compile(r'(?:^|\s)мне\s+(?:так\s+|ведь\s+)?удобн(?:ее|ей)(?:\s+\S|\s*[.!?…]*\s*$)', re.IGNORECASE),
-      # «мне лучше …»: the same comparative preference («лучше всего работается утром» is covered by «лучше\s+\S»,
-      # «Мне так лучше.» ends the sentence). Impersonal advice («Лучше писать тесты до кода») and third person
-      # («Ему лучше …») have no «мне» and are not matched.
-      re.compile(r'(?:^|\s)мне\s+(?:так\s+|ведь\s+)?лучше(?:\s+\S|\s*[.!?…]*\s*$)', re.IGNORECASE),
+      *_RU_MNE_EXTRACT,
       _FR_EXTRACT[0],
       # Chinese, Traditional and Simplified (after itpartypattaya/hermes-plugin-holographic#2 by au61987ai-code). The
       # sentence must open with the preference — "I" or no subject — so "你喜歡什麼" (what do YOU like) and "他喜歡吃辣"
@@ -347,10 +366,9 @@ _EXTRACT_CATEGORIES = (
       re.compile(r'\bthe\s+project\s+(?:uses|needs|requires)\s+\S', re.IGNORECASE),
       re.compile(r'(?:^|\s)мы\s+(?:решили|договорились|выбрали)\s+\S', re.IGNORECASE),
       re.compile(r'(?:^|\s)в\s+проекте\s+(?:используем|используется|нужен|нужна|нужно)\s+\S', re.IGNORECASE),
-      # Russian «давай + we-verb» (a future decision, after the per-language precedent of French #92): a proposal
-      # to do the thing together commits the project, as "we decided" does. Only the first-person plural, so
-      # «давай сделаешь» (an order to the assistant) and «давай я сделаю» (the speaker alone) are not matched.
-      re.compile(r'(?:^|\s)давай\s+(?:сделаем|используем|выберем|возьмём|оставим|напишем|добавим|попробуем|будем)\s+\S', re.IGNORECASE),
+      # A «давай + we-verb» proposal was taken out of this PR (review of #158, as «хочу» was in 0.17.6): it is how a
+      # person gives the assistant a task («Давай напишем пост для канала.»), a one-off request, not a durable
+      # decision. Only a past decision commits the project («мы решили …»), as the French and Spanish ones do.
       _FR_EXTRACT[1],
       # Chinese: an explicit deciding subject ("你必須先備份" is an order to the assistant, not a decision), or the
       # project / its rules as the subject, as "the project uses …" is in English.
@@ -373,21 +391,38 @@ _EXTRACT_CATEGORIES = (
 # on GitHub).
 _REACTION_END = (r'(?:\s+(?:better|more|most|best|too|a\s+lot|very\s+much|so\s+much))*\s*'
                  r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$)')
+# Russian degree words close a reaction clause as "better"/"more" do in English — the English _REACTION_END's list
+# missed them (review of #158), so «Мне нравится этот вариант больше.» slipped through — and a text smiley closes it
+# as an emoji does.
+_RU_REACTION_END = (r'(?:\s+(?:больше|очень|слишком|гораздо|намного))*\s*'
+                    r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$'
+                    r"|[:;=8]['\"`^~\-–—]*[)(\[\]|/\\dDpPoO])")
+# What the Russian reply points at (review of #158, after the Spanish `tu/su`-noun and `la idea` of #120): a
+# demonstrative with or without its noun («этот», «этот формат», «вот это»), «так», the assistant's «идея», an
+# ordinal («второй вариант»), a possessive of the assistant's turn («твой ответ», «твоя идея» — «стиль» is NOT among
+# them: «Мне нравится твой стиль.» is a lasting preference and stays), or a «то что …» / «как …» clause without a
+# comma («Мне нравится как получилось.»; with a comma the reply ends at it, as «спасибо» does).
+_RU_POINTER = (r'(?:это|то|такое|так|вот\s+это|идея'
+               r'|(?:этот|эта|это|эти|этого|тот|та|те)(?:\s+[^\W\d_]+)?'
+               r'|(?:первый|первую|второй|вторую|третий|третью|четвёртый|пятый|последний)\s+[^\W\d_]+'
+               r'|(?:твой|твоя|твоё|твои|твоего|твою|твоей|твоим)\s+(?:ответ|вариант|идея|версия|подход|предложение|результат)'
+               r'|(?:то\s+что|как)\s+[^\W\d_]+(?:\s+[^\W\d_]+)*)')
 _RE_REACTION = re.compile(
     r'\bI\s+(?:really\s+|also\s+|just\s+|totally\s+|do\s+)?(?:prefer|like|love|use)\s+'
     r'(?:it|(?:this|that|these|those)(?:\s+[^\W\d_]+)?)' + _REACTION_END +
     r'|(?:^|\s)я\s+(?:тоже\s+|очень\s+)?(?:предпочитаю|люблю|использую)\s+'
     r'(?:это|то|такое|(?:этот|эта|это|эти|тот|та|те)\s+[^\W\d_]+)' + _REACTION_END +
-    # Russian «мне нравится это», «мне не нравится этот формат», or a bare «мне нравится, спасибо»: a reply to
-    # the assistant, like "me gusta eso" in Spanish. «мне нравится тёмная тема» names its object and is kept; so is
-    # «мне нравится, когда …» (a lasting preference, not a reply) — the lookahead keeps the comma out of the reaction
-    # unless «когда» follows it, and the comma branch of the extract pattern stores the whole clause.
-    r'|(?:^|\s)мне\s+(?:очень\s+|больше\s+)?(?:не\s+)?нрав(?:ится|ятся)(?!\s*,\s*когда\b)'
-    r'(?:\s+(?:это|то|такое|(?:этот|эта|это|эти|тот|та|те)\s+[^\W\d_]+))?' + _REACTION_END +
-    # «мне лучше этот вариант», «мне лучше то, что ты предложил»: choosing among the assistant's options, like the
-    # «нравится» replies. Unlike «нравится», a bare «Мне лучше.» says nothing against anyone — it stays a preference
-    # — so the demonstrative object is required here, not optional.
-    r'|(?:^|\s)мне\s+(?:так\s+|ведь\s+)?лучше\s+(?:это|то|такое|(?:этот|эта|это|эти|тот|та|те)\s+[^\W\d_]+)' + _REACTION_END +
+    # Russian replies to the assistant, like "me gusta eso" in Spanish (review of #158): «мне нравится это», «мне
+    # не нравится этот формат», «Мне удобнее этот вариант.», «Мне лучше этот вариант.», a bare «Мне нравится,
+    # спасибо.», «Мне нравится :)». The reply opens the sentence («А мне …», «Кстати, мне …» allowed): «мне»
+    # mid-sentence is an indirect question or a condition, not a reply. «мне нравится, когда …» is a lasting
+    # preference, not a reply (the lookahead keeps it out; the comma branch of the extract pattern stores the whole
+    # clause). Russian degree words after the object («больше», «очень») close the clause (_RU_REACTION_END).
+    r'|^' + _RU_LEAD + r'мне\s+'
+    r'(?:(?:не\s+(?:очень\s+)?|очень\s+|больше\s+|тоже\s+)?нрав(?:ится|ятся|иться)(?!\s*,\s*когда\b)'
+    r'(?:\s+' + _RU_POINTER + r')?'
+    r'|(?:так\s+|ведь\s+)?(?:удобн(?:ее|ей)|лучше)\s+' + _RU_POINTER + r')'
+    + _RU_REACTION_END +
     # French: any run of adverbs ("je n'aime pas du tout ça", "j'aime aussi cette proposition"), then "ça / cela /
     # ceci", "ce / cet / cette / ces" and at most one word, or nothing ("J'aime bien, merci"), up to the end of the
     # clause; or "celui-ci / celle-là" with a passing "pour le moment" at most ("Je préfère celui-ci pour le moment").
@@ -467,8 +502,11 @@ def _reaction(sentence: str) -> bool:
     if not _RE_REACTION.search(sentence):
         return False
     rest = _RE_REACTION.sub(" ", sentence)
+    # The Russian «мне …» preferences are sentence-anchored (_RU_MNE_EXTRACT, like the French and Spanish ones):
+    # after a reply is taken out, the remainder is tried without its leading space («Мне нравится это, мне удобнее
+    # тёмная тема.» keeps its second half).
     return not (any(p.search(rest) for patterns, _ in _EXTRACT_CATEGORIES for p in patterns)
-                or any(p.search(rest.lstrip()) for p in _FR_EXTRACT + _ES_EXTRACT))
+                or any(p.search(rest.lstrip()) for p in _FR_EXTRACT + _ES_EXTRACT + _RU_MNE_EXTRACT))
 
 
 def _person_today() -> date | None:

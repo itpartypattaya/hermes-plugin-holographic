@@ -14,6 +14,23 @@
   0.3 without a word; the answer to that vote now carries a `hint`: recall no longer returns the fact, and
   `update {fact_id, trust_delta}` raises it (recall never shows the fact again, so nothing prompts a helpful vote). Other votes
   answer as before.
+- **A scheduled job does not bring back a forgotten text with a day word through change, correct or update**
+  (code review 2026-11-29). With `absolute_dates` the text was dated ("tomorrow (2026-11-30)") before the forget
+  check, so a text forgotten as written ("… tomorrow") was stored again; add already checked both forms.
+- **Argument types:** `tags` that are no string (a list) are refused with an answer that names `tags` and points to
+  `keywords`, instead of "failed (AttributeError)"; update with `"trust_delta": null` updates without a trust change
+  instead of "failed (TypeError)"; an empty or null `category` is none given: add stores `general` (it stored `""`,
+  or NULL, while its history said `general`, so list and search by `general` missed the fact) and update keeps the
+  category (it wrote `""`).
+- **Revert:** the confirmations the undone text earned go with it (a date fix alone keeps them); undoing a resume
+  leaves the ended version replaced by nothing (history showed `replaced_by_version` of the undone one); undoing an
+  end brings back the names declared on the fact, not only those its text gives.
+- **Correct** does not take the last text of a copy merged into another fact: it answers `duplicate_of` that fact,
+  as change and update did.
+- **recall_history:** a text changed recently stays marked `(changed …)` after its start date alone is corrected.
+- **Search with explain** and the journal's `words:N` count the words a fact holds in its keywords too (a fact found
+  by a keyword said `words: []`).
+- **absolute_dates:** "the  day after tomorrow" with two spaces is two days ahead (it was read as "tomorrow").
 
 ## 0.33.2 — 2026-11-28
 

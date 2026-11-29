@@ -40,7 +40,7 @@ from .text import (  # they lived here, and tests import _split_tags from the pa
     _KW_MARK, _MAX_KEYWORD_CHARS, _MAX_KEYWORDS, _join_tags, _keywords, _split_tags)
 from .history import ORIGINS, ChangedSince, HistoryTooNew, NotFound, NotOwned, parse_day
 from .store import DuplicateContentError, MemoryStore, unusable_names
-from .retrieval import FactRetriever, _warn_once, error_kind
+from .retrieval import FactRetriever, _fact_text, _warn_once, error_kind
 from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_floor, _fact_problem, _not_a_fact,
                      _recall_problem, _role_prompt, _secret_in, _sendable)
 from .screen import (  # noqa: F401 - re-exported: they lived here, and tests import them from the package
@@ -1899,7 +1899,7 @@ class HolographicMemoryProvider(MemoryProvider):
         """How a recalled fact came in, for the journal (0.32.0): "words:2", "meaning", "entity" or "graph", and
         " rerank:N" when the reranker scored it. A kind and numbers only: the journal keeps no text."""
         kind = fact.get("_why") or "words"
-        text = f"words:{len(self._retriever.matched_words(query, fact.get('content', '')))}" if kind == "words" else kind
+        text = f"words:{len(self._retriever.matched_words(query, _fact_text(fact)))}" if kind == "words" else kind
         return text + (f" rerank:{fact['_rank']}" if fact.get("_rank") else "")
 
     def _explained(self, query: str, fact: dict) -> dict:
@@ -1907,7 +1907,7 @@ class HolographicMemoryProvider(MemoryProvider):
         kind = "meaning" if fact.get("match") == "meaning" else fact.get("_why") or "words"
         why = {"kind": kind}
         if kind == "words":
-            why["words"] = self._retriever.matched_words(query, fact.get("content", ""))
+            why["words"] = self._retriever.matched_words(query, _fact_text(fact))  # keywords too (review 2026-11-29)
         if fact.get("_rank"):
             why["rank"] = fact["_rank"]
         return why
@@ -2071,6 +2071,8 @@ class HolographicMemoryProvider(MemoryProvider):
         if args.get("action") is not None and not isinstance(args["action"], str):  # ["add"] raised TypeError (H17)
             return tool_error(f"action must be a string such as \"add\" (got {type(args['action']).__name__}); "
                               "nothing was changed.")
+        if args.get("category") == "":  # no category, as left out: add stored "" (its history "general"), update ""
+            args = {k: v for k, v in args.items() if k != "category"}  # in the fact (review 2026-11-29)
         if args.get("origin") not in (None, "", *ORIGINS):
             return tool_error("origin must be 'said' (the person said it), 'confirmed' (your conclusion, the person "
                               "agreed) or 'inferred' (your own conclusion).")
@@ -2501,24 +2503,31 @@ class HolographicMemoryProvider(MemoryProvider):
         category = a.get("category")
         if category not in (None, "") and category not in CATEGORIES:
             return f"category: not one of {', '.join(CATEGORIES)}"
+        tags = a.get("tags")
+        if tags is not None and not isinstance(tags, str):  # a list raised AttributeError (review 2026-11-29)
+            return (f"tags must be one string of comma-separated labels (got {type(tags).__name__}); a list of "
+                    "words goes in keywords")
+        tags = tags or ""
         keywords = ", ".join(_keywords(a.get("keywords")))  # a comma inside one keyword splits it once stored
-        tags = a.get("tags") if isinstance(a.get("tags"), str) else ""
         for field, values in (("keywords", (keywords, " ".join(keywords.replace(",", " ").split()))),
-                              ("tags", (tags, " ".join(tags.replace(",", " ").split()))),
-                              ("category", (a.get("category") if isinstance(a.get("category"), str) else "",))):
+                              ("tags", (tags, " ".join(tags.replace(",", " ").split())))):
             for value in values:
                 problem = _fact_problem(value) if value else None
                 if problem:
                     return f"{field}: {problem}"
         return ""
 
-    def _cron_forgotten(self, content: str | None, fact_id: int | None = None) -> str | None:
+    def _cron_forgotten(self, content: str | None, fact_id: int | None = None, written: str | None = None) -> str | None:
         """A scheduled job writing a text the user asked to forget: the answer of a plain add, whichever write it is
         (review 2026-11-17, H3: change, add with supersedes, update and correct brought the text back). *fact_id*:
-        the fact the write would have turned into it, which stays as it was."""
-        if self._writable or not (content or "").strip():
+        the fact the write would have turned into it, which stays as it was. *written*: the text before
+        absolute_dates dated it, forgotten in that form too (review 2026-11-29: only add checked it)."""
+        if self._writable:
             return None
-        gone = self._store.forgotten_match(content.strip())
+        gone = None
+        for text in (content, written):
+            if gone is None and (text or "").strip():
+                gone = self._store.forgotten_match(text.strip())
         if gone is None:
             return None
         return _dumps({"fact_id": gone["fact_id"] if fact_id is None else fact_id, "status": "forgotten",
@@ -2530,7 +2539,7 @@ class HolographicMemoryProvider(MemoryProvider):
         problem = _write_problem(a["content"], _said(a)) or self._label_problem(a)
         if problem:
             return tool_error(f"Not stored: {problem}.")
-        category, entities = a.get("category", "general"), self._entities(a)
+        category, entities = a.get("category") or "general", self._entities(a)  # null: none given (review 2026-11-29)
         tags = _join_tags(_split_tags(a.get("tags", ""))[0], _keywords(a.get("keywords")))
         if a.get("supersedes") is not None:  # 0.7.0 prompts: a change of that fact
             old_id = int(a["supersedes"])
@@ -2542,7 +2551,7 @@ class HolographicMemoryProvider(MemoryProvider):
             return _dumps(result)
         content = a["content"].strip()
         written = a.get("_as_written")  # the text before absolute_dates dated it: forgotten in that form too
-        forgotten = self._cron_forgotten(content) or (self._cron_forgotten(written) if written else None)
+        forgotten = self._cron_forgotten(content, written=written)
         if forgotten is not None:
             return forgotten
         if not self._store.read("SELECT 1 FROM facts WHERE content = ?", (content,)):
@@ -2686,7 +2695,7 @@ class HolographicMemoryProvider(MemoryProvider):
             return tool_error("change needs the new text in 'content'.")
         if problem:
             return tool_error(f"Not changed: {problem}.")
-        forgotten = self._cron_forgotten(a["content"], int(a["fact_id"]))
+        forgotten = self._cron_forgotten(a["content"], int(a["fact_id"]), a.get("_as_written"))
         if forgotten is not None:
             return forgotten
         # The old text's keywords do not describe the new one: they go unless given again; user tags stay.
@@ -2729,7 +2738,7 @@ class HolographicMemoryProvider(MemoryProvider):
             or self._label_problem(a)
         if problem:
             return tool_error(f"Not corrected: {problem}.")
-        forgotten = self._cron_forgotten(a.get("content"), int(a["fact_id"]))
+        forgotten = self._cron_forgotten(a.get("content"), int(a["fact_id"]), a.get("_as_written"))
         if forgotten is not None:
             return forgotten
         tags = None  # no keywords given: the corrected version keeps the fact's
@@ -3015,7 +3024,7 @@ class HolographicMemoryProvider(MemoryProvider):
             or self._label_problem(a)
         if problem:
             return tool_error(f"Not updated: {problem}.")
-        forgotten = self._cron_forgotten(a.get("content"), int(a["fact_id"]))
+        forgotten = self._cron_forgotten(a.get("content"), int(a["fact_id"]), a.get("_as_written"))
         if forgotten is not None:
             return forgotten
         tags = a.get("tags")
@@ -3028,7 +3037,7 @@ class HolographicMemoryProvider(MemoryProvider):
             a.get(k) is None for k in ("content", "tags", "category", "trust_delta", "entities"))
         # A new text through update is a correction (0.7.0 prompts): the old text stays as a corrected version.
         updated = self._store.update_fact(
-            int(a["fact_id"]), content=a.get("content"), trust_delta=float(a["trust_delta"]) if "trust_delta" in a else None,
+            int(a["fact_id"]), content=a.get("content"), trust_delta=float(a["trust_delta"]) if a.get("trust_delta") is not None else None,
             tags=tags, category=a.get("category"), entities=self._entities(a), touch=not only_keywords,
             source=self._source("tool", origin=a.get("origin") or None))
         if not updated:  # no current fact: say whether it ended or is gone, as merge does (H17: a bare updated false)

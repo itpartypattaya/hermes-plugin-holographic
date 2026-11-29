@@ -21,7 +21,7 @@ _ISO = r"\d{4}-\d{2}-\d{2}"
 # Not part of a longer word ("сегодняшний", "todays"), not a possessive ("today's", "today’s": the day would split
 # the phrase), not already followed by a date ("tomorrow (2026-11-28)", "tomorrow 2026-11-28").
 _RE_DAY = re.compile(
-    r"(?<![\w-])(" + "|".join(w for w, _ in _WORDS) + r")(?![\w-])(?!['’]s\b)(?!\s*\(?" + _ISO + ")",
+    r"(?<![\w-])(" + "|".join(w.replace(" ", r"\s+") for w, _ in _WORDS) + r")(?![\w-])(?!['’]s\b)(?!\s*\(?" + _ISO + ")",
     re.IGNORECASE)
 _OFFSETS = {w.lower(): d for w, d in _WORDS}
 # Spans the text quotes rather than says: «…», "…", “…”, „…“, `…`, and URLs

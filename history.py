@@ -571,6 +571,9 @@ class HistoryMixin:
             return {"fact_id": fact_id, "status": "ended", "valid_to": end or today, "exact": end is not None}
 
     def _end(self, fact, cur, end: str, exact: bool) -> None:
+        # The names declared on it, for a revert of the end (version_names, closed by the version itself): the links
+        # go with the row, and the text alone does not give a name like "my teacher" (review 2026-11-29)
+        self._record_version_names(cur["version_id"], fact["fact_id"], cur["version_id"])
         self._close_version(cur["version_id"], "ended", valid_to=end, exact=exact, trust=fact["trust_score"])
         self._delete_fact_row(fact["fact_id"], fact["category"])
 
@@ -605,6 +608,11 @@ class HistoryMixin:
                 if entities:  # the text and date stay, the names were linked all the same (review 0.17.0, Fable)
                     out["entities_linked"] = [n for n in entities if isinstance(n, str) and n.strip()]
                 return out
+            other = self._merged_head(new_text, fact_id) if new_text != fact["content"] else None
+            if other is not None:  # the text of a copy merged into another fact: that fact says it, as change and
+                from .store import DuplicateContentError  # update answer (review 2026-11-29)
+
+                raise DuplicateContentError(int(other["fact_id"]))
             source = self._with_origin(source, cur)
             new_tags = fact["tags"] if tags is None else tags
             seq = self._replace_current(fact_id, "corrected", new_text, fact["category"], new_tags,
@@ -641,7 +649,8 @@ class HistoryMixin:
                 self._write("UPDATE fact_versions SET status = 'current', valid_to = NULL, valid_to_exact = 1, "
                             "closed_at = NULL, superseded_by = NULL WHERE version_id = ?", (last["version_id"],))
                 self._insert_fact_row(fact_id, self._version(last["version_id"]),
-                                      trust=last["trust_score"] if last["trust_score"] is not None else self.default_trust)
+                                      trust=last["trust_score"] if last["trust_score"] is not None else self.default_trust,
+                                      entities=self._take_version_names(last["version_id"], last["version_id"]) or ())
                 return {"fact_id": fact_id, "status": "reverted", "current_version": int(last["seq"])}
             cur = self._current_version(fact_id)
             prev = self._version(cur["supersedes"])
@@ -653,7 +662,11 @@ class HistoryMixin:
                                      "again instead)")
                 raise ValueError(f"fact #{fact_id} has a single version: nothing to revert (forget deletes it)")
             self._close_version(cur["version_id"], "corrected", trust=fact["trust_score"])
-            if prev["status"] == "ended":  # undo a resume: the fact is ended again
+            # The undone text's confirmations were of it, not of the text that comes back (review 2026-11-29)
+            if prev["content"] != cur["content"]:
+                self._drop_confirmations(fact_id)
+            if prev["status"] == "ended":  # undo a resume: the fact is ended again, replaced by nothing
+                self._write("UPDATE fact_versions SET superseded_by = NULL WHERE version_id = ?", (prev["version_id"],))
                 self._delete_fact_row(fact_id, fact["category"])
                 return {"fact_id": fact_id, "status": "reverted", "ended": prev["valid_to"]}
             if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (prev["content"], fact_id)):
@@ -1310,9 +1323,11 @@ class HistoryMixin:
     def recent_revisions(self, fact_ids, since: str) -> dict[int, tuple[str, str]]:
         """{fact_id: ("changed" | "corrected", day)} for facts whose current text came from a change or a correction
         recorded on *since* or later (0.32.0, recall_history). The version it replaced, as `supersedes` names it: a
-        revert reopens an older version, whose own predecessor says how that one came to be. Not marked: a correction
-        of the start date alone (the text is the same claim), a resumed or merged fact, and a fact whose row no longer
-        says what its current version says (an old writer rewrote it without a version)."""
+        revert reopens an older version, whose own predecessor says how that one came to be. A correction of the start
+        date alone (the text is the same claim) is looked through: the day is that of the version that brought the
+        text, so a change then a date fix is still a change (review 2026-11-29). Not marked: a date fix alone, a
+        resumed or merged fact, and a fact whose row no longer says what its current version says (an old writer
+        rewrote it without a version)."""
         ids = [int(i) for i in fact_ids]
         if not ids or not self.history_ready():
             return {}
@@ -1320,12 +1335,18 @@ class HistoryMixin:
         for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
             for r in self.read(
-                    "SELECT c.fact_id, c.recorded_on, p.status FROM fact_versions c "
-                    "JOIN fact_versions p ON p.version_id = c.supersedes "
+                    # link: a version of the current text (day: when it was recorded) and the one it replaced; a
+                    # replaced one with the same text, corrected, was a date fix: its own predecessor is looked at
+                    "WITH RECURSIVE link(fact_id, content, day, prev) AS ("
+                    "SELECT c.fact_id, c.content, c.recorded_on, c.supersedes FROM fact_versions c "
                     "JOIN facts f ON f.fact_id = c.fact_id AND f.content = c.content "
-                    "WHERE c.status = 'current' AND p.status IN ('changed', 'corrected') AND p.content != c.content "
-                    f"AND c.recorded_on >= ? AND c.fact_id IN ({','.join('?' * len(chunk))})", [since, *chunk]):
-                out[r["fact_id"]] = (r["status"], r["recorded_on"])
+                    f"WHERE c.status = 'current' AND c.fact_id IN ({','.join('?' * len(chunk))}) "
+                    "UNION ALL SELECT l.fact_id, l.content, p.recorded_on, p.supersedes FROM link l "
+                    "JOIN fact_versions p ON p.version_id = l.prev WHERE p.status = 'corrected' AND p.content = l.content) "
+                    "SELECT l.fact_id, l.day, p.status FROM link l JOIN fact_versions p ON p.version_id = l.prev "
+                    "WHERE p.status IN ('changed', 'corrected') AND p.content != l.content AND l.day >= ?",
+                    [*chunk, since]):
+                out[r["fact_id"]] = (r["status"], r["day"])
         return out
 
     def current_sources(self, fact_ids) -> dict[int, dict | None]:

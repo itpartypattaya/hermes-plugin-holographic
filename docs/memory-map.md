@@ -212,7 +212,8 @@ the week newest first), so the same store and `now` give the same bytes.
   to_exact, rec, first, via (tool | auto_extract | mirror | legacy), chat (the chat type; chat names are not stored),
   by, conf [{d, by}], recalls, helpful, last (null: not stored), versions [{seq, status, text, from, to, to_exact, rec,
   closed, origin, via}], mergedFrom [{id, text, d, prop}], weak [codes], dup_of?`.
-- `weak` codes: `review()`'s reasons (`low_trust` < 0.3, `never_recalled`, `unconfirmed_inference`, `near_duplicate`;
+- `weak` codes: `review()`'s reasons (`low_trust` < 0.3 — the map reads no config, so with a raised `min_trust_threshold` `fact_store review` lists more
+  low-trust facts than the map marks —, `never_recalled`, `unconfirmed_inference`, `near_duplicate`;
   review gives one reason per fact) and `no_source` — origin unknown, except records from before origins existed
   (`via: legacy`), which are not weak for that (decided 29.10.2026; `SNAP.counts.legacy` counts them).
 - `CONFLICTS`: `contradict` pairs of visible facts: `id (C1…, internal: no tool takes it), a < b, score, shared

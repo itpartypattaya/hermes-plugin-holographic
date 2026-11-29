@@ -25,7 +25,8 @@
 - **Revert:** the confirmations the undone text earned go with it (a date fix alone keeps them; undoing a resume
   drops them even when the resumed text was the same); undoing a resume leaves the ended version replaced by nothing
   (history showed `replaced_by_version` of the undone one); undoing an end brings back the names declared on the
-  fact, not only those its text gives.
+  fact, not only those its text gives. The record of those names is dropped by a trigger in the file when any writer
+  undoes the end, so an older release that undoes it and ends the fact again leaves no stale names to come back.
 - **Correct and revert** do not take the last text of a copy merged into another fact: correct answers
   `duplicate_of` that fact, as change and update did, and revert is refused. A text corrected away could be added
   again, merged, and reverted to.

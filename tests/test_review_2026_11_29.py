@@ -12,7 +12,7 @@ Requirements, one per block below:
 - revert: the confirmations the undone text earned do not stay on the text that comes back (undoing a resume drops
   them even when the resumed text was the same); undoing a resume leaves no "replaced by" on the ended version
   pointing at the undone one; undoing an end brings back the names declared on the fact, not only those its text
-  gives;
+  gives, and never the names of an earlier end an older release undid;
 - correct and revert do not make a fact say the last text of a copy merged into another fact (change and update
   already refused it: that other fact says it);
 - recall_history: a text changed recently is still marked, with the day of the change, after its start date alone
@@ -217,6 +217,31 @@ def test_undoing_an_end_brings_back_the_declared_names(p):
     assert store(p, action="revert", fact_id=fid)["status"] == "reverted"
     assert [r["content"] for r in store(p, action="probe", entity="Ben Cole")["results"]] == \
         ["My teacher plays jazz on Fridays."]
+
+
+def _declared(provider, fid):
+    return sorted(r["name"] for r in provider._store.read(
+        "SELECT e.name FROM fact_entities fe JOIN entities e ON e.entity_id = fe.entity_id WHERE fe.fact_id = ?",
+        (fid,)))
+
+
+def test_an_end_an_older_release_undid_brings_back_no_stale_names(p, monkeypatch):
+    """An older release ignores version_names: it undoes the end without using the record, declares another name and
+    ends the fact again without one. Undoing that second end must not bring back the name of the first."""
+    from hermes_plugin_holographic.store import MemoryStore
+
+    fid = store(p, action="add", content="My teacher plays jazz on Fridays.", origin="said",
+                entities=["Ben Cole"])["fact_id"]
+    store(p, action="end", fact_id=fid)
+    with monkeypatch.context() as older:
+        older.setattr(MemoryStore, "_take_version_names", lambda *a, **k: None)
+        older.setattr(MemoryStore, "_record_version_names", lambda *a, **k: None)
+        assert store(p, action="revert", fact_id=fid)["status"] == "reverted"
+        assert "error" not in store(p, action="update", fact_id=fid, entities=["Omar Reid"])
+        assert _declared(p, fid) == ["Omar Reid"]
+        store(p, action="end", fact_id=fid)
+    assert store(p, action="revert", fact_id=fid)["status"] == "reverted"
+    assert "Ben Cole" not in _declared(p, fid)
 
 
 def _merged_copy(provider, text):

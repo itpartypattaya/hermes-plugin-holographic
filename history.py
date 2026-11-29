@@ -130,6 +130,12 @@ CREATE INDEX IF NOT EXISTS idx_version_names_d_old ON version_names(d_old);
 CREATE TRIGGER IF NOT EXISTS version_names_ad AFTER DELETE ON fact_versions BEGIN
     DELETE FROM version_names WHERE version_id = old.version_id;
 END;
+-- An end's record (closed_by: the ended version itself) is used up when the end is undone, by any writer: an older
+-- release undoes it without reading the record, and its next end would match the stale one (Codex review of PR #162)
+CREATE TRIGGER IF NOT EXISTS version_names_end_undone AFTER UPDATE OF status ON fact_versions
+WHEN old.status = 'ended' AND new.status = 'current' BEGIN
+    DELETE FROM version_names WHERE version_id = new.version_id AND closed_by = new.version_id;
+END;
 """
 
 # Run after the entity schema (entity_tombstones): a tombstone written by any writer, an older release's
@@ -648,11 +654,12 @@ class HistoryMixin:
                 if self._one("SELECT 1 FROM facts WHERE content = ?", (last["content"],)):
                     raise ValueError("another current fact already says this; forget one of them instead")
                 self._screened(last["content"], screen)
+                names = self._take_version_names(last["version_id"], last["version_id"])  # before the trigger drops it
                 self._write("UPDATE fact_versions SET status = 'current', valid_to = NULL, valid_to_exact = 1, "
                             "closed_at = NULL, superseded_by = NULL WHERE version_id = ?", (last["version_id"],))
                 self._insert_fact_row(fact_id, self._version(last["version_id"]),
                                       trust=last["trust_score"] if last["trust_score"] is not None else self.default_trust,
-                                      entities=self._take_version_names(last["version_id"], last["version_id"]) or ())
+                                      entities=names or ())
                 return {"fact_id": fact_id, "status": "reverted", "current_version": int(last["seq"])}
             cur = self._current_version(fact_id)
             prev = self._version(cur["supersedes"])

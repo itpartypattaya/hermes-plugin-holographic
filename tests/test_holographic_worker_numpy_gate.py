@@ -20,10 +20,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # The package shell is registered without executing __init__.py (it needs Hermes core); the plugin's
 # modules are then imported as siblings of it, exactly as the loader imports them.
 _HARNESS = f"""
-import importlib, importlib.util, json, logging, sys, types
+import importlib, importlib.util, json, logging, os, sys, types
 from pathlib import Path
 
 root = Path({str(REPO_ROOT)!r})
+# As tests/conftest.py: the store imports hermes_state_wal from the hermes-agent checkout.
+_hermes = Path(os.environ.get("HERMES_AGENT_REPO") or Path.home() / ".hermes" / "hermes-agent").expanduser()
+if str(_hermes) not in sys.path:
+    sys.path.insert(0, str(_hermes))
 spec = importlib.util.spec_from_file_location("worker_gate_probe", root / "__init__.py",
                                               submodule_search_locations=[str(root)])
 sys.modules["worker_gate_probe"] = importlib.util.module_from_spec(spec)
@@ -132,9 +136,10 @@ def test_facts_written_in_a_worker_get_vectors_in_the_next_normal_process(tmp_pa
     worker_scenario = (
         _fake_main("agent.managed_worker", "C:/hermes/agent/managed_worker.py")
         + f"""
+store_module = importlib.import_module("worker_gate_probe.store")  # its stdlib imports branch by platform: before the fake
 if sys.platform != "win32":
     sys.platform = "win32"
-store = importlib.import_module("worker_gate_probe.store").MemoryStore({str(db)!r})
+store = store_module.MemoryStore({str(db)!r})
 fact_id = store.add_fact("The pin for the depot door is 4417", category="general")
 store.close()
 conn = __import__("sqlite3").connect({str(db)!r})
@@ -150,9 +155,10 @@ out = {{"fact_id": fact_id, "vector": row[0], "logs": records}}
     normal_scenario = (
         _fake_main("pytest", "C:/x/venv/Scripts/pytest-script.py")
         + f"""
+store_module = importlib.import_module("worker_gate_probe.store")  # before the platform fake, as in the worker
 if sys.platform != "win32":
     sys.platform = "win32"
-store = importlib.import_module("worker_gate_probe.store").MemoryStore({str(db)!r})
+store = store_module.MemoryStore({str(db)!r})
 store.close()
 conn = __import__("sqlite3").connect({str(db)!r})
 rows = conn.execute("SELECT fact_id, LENGTH(hrr_vector) FROM facts").fetchall()

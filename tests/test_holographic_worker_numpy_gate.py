@@ -228,3 +228,29 @@ out = {{"blob_len": None if blob is None else len(blob),
     assert worker["after_edit"] is None, f"the worker kept the vector of the old text ({worker['after_edit']} bytes)"
     normal = _run(check)
     assert normal["same"], "the reopened store did not backfill the new text's vector"
+
+
+@pytest.mark.parametrize("gate_fired", [True, False], ids=["gate_fired", "gate_not_fired_yet"])
+def test_the_prompt_of_a_gated_worker_says_why_recall_is_by_words(tmp_path, monkeypatch, gate_fired):
+    """In the Windows managed worker the system prompt says recall runs by words and why. Whether the gate has
+    already fired (numpy asked for, kept out) or the prompt is built before the first ask: "numpy is not installed"
+    would be untrue there, and silence leaves the agent expecting structural 'related'."""
+    import types
+
+    from hermes_plugin_holographic import HolographicMemoryProvider
+    from hermes_plugin_holographic import holographic as hrr_inprocess
+
+    monkeypatch.setattr(hrr_inprocess, "_WORKER_GATED", gate_fired)
+    monkeypatch.setattr(hrr_inprocess, "_TRIED", gate_fired)
+    monkeypatch.setattr(hrr_inprocess, "np", None)
+    monkeypatch.setattr(sys, "platform", "win32")
+    main = sys.modules["__main__"]
+    monkeypatch.setattr(main, "__spec__", types.SimpleNamespace(name="agent.managed_worker"), raising=False)
+    provider = HolographicMemoryProvider(config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 64})
+    provider.initialize(session_id="s1")
+    try:
+        block = provider.system_prompt_block()
+    finally:
+        provider.shutdown()
+    assert "numpy is not installed" not in block, block
+    assert "managed worker" in block, block

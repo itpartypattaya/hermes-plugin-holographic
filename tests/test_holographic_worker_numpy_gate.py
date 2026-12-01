@@ -171,3 +171,60 @@ out = {{"rows": rows}}
         pytest.skip("numpy is not installed here")
     assert normal["rows"], "the fact written by the worker was lost"
     assert all(row[1] is not None for row in normal["rows"]), normal["rows"]
+
+
+_WORKER_OPEN = """
+store_module = importlib.import_module("worker_gate_probe.store")  # before the platform fake, as above
+if sys.platform != "win32":
+    sys.platform = "win32"
+store = store_module.MemoryStore(DB)
+"""
+_NORMAL_OPEN = """
+store_module = importlib.import_module("worker_gate_probe.store")
+if sys.platform != "win32":
+    sys.platform = "win32"
+store = store_module.MemoryStore(DB)
+"""
+
+
+def test_a_fact_edited_in_a_worker_gets_its_new_vector_in_the_next_normal_process(tmp_path):
+    """A fact with a vector, edited while the gate holds: the worker cannot compute the new vector, and it must
+    not keep the old one either (it was made from a text the fact no longer has): the vector is emptied, and the
+    next normal process backfills it with the encoding of the new text."""
+    db = str(tmp_path / "worker_edit.db")
+    add = _fake_main("agent.managed_worker", "C:/hermes/agent/managed_worker.py") + _WORKER_OPEN.replace("DB", repr(db)) + """
+fact_id = store.add_fact("The pin for the depot door is 4417", category="general")
+store.close()
+out = {"fact_id": fact_id}
+"""
+    fact_id = _run(add)["fact_id"]
+
+    def open_normal() -> None:
+        _run(_fake_main("pytest", "C:/x/venv/Scripts/pytest-script.py") + _NORMAL_OPEN.replace("DB", repr(db))
+             + 'store.close()\nout = {}\n')
+
+    open_normal()  # gives the fact its vector: the edit below has an old blob to keep or to drop
+    edit = _fake_main("agent.managed_worker", "C:/hermes/agent/managed_worker.py") + _WORKER_OPEN.replace("DB", repr(db)) + f"""
+assert store.update_fact({fact_id}, "The pin for the depot door is 7302")
+store.close()
+conn = __import__("sqlite3").connect({db!r})
+after_edit = conn.execute("SELECT hrr_vector FROM facts WHERE fact_id = ?", ({fact_id},)).fetchone()[0]
+conn.close()
+out = {{"after_edit": None if after_edit is None else len(after_edit)}}
+"""
+    worker = _run(edit)
+    open_normal()
+    check = _fake_main("pytest", "C:/x/venv/Scripts/pytest-script.py") + _NORMAL_OPEN.replace("DB", repr(db)) + f"""
+conn = __import__("sqlite3").connect({db!r})
+blob = conn.execute("SELECT hrr_vector FROM facts WHERE fact_id = ?", ({fact_id},)).fetchone()[0]
+conn.close()
+entities = [row["name"] for row in store.read(store_module._ENTITY_NAMES_SQL, ({fact_id},))]
+store.close()
+out = {{"blob_len": None if blob is None else len(blob),
+       "same": blob == hrr.phases_to_bytes(hrr.encode_fact("The pin for the depot door is 7302", entities, 1024))}}
+"""
+    if not importlib.util.find_spec("numpy"):  # pragma: no cover - CI images install numpy
+        pytest.skip("numpy is not installed here")
+    assert worker["after_edit"] is None, f"the worker kept the vector of the old text ({worker['after_edit']} bytes)"
+    normal = _run(check)
+    assert normal["same"], "the reopened store did not backfill the new text's vector"

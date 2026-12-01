@@ -5,3 +5,4 @@ CLAUDE.md
 HANDOFF.md
 plans/
 *.emb-cache.jsonl
+uv.lock

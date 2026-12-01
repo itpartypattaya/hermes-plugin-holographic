@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.33.4 — 2026-11-29
+
+### Fixed
+- **Undoing an end does not bring back the text of a merged copy.** `add` refuses an ended fact's text, but another
+  fact could change into it and be merged into a third; `revert` of the end then made a second fact say what the
+  merge had kept. It is refused now, as for a revert of a change since 0.33.3.
+- **A null number is the default:** `min_trust: null` or `limit: null` in search, list, probe and related answered
+  "failed (TypeError)" (the same as `trust_delta: null` before 0.33.3).
+- **Tags that start a line with `keywords: ` are refused:** they read back as the agent's keywords (the mark they are
+  stored under), and a change dropped them; leading spaces do not hide the mark (they go when tags are stored). Tags
+  that only mention the word are stored as before.
+
+## 0.33.3 — 2026-11-29
+
+### Fixed
+- **`review` lists the facts recall skips, at the floor you configured** (issue #159, reported by magicbluesmoke). It
+  listed facts below a fixed 0.3, so with `min_trust_threshold` at 0.45 a fact at 0.4 was not recalled and not
+  listed as low trust. It now uses the threshold, or a `min_trust` given with the call, as search does; a fact
+  exactly at the floor is still recalled and is not listed for low trust (it can still be listed for another
+  reason, such as never recalled). The other way round too: with the threshold below 0.3, facts between it and 0.3
+  are recalled and leave the low-trust list. The reason reads "low trust (below the recall floor)" instead of
+  "rated unhelpful": no vote is recorded, and a fact can be stored low. The memory map's `low_trust` mark keeps 0.3.
+- **The unhelpful vote that takes a fact out of recall says so.** Three such votes take a default fact (0.5) below
+  0.3 without a word; the answer to that vote now carries a `hint`: recall no longer returns the fact, and
+  `update {fact_id, trust_delta}` raises it (recall never shows the fact again, so nothing prompts a helpful vote). Other votes
+  answer as before.
+- **A scheduled job does not bring back a forgotten text with a day word through change, correct or update**
+  (code review 2026-11-29). With `absolute_dates` the text was dated ("tomorrow (2026-11-30)") before the forget
+  check, so a text forgotten as written ("… tomorrow") was stored again; add already checked both forms.
+- **Argument types:** `tags` that are no string (a list) are refused with an answer that names `tags` and points to
+  `keywords`, instead of "failed (AttributeError)"; update with `"trust_delta": null` updates without a trust change
+  instead of "failed (TypeError)"; an empty or null `category` is none given: add stores `general` (it stored `""`,
+  or NULL, while its history said `general`, so list and search by `general` missed the fact) and update keeps the
+  category (it wrote `""`). List and search by `""` still find what an older release stored with it.
+- **Revert:** the confirmations the undone text earned go with it (a date fix alone keeps them; undoing a resume
+  drops them even when the resumed text was the same); undoing a resume leaves the ended version replaced by nothing
+  (history showed `replaced_by_version` of the undone one); undoing an end brings back the names declared on the
+  fact, not only those its text gives. The record of those names is dropped by a trigger in the file when any writer
+  undoes the end, so an older release that undoes it and ends the fact again leaves no stale names to come back.
+- **Correct and revert** do not take the last text of a copy merged into another fact: correct answers
+  `duplicate_of` that fact, as change and update did, and revert is refused. A text corrected away could be added
+  again, merged, and reverted to.
+- **recall_history:** a text changed recently stays marked `(changed …)`, with the day of the change, after its
+  start date alone is corrected.
+- **Search with explain** and the journal's `words:N` count the words a fact holds in its keywords too (a fact found
+  by a keyword said `words: []`), and not the `keywords:` mark they are stored under.
+- **absolute_dates:** "the  day after tomorrow" with two spaces is two days ahead (it was read as "tomorrow"); a
+  phrase does not run across a line break.
+
 ## 0.33.2 — 2026-11-28
 
 ### Fixed

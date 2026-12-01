@@ -1393,7 +1393,10 @@ class HolographicMemoryProvider(MemoryProvider):
                          "reason, correction?: one short line}; useful (reason other) only when they say it was "
                          "right. Not every turn. It is your report, not their confirmation, and changes no fact: a "
                          "wrong fact still needs change/correct, with their say-so.")
-        if not hrr.numpy_installed():  # asked without importing it: building the prompt must not load numpy
+        gate = hrr.worker_gate_reason()
+        if gate:
+            lines.append(f"- {gate} (no structural 'related', no search by meaning).")
+        elif not hrr.numpy_installed():  # asked without importing it: building the prompt must not load numpy
             lines.append("- numpy is not installed: keyword recall only (no structural 'related').")
         if self._scope == "user":
             lines.append("- Facts are kept per user: what one person tells you is not recalled for another.")
@@ -3108,8 +3111,10 @@ class HolographicMemoryProvider(MemoryProvider):
             "low_trust": read("SELECT COUNT(*) FROM facts WHERE trust_score < ?", (self._min_trust,))[0][0],
             "history": self._store.history_counts() or "not set up yet",
             "origin": self._origin_counts(),
-            "structural_recall": "on" if hrr.has_numpy() else (f"off (numpy did not load: {hrr.numpy_error()})"
-                                                                 if hrr.numpy_error() else "off (numpy missing)"),
+            "structural_recall": ("on" if hrr.has_numpy() else
+                                  f"off ({hrr.worker_gate_reason()})" if hrr.worker_gate_reason() else
+                                  f"off (numpy did not load: {hrr.numpy_error()})" if hrr.numpy_error() else
+                                  "off (numpy missing)"),
             "search_by_meaning": self._meaning_stats(),
             "database": str(self._store.db_path),
             **({"recall_error": self._recall_error} if self._recall_error else {}),

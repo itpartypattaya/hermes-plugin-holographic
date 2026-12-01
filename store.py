@@ -315,7 +315,8 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
         return hrr.numpy_installed() if override is None else override
 
     def _check_vectors(self) -> None:
-        """Re-encode vectors whose size does not match hrr_dim (another version or setting wrote them)."""
+        """Re-encode vectors whose size does not match hrr_dim (another version or setting wrote them), or are NULL
+        (written by a process without numpy: the Windows managed worker)."""
         if not self._vectors_possible():
             return
         sizes = (4 + 4 * self.hrr_dim, 8 * self.hrr_dim)
@@ -808,8 +809,11 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
                         result["links_added"])
 
     def _compute_hrr_vector(self, fact_id: int, content: str) -> None:
-        """Compute and store the HRR vector for a fact (linked entities as roles). No-op without numpy."""
+        """Compute and store the HRR vector for a fact (linked entities as roles). Without numpy the vector is
+        emptied (NULL), not left as it was: the next normal process backfills it (_check_vectors on open), and until
+        then recall by structure skips the fact instead of matching it by a text it no longer has."""
         if not self._hrr_available:
+            self._write("UPDATE facts SET hrr_vector = NULL WHERE fact_id = ?", (fact_id,))
             return
         entities = [row["name"] for row in self._conn.execute(_ENTITY_NAMES_SQL, (fact_id,)).fetchall()]
         blob = hrr.phases_to_bytes(hrr.encode_fact(content, entities, self.hrr_dim))

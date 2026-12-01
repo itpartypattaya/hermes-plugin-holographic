@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.33.5 — 2026-12-02
+
+### Fixed
+- **A Windows Kanban worker no longer hangs on holographic** (NousResearch/hermes-agent#145156; #160 by il-freewind).
+  In the Windows managed worker (`agent.managed_worker`) importing numpy under the plugin loader's lock deadlocked
+  the worker. In that one process the plugin now skips the numpy import: recall goes on by words, while structural
+  recall, `related` and search by meaning are off there. A fact written or changed in the worker is stored without a
+  vector, and the next normal process gives it one. One log line, `fact_store stats` (`structural_recall: off (numpy
+  import skipped: …)`) and the system prompt say so. Other processes, other systems and the gateway's
+  `session_managed_worker` keep numpy. A safety net until hermes-agent #146471 / #144287 land.
+
 ## 0.33.4 — 2026-11-29
 
 ### Fixed

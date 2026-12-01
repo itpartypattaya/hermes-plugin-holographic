@@ -288,6 +288,7 @@ def test_the_prompt_of_a_normal_process_says_nothing_about_the_worker_gate(tmp_p
 
     monkeypatch.setattr(hrr_inprocess, "_WORKER_GATED", False)
     monkeypatch.setattr(hrr_inprocess, "_TRIED", False)
+    monkeypatch.setattr(sys, "platform", "win32")  # test the __main__ check on every OS, not the platform one
     main = sys.modules["__main__"]
     monkeypatch.setattr(main, "__spec__", types.SimpleNamespace(name="pytest"), raising=False)
     monkeypatch.setattr(main, "__file__", "C:/x/venv/Lib/site-packages/pytest/__main__.py", raising=False)

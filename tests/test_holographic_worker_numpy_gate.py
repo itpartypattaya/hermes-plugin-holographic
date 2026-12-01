@@ -254,3 +254,29 @@ def test_the_prompt_of_a_gated_worker_says_why_recall_is_by_words(tmp_path, monk
         provider.shutdown()
     assert "numpy is not installed" not in block, block
     assert "managed worker" in block, block
+
+
+def test_the_prompt_of_a_normal_process_says_nothing_about_the_worker_gate(tmp_path, monkeypatch):
+    """The other side of the gated-worker prompt: in a normal process (a pytest __main__, numpy not asked
+    for yet) worker_gate_reason() is "" and the system prompt names neither the managed worker nor the issue."""
+    import types
+
+    from hermes_plugin_holographic import HolographicMemoryProvider
+    from hermes_plugin_holographic import holographic as hrr_inprocess
+
+    monkeypatch.setattr(hrr_inprocess, "_WORKER_GATED", False)
+    monkeypatch.setattr(hrr_inprocess, "_TRIED", False)
+    main = sys.modules["__main__"]
+    monkeypatch.setattr(main, "__spec__", types.SimpleNamespace(name="pytest"), raising=False)
+    monkeypatch.setattr(main, "__file__", "C:/x/venv/Lib/site-packages/pytest/__main__.py", raising=False)
+    assert hrr_inprocess.worker_gate_reason() == ""
+    provider = HolographicMemoryProvider(config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 64})
+    provider.initialize(session_id="s1")
+    try:
+        block = provider.system_prompt_block()
+    finally:
+        provider.shutdown()
+    assert "managed worker" not in block, block
+    assert "hermes-agent#145156" not in block, block
+    if hrr_inprocess.has_numpy():
+        assert "numpy is not installed" not in block, block

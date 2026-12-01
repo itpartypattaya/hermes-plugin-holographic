@@ -303,3 +303,27 @@ def test_the_prompt_of_a_normal_process_says_nothing_about_the_worker_gate(tmp_p
     assert "hermes-agent#145156" not in block, block
     if hrr_inprocess.has_numpy():
         assert "numpy is not installed" not in block, block
+
+
+def test_stats_of_a_gated_worker_say_structural_recall_is_off_and_why(tmp_path, monkeypatch):
+    """fact_store stats in a gated worker: structural_recall starts with "off", like its other "no" values,
+    and then says why (the gate), so a reader or a script can tell on from off by the first word."""
+    import types
+
+    from hermes_plugin_holographic import HolographicMemoryProvider
+    from hermes_plugin_holographic import holographic as hrr_inprocess
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    main = sys.modules["__main__"]
+    monkeypatch.setattr(main, "__spec__", types.SimpleNamespace(name="agent.managed_worker"), raising=False)
+    monkeypatch.setattr(hrr_inprocess, "_WORKER_GATED", True)
+    monkeypatch.setattr(hrr_inprocess, "_TRIED", True)
+    monkeypatch.setattr(hrr_inprocess, "np", None)
+    assert hrr_inprocess.worker_gate_reason(), "the gate is not in force in this test process"
+    provider = HolographicMemoryProvider(config={"db_path": str(tmp_path / "memory_store.db"), "hrr_dim": 64})
+    provider.initialize(session_id="s1")
+    try:
+        stats = json.loads(provider._stats({}))
+    finally:
+        provider.shutdown()
+    assert stats["structural_recall"].startswith("off (numpy import skipped: Windows managed worker"), stats["structural_recall"]

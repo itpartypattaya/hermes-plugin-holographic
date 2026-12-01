@@ -32,6 +32,7 @@ spec = importlib.util.spec_from_file_location("worker_gate_probe", root / "__ini
                                               submodule_search_locations=[str(root)])
 sys.modules["worker_gate_probe"] = importlib.util.module_from_spec(spec)
 hrr = importlib.import_module("worker_gate_probe.holographic")
+REAL_PLATFORM = sys.platform  # what a scenario puts back after the gate decided under a fake
 
 records = []
 class _Capture(logging.Handler):
@@ -135,54 +136,58 @@ def test_facts_written_in_a_worker_get_vectors_in_the_next_normal_process(tmp_pa
     db = tmp_path / "worker_facts.db"
     worker_scenario = (
         _fake_main("agent.managed_worker", "C:/hermes/agent/managed_worker.py")
-        + f"""
-store_module = importlib.import_module("worker_gate_probe.store")  # its stdlib imports branch by platform: before the fake
-if sys.platform != "win32":
-    sys.platform = "win32"
-store = store_module.MemoryStore({str(db)!r})
+        + _WORKER_OPEN.replace("DB", repr(str(db))) + f"""
 fact_id = store.add_fact("The pin for the depot door is 4417", category="general")
 store.close()
 conn = __import__("sqlite3").connect({str(db)!r})
 row = conn.execute("SELECT hrr_vector FROM facts WHERE fact_id = ?", (fact_id,)).fetchone()
 conn.close()
-out = {{"fact_id": fact_id, "vector": row[0], "logs": records}}
+out.update({{"fact_id": fact_id, "vector": row[0], "logs": records}})
 """
     )
     worker = _run(worker_scenario)
+    assert worker["platform_after_restore"] == sys.platform, "platform was not restored before MemoryStore()"
+    assert worker["has_numpy"] is False, "the worker got numpy"
     assert worker["vector"] is None, "the worker computed a vector without numpy"
     assert any("managed worker" in line for line in worker["logs"])
 
     normal_scenario = (
         _fake_main("pytest", "C:/x/venv/Scripts/pytest-script.py")
-        + f"""
-store_module = importlib.import_module("worker_gate_probe.store")  # before the platform fake, as in the worker
-if sys.platform != "win32":
-    sys.platform = "win32"
-store = store_module.MemoryStore({str(db)!r})
+        + _NORMAL_OPEN.replace("DB", repr(str(db))) + f"""
 store.close()
 conn = __import__("sqlite3").connect({str(db)!r})
 rows = conn.execute("SELECT fact_id, LENGTH(hrr_vector) FROM facts").fetchall()
 conn.close()
-out = {{"rows": rows}}
+out["rows"] = rows
 """
     )
     normal = _run(normal_scenario)
     if not importlib.util.find_spec("numpy"):  # pragma: no cover - CI images install numpy
         pytest.skip("numpy is not installed here")
+    assert normal["platform_after_restore"] == sys.platform, "platform was not restored before MemoryStore()"
+    assert normal["has_numpy"] is True, "numpy did not load in a normal process, so nothing was backfilled"
     assert normal["rows"], "the fact written by the worker was lost"
     assert all(row[1] is not None for row in normal["rows"]), normal["rows"]
 
 
+# A worker process: the gate decides under a fake win32 (and latches _TRIED/_WORKER_GATED), then the real
+# platform is back before anything else is imported, so every later lazy import in the store or the core
+# (asyncio picking windows_events on ubuntu) sees the host OS.
 _WORKER_OPEN = """
-store_module = importlib.import_module("worker_gate_probe.store")  # before the platform fake, as above
 if sys.platform != "win32":
     sys.platform = "win32"
+out = {"has_numpy": hrr.has_numpy()}
+sys.platform = REAL_PLATFORM
+store_module = importlib.import_module("worker_gate_probe.store")
+out["platform_after_restore"] = sys.platform
 store = store_module.MemoryStore(DB)
 """
+# A normal process: no fake at all. With the real platform and a pytest __main__ the predicate is False,
+# has_numpy() loads numpy, and the open that follows backfills.
 _NORMAL_OPEN = """
+out = {"has_numpy": hrr.has_numpy()}
 store_module = importlib.import_module("worker_gate_probe.store")
-if sys.platform != "win32":
-    sys.platform = "win32"
+out["platform_after_restore"] = sys.platform
 store = store_module.MemoryStore(DB)
 """
 
@@ -195,38 +200,55 @@ def test_a_fact_edited_in_a_worker_gets_its_new_vector_in_the_next_normal_proces
     add = _fake_main("agent.managed_worker", "C:/hermes/agent/managed_worker.py") + _WORKER_OPEN.replace("DB", repr(db)) + """
 fact_id = store.add_fact("The pin for the depot door is 4417", category="general")
 store.close()
-out = {"fact_id": fact_id}
+out["fact_id"] = fact_id
 """
-    fact_id = _run(add)["fact_id"]
+    added = _run(add)
+    fact_id = added["fact_id"]
+    assert added["platform_after_restore"] == sys.platform, "platform was not restored before MemoryStore()"
+    assert added["has_numpy"] is False, "the worker got numpy"
 
-    def open_normal() -> None:
-        _run(_fake_main("pytest", "C:/x/venv/Scripts/pytest-script.py") + _NORMAL_OPEN.replace("DB", repr(db))
-             + 'store.close()\nout = {}\n')
+    def open_normal() -> dict:
+        return _run(_fake_main("pytest", "C:/x/venv/Scripts/pytest-script.py") + _NORMAL_OPEN.replace("DB", repr(db))
+                    + f"""
+store.close()
+conn = __import__("sqlite3").connect({db!r})
+blob = conn.execute("SELECT hrr_vector FROM facts WHERE fact_id = ?", ({fact_id},)).fetchone()[0]
+conn.close()
+out["vector_len"] = None if blob is None else len(blob)
+""")
 
-    open_normal()  # gives the fact its vector: the edit below has an old blob to keep or to drop
+    first = open_normal()  # gives the fact its vector: the edit below has an old blob to keep or to drop
+    if not importlib.util.find_spec("numpy"):  # pragma: no cover - CI images install numpy
+        pytest.skip("numpy is not installed here")
+    assert first["platform_after_restore"] == sys.platform, "platform was not restored before MemoryStore()"
+    assert first["vector_len"], "the first normal open did not backfill the fact's vector"
+
     edit = _fake_main("agent.managed_worker", "C:/hermes/agent/managed_worker.py") + _WORKER_OPEN.replace("DB", repr(db)) + f"""
 assert store.update_fact({fact_id}, "The pin for the depot door is 7302")
 store.close()
 conn = __import__("sqlite3").connect({db!r})
 after_edit = conn.execute("SELECT hrr_vector FROM facts WHERE fact_id = ?", ({fact_id},)).fetchone()[0]
 conn.close()
-out = {{"after_edit": None if after_edit is None else len(after_edit)}}
+out["after_edit"] = None if after_edit is None else len(after_edit)
 """
     worker = _run(edit)
+    assert worker["platform_after_restore"] == sys.platform, "platform was not restored before MemoryStore()"
+    assert worker["has_numpy"] is False, "the worker got numpy"
     open_normal()
+
     check = _fake_main("pytest", "C:/x/venv/Scripts/pytest-script.py") + _NORMAL_OPEN.replace("DB", repr(db)) + f"""
 conn = __import__("sqlite3").connect({db!r})
 blob = conn.execute("SELECT hrr_vector FROM facts WHERE fact_id = ?", ({fact_id},)).fetchone()[0]
 conn.close()
 entities = [row["name"] for row in store.read(store_module._ENTITY_NAMES_SQL, ({fact_id},))]
 store.close()
-out = {{"blob_len": None if blob is None else len(blob),
-       "same": blob == hrr.phases_to_bytes(hrr.encode_fact("The pin for the depot door is 7302", entities, 1024))}}
+out.update({{"blob_len": None if blob is None else len(blob),
+             "same": blob == hrr.phases_to_bytes(hrr.encode_fact("The pin for the depot door is 7302", entities, 1024))}})
 """
-    if not importlib.util.find_spec("numpy"):  # pragma: no cover - CI images install numpy
-        pytest.skip("numpy is not installed here")
     assert worker["after_edit"] is None, f"the worker kept the vector of the old text ({worker['after_edit']} bytes)"
     normal = _run(check)
+    assert normal["platform_after_restore"] == sys.platform, "platform was not restored before MemoryStore()"
+    assert normal["has_numpy"] is True, "numpy did not load in a normal process, so nothing was backfilled"
     assert normal["same"], "the reopened store did not backfill the new text's vector"
 
 

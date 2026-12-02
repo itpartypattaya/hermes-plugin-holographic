@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased (0.34.0)
+
+### Changed
+- **`merge` does not drop a detail only a copy says.** A merge keeps the text of the fact that stays, so a copy's own
+  number, date or time in digits, version, host, path, URL or address left the present without a word, and so did a
+  "not" or "without" only one of the two said ("Masha likes spicy food" / "Masha does not like spicy food" merged
+  into the first). Such a merge is refused now, whole and before anything is written (after `expect`, in the same
+  transaction): the answer names each copy and what it would lose, and says what to do instead — the same call with
+  the new `accept_loss: true` when the keep already says it otherwise or the person said to merge anyway (the answer
+  then lists what left the present under `dropped`), `correct` the keep so it says it too, or `change` / `end` the
+  fact that no longer holds. Numbers are compared after folding ("9:00" = "09:00", "1,5" = "1.5", "25 000" =
+  "25000", "v0.33.4" = "0.33.4", "02.12.2026" = "2026-12-02"), so the same value written otherwise is not a loss. A
+  retelling, a keep that says more, a bare number inside a longer one of the keep ("9" in "9:00"), the same digit in
+  another script, words without digits ("wi-fi", "i.e.") and numbers only in a copy's keywords still merge. Numbers
+  written as words or as Han numerals, "5pm" against "17:00" and hosts without digits are not seen. The idea comes
+  from opencck/mercurius (`MergeGuard`), which ported this plugin's memory; no code was taken. Neither live store
+  this was written for held a merge yet: a safeguard, not a repair. `tests/test_merge_guard.py`;
+  `test_as_of_on_the_merge_day_is_not_crowded_out_by_the_merged_copies` tells its 105 copies apart by letters instead
+  of numbers (a copy with a number the keep lacks is not a copy).
+
 ## 0.33.5 — 2026-12-02
 
 ### Fixed

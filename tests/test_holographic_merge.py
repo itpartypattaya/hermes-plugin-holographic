@@ -791,8 +791,11 @@ def test_as_of_on_the_merge_day_is_not_crowded_out_by_the_merged_copies(provider
     """Codex review of #36: the merge-day cut must apply before ranking; copies that no longer hold must not take the
     candidate pool (105 higher-trust copies of a lower-trust keep left `limit=1` empty)."""
     keep = _call(provider, action="add", content="Alice Smith lives in Paris", valid_from="2026-01-01")["fact_id"]
-    copies = [_call(provider, action="add", content=f"Alice Smith lives in Paris, note {n} zorblat",
-                    valid_from="2026-01-01")["fact_id"] for n in range(105)]
+    # A letter tag, not a number, keeps the 105 texts apart: since 0.34.0 a copy whose number the keep does not say is
+    # not a copy (merge refuses it, tests/test_merge_guard.py), and this test is about the as_of cut, not about details.
+    tags = [f"q{chr(97 + n // 26)}{chr(97 + n % 26)}x" for n in range(105)]
+    copies = [_call(provider, action="add", content=f"Alice Smith lives in Paris, note {tag} zorblat",
+                    valid_from="2026-01-01")["fact_id"] for tag in tags]
     conn = sqlite3.connect(provider._store.db_path)
     conn.execute(f"UPDATE facts SET trust_score = 0.9 WHERE fact_id IN ({','.join('?' * len(copies))})", copies)
     conn.execute("UPDATE facts SET trust_score = 0.4 WHERE fact_id = ?", (keep,))

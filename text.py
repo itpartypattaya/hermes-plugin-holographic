@@ -2245,6 +2245,70 @@ def stems(text: str) -> set[str]:
     return set(analyze(text).keys)
 
 
+# What a merge would take out of the present (0.34.0): `merge` keeps the text of the fact that stays, so a number, a
+# version, a host, a path or an address only a copy says, or a negation only one of the two says, would leave it.
+# Numbers are read from the folded text, not from the analyser's words (an unsegmented run "会议在3点" is one word):
+# a number is its digit runs, compared as a set with the zero runs after the first dropped, after spaces between
+# thousands are joined — so "9:00" = "09:00" = "9", "1.5" = "1,5", "25 000" = "25000", "02.12.2026" = "2026-12-02",
+# "v0.33.4" = "0.33.4", while "0.33.0" ≠ "0.33.4"; a bare number of the copy is also carried inside a longer one of
+# the fact that stays ("9" in "9:00"). An identifier is an ASCII word with letters and digits ("pve-01", "gpt-6.1"),
+# or one with "/" or "@" (a path, a URL, an address), compared as written; "wi-fi", "т.е" are neither.
+# A negation is a word of NEGATORS, a "without" word or "нельзя", wherever it stands ("…, but not pencils" counts:
+# no contrast rule here), or 不 / 没 / ไม่ in an unsegmented run (无 非 未 别 begin ordinary words: 无线, 非常, 未来, 别人).
+# Not seen: numbers written as words or Han numerals (三点), "5pm" against "17:00", hosts without digits; a negation
+# said by a word of another meaning ("вегетарианка" / "не ест мясо") is a difference here.
+_MERGE_NEGATIVE = _folded("without sans sin sem tanpa ohne بدون बिना ছাড়া без senza olmadan bez zonder нельзя")
+_MERGE_NEGATION_CHARS = ("不", "没", "ไม่")
+_DIGIT_RUN = re.compile(r"[0-9]+")
+_MERGE_NUMBER = re.compile(r"[0-9]+(?:[.,:/-][0-9]+)*")
+_THOUSANDS = re.compile(r"(?<![0-9])[0-9]{1,3}(?:[   ][0-9]{3})+(?![0-9])")  # "25 000", not "2026 150"
+_THOUSANDS_GAP = re.compile(r"[   ]")
+_ASCII_ID = re.compile(r"[a-z0-9._:/@~+-]+")
+
+
+def _merge_numbers(text: str) -> list[tuple[str, frozenset]]:
+    found = []
+    joined = _THOUSANDS.sub(lambda m: _THOUSANDS_GAP.sub("", m.group()), _fold_text(text))
+    for m in _MERGE_NUMBER.finditer(joined):
+        runs = [int(r) for r in _DIGIT_RUN.findall(m.group())]
+        found.append((m.group(), frozenset(runs[:1] + [r for r in runs[1:] if r])))
+    return found
+
+
+def _merge_ids(found: list) -> list[str]:
+    ids = []
+    for w in found:
+        word = w.text[1:] if w.text[:1] == "v" and w.text[1:2].isdigit() else w.text  # "v0.33.4" is a number
+        if not _ASCII_ID.fullmatch(word):
+            continue
+        digits, letters = any("0" <= c <= "9" for c in word), any("a" <= c <= "z" for c in word)
+        if (digits and letters) or (w.identifier and ("/" in word or "@" in word)):
+            ids.append(word)
+    return list(dict.fromkeys(ids))
+
+
+def _merge_negated(text: str, found: list) -> bool:
+    return (any(w.text in NEGATORS or w.text in _MERGE_NEGATIVE for w in found)
+            or any(mark in text for mark in _MERGE_NEGATION_CHARS))
+
+
+def merge_loss(keep: str, copy: str) -> dict:
+    """What merging *copy* into *keep* would drop from the present: {details: the copy's numbers and identifiers
+    *keep* does not say, as the copy writes them; negation: one of the two is negated and the other is not}. An empty
+    list and False: nothing would be lost. The rules are in the comment above."""
+    keep_words, copy_words = analyze(keep).words, analyze(copy).words
+    keep_ids = set(_merge_ids(keep_words))
+    lost = [i for i in _merge_ids(copy_words) if i not in keep_ids]
+    keep_numbers = [runs for _, runs in _merge_numbers(keep)]
+    keep_runs = set().union(*keep_numbers) if keep_numbers else set()
+    for written, runs in _merge_numbers(copy):
+        if runs in keep_numbers or (len(runs) == 1 and runs <= keep_runs) or any(written in i for i in lost):
+            continue
+        lost.append(written)
+    return {"details": list(dict.fromkeys(lost)),
+            "negation": _merge_negated(keep, keep_words) != _merge_negated(copy, copy_words)}
+
+
 def content_keys(text: str) -> list[frozenset]:
     """Key sets of the informative words (stopwords dropped), distinct; unsegmented runs give their content n-grams.
     Compared with soft_overlap, so two texts whose language was told apart differently (one has a function word, the

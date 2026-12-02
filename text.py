@@ -2248,47 +2248,71 @@ def stems(text: str) -> set[str]:
 # What a merge would take out of the present (0.34.0): `merge` keeps the text of the fact that stays, so a number, a
 # version, a host, a path or an address only a copy says, or a negation only one of the two says, would leave it.
 # Numbers are read from the folded text, not from the analyser's words (an unsegmented run "会议在3点" is one word),
-# after spaces between thousands are joined ("25 000" = "25000"). A number is its digit runs in order, the marks
-# between them not counted ("1,5" = "1.5"): the first run as a value ("09:00" = "9:00"), the others as written
-# ("1.05" ≠ "1.5"), zero runs after a colon dropped ("9:00" = "9"); so "1.5" ≠ "5.1" and "0.33.0" ≠ "0.33.4" (#169).
-# A date — three runs, a four-digit year first or last — is year, month, day, read day.month.year when the year is
-# last: "02.12.2026" = "2026-12-02", "03.04.2026" ≠ "04.03.2026" (a month-first "12/02/2026" reads as 12 February:
-# a refusal, never a silent loss). "v0.33.4" = "0.33.4". A bare number of the copy is also carried inside a longer
-# one of the fact that stays ("9" in "9:00"). An identifier is an ASCII word with letters and digits ("pve-01",
-# "gpt-6.1"), or one with "/" or "@" (a path, a URL with its query, an address), compared as written; "wi-fi", "т.е"
-# are neither.
+# with full-width, Thai and other decimal digits made ASCII ("４" = "4", "๖" = "6") and spaces between thousands
+# joined ("25 000" = "25000"). A number is its digit runs in order, the marks between them not counted ("1,5" = "1.5",
+# "21–23" = "21-23"): the first run as a value ("09:00" = "9:00"), the others as written ("1.05" ≠ "1.5"), zero runs
+# after a colon dropped ("9:00" = "9"); so "1.5" ≠ "5.1" and "0.33.0" ≠ "0.33.4" (#169). A minus right before it (not
+# after a letter or a digit) is its sign: "-5" ≠ "5". A date — three runs, a four-digit year first or last — is year,
+# month, day, read day.month.year when the year is last: "02.12.2026" = "2026-12-02", "03.04.2026" ≠ "04.03.2026" (a
+# month-first "12/02/2026" reads as 12 February: a refusal, never a silent loss). "v0.33.4" = "0.33.4". A number the
+# copy writes as one bare run is also carried by the first run of a longer one of the fact that stays ("9" in "9:00",
+# "2" in "2.15"), not by its other runs: "10:00" is not in "10:30", "12" not in "02.12.2026", "5" not in "10.0.0.5"
+# (0.34.1, review of holographic-memory PR #10). A number inside a lost identifier is not named twice ("01" of
+# "pve-01"); one beside it is ("1" next to "/hdd10").
+# An identifier is an ASCII word with letters and digits ("pve-01", "gpt-6.1"); a path, a URL or an address — a word
+# with a backslash ("documents\hermes"), with "/" ("/var/log", "data/train", a URL with its query) or with "@"; or a
+# dotted name with a part of three letters or more ("build.example.org", "node.js"). Compared as written. "wi-fi",
+# "т.е", "e.g" are none; a unit with a slash ("km/h") cannot be told from a relative path, so it is one: a refusal,
+# never a silent loss (Codex, #171).
 # A negation is a word of NEGATORS, a "without" word or "нельзя", wherever it stands ("…, but not pencils" counts:
-# no contrast rule here), or 不 / 没 / ไม่ in an unsegmented run (无 非 未 别 begin ordinary words: 无线, 非常, 未来, 别人).
-# Not seen: numbers written as words or Han numerals (三点), "5pm" against "17:00", hosts without digits; a negation
-# said by a word of another meaning ("вегетарианка" / "не ест мясо") is a difference here.
+# no contrast rule here), or 不 / 没 (沒) / ไม่ in an unsegmented run (无 非 未 别 begin ordinary words: 无线, 非常).
+# Not seen: numbers written as words or Han numerals (三点; "seven" against "7" is a refusal), "5pm" against "17:00",
+# "25,000" against "25000" (a refusal: "," is a decimal mark too), hosts without a dot or a digit ("hr-ovh"), non-ASCII
+# addresses, a letter of another script after a number ("12а"), the case of a URL, the negations of Japanese, Korean,
+# Vietnamese or Turkish; a negation said by a word of another meaning ("вегетарианка" / "не ест мясо") is a difference.
 _MERGE_NEGATIVE = _folded("without sans sin sem tanpa ohne بدون बिना ছাড়া без senza olmadan bez zonder нельзя")
-_MERGE_NEGATION_CHARS = ("不", "没", "ไม่")
-_MERGE_NUMBER = re.compile(r"[0-9]+(?:[.,:/-][0-9]+)*")
-_MERGE_NUMBER_PART = re.compile(r"[0-9]+|[.,:/-]")
+_MERGE_NEGATION_CHARS = ("不", "没", "沒", "ไม่")
+_MERGE_NUMBER = re.compile(r"(?:(?<![\w])-)?[0-9]+(?:[.,:/–-][0-9]+)*")
+_MERGE_NUMBER_PART = re.compile(r"[0-9]+|[.,:/–-]")
+_DOTTED_NAME = re.compile(r"[a-z0-9-]+(?:\.[a-z0-9-]+)+")
 _THOUSANDS = re.compile(r"(?<![0-9])[0-9]{1,3}(?:[   ][0-9]{3})+(?![0-9])")  # "25 000", not "2026 150"
 _THOUSANDS_GAP = re.compile(r"[   ]")
-_ASCII_ID = re.compile(r"[a-z0-9._:/@~+-]+")
+_ASCII_ID = re.compile(r"[a-z0-9._:/@~+\\-]+")
 _ASCII_URL = re.compile(r"[a-z0-9._:/@~+%?=&#!$'()*;-]+")  # a word with "/": a URL's query and anchor too (#169)
 
 
-def _merge_numbers(text: str) -> list[tuple[str, tuple, set]]:
-    """[(the number as written, its key, the values of its runs)]: the rules are in the comment above."""
+def _ascii_digits(text: str) -> str:
+    """Full-width (NFKC) and other decimal digits made ASCII, the minus sign a hyphen: numbers compare as numbers."""
+    text = unicodedata.normalize("NFKC", text).replace("−", "-")
+    return "".join(str(unicodedata.decimal(c)) if c > "\x7f" and unicodedata.decimal(c, None) is not None else c
+                   for c in text)
+
+
+def _run(run: str) -> str:
+    """A digit run's value, as text: a run of thousands of digits has no int (Python's conversion limit)."""
+    return run.lstrip("0") or "0"
+
+
+def _merge_numbers(text: str) -> list[tuple[str, tuple, str]]:
+    """[(the number as written, its key, the value its first run carries, signed)]: the rules are in the comment
+    above."""
     found = []
-    joined = _THOUSANDS.sub(lambda m: _THOUSANDS_GAP.sub("", m.group()), _fold_text(text))
+    joined = _THOUSANDS.sub(lambda m: _THOUSANDS_GAP.sub("", m.group()), _ascii_digits(_fold_text(text)))
     for m in _MERGE_NUMBER.finditer(joined):
-        parts = _MERGE_NUMBER_PART.findall(m.group())
+        sign = "-" if m.group()[:1] == "-" else ""
+        parts = _MERGE_NUMBER_PART.findall(m.group()[len(sign):])
         runs, marks = parts[::2], parts[1::2]
-        values = {int(r) for r in runs}
+        carries = sign + _run(runs[0])
         year_first = len(runs[0]) == 4
-        if (len(runs) == 3 and year_first != (len(runs[2]) == 4)
+        if (not sign and len(runs) == 3 and year_first != (len(runs[2]) == 4)
                 and all(len(r) <= 2 for r in (runs[1:] if year_first else runs[:2]))):
             year, month, day = runs if year_first else runs[::-1]
             key = ("date", int(year), int(month), int(day))
         else:
-            while marks and marks[-1] == ":" and not int(runs[-1]):  # "9:00" is "9"
+            while marks and marks[-1] == ":" and not runs[-1].strip("0"):  # "9:00" is "9"
                 runs, marks = runs[:-1], marks[:-1]
-            key = (int(runs[0]), *runs[1:])
-        found.append((m.group(), key, values))
+            key = (carries, *runs[1:])
+        found.append((m.group(), key, carries))
     return found
 
 
@@ -2299,14 +2323,17 @@ def _merge_ids(found: list) -> list[str]:
         if not (_ASCII_ID.fullmatch(word) or ("/" in word and _ASCII_URL.fullmatch(word))):
             continue
         digits, letters = any("0" <= c <= "9" for c in word), any("a" <= c <= "z" for c in word)
-        if (digits and letters) or (w.identifier and ("/" in word or "@" in word)):
+        dotted = w.identifier and _DOTTED_NAME.fullmatch(word) and any(len(p) >= 3 for p in word.split("."))
+        path = letters and ("\\" in word or "/" in word or dotted)
+        if (digits and letters) or path or (w.identifier and "@" in word):
             ids.append(word)
     return list(dict.fromkeys(ids))
 
 
 def _merge_negated(text: str, found: list) -> bool:
+    folded = _fold_text(text)
     return (any(w.text in NEGATORS or w.text in _MERGE_NEGATIVE for w in found)
-            or any(mark in text for mark in _MERGE_NEGATION_CHARS))
+            or any(mark in text or mark in folded for mark in _MERGE_NEGATION_CHARS))
 
 
 def merge_loss(keep: str, copy: str) -> dict:
@@ -2318,9 +2345,11 @@ def merge_loss(keep: str, copy: str) -> dict:
     lost = [i for i in _merge_ids(copy_words) if i not in keep_ids]
     keep_numbers = _merge_numbers(keep)
     keep_keys = {key for _, key, _ in keep_numbers}
-    keep_values = set().union(*(values for _, _, values in keep_numbers))
-    for written, key, _ in _merge_numbers(copy):
-        if key in keep_keys or (len(key) == 1 and key[0] in keep_values) or any(written in i for i in lost):
+    keep_carried = {carries for _, _, carries in keep_numbers}
+    for written, key, carries in _merge_numbers(copy):
+        bare = _MERGE_NUMBER_PART.fullmatch(written.lstrip("-")) is not None  # "10", not "10:00"
+        inside = re.compile(r"(?<![0-9])" + re.escape(written) + r"(?![0-9])")
+        if key in keep_keys or (bare and carries in keep_carried) or any(inside.search(i) for i in lost):
             continue
         lost.append(written)
     return {"details": list(dict.fromkeys(lost)),

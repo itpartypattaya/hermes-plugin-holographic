@@ -698,10 +698,10 @@ A word matches another when they share its plain form or its stem in the languag
       the noun alone ties with other facts, and a question of three function words copied from a fact is not one a
       person asks; stems that change inside (`eluvee` / `eluvesi`, `asjadest` / `asi`); questions too short to be
       told Estonian. Without the same-root key and the `-ne` search, first place was 78.6 % and false recall 36.1 %.
-    - **Search** on FLORES (`tools/african_probe.py`, measured on the commit before the same-root key, which changes
-      Estonian keys only): every old language the same as 0.35.0 to 0.0 points (span and noisy found among five,
-      gate recalled and false). Estonian: span first 97.4 %, among five 99.3 %; noisy 97.6 % / 99.4 %; gate recalls
-      the right fact in 99.0 %, false recall 33.3 %.
+    - **Search** on FLORES (`tools/african_probe.py`): every old language the same as 0.35.0 to 0.0 points (span and
+      noisy found among five, gate recalled and false). Estonian: span first 97.4 %, among five 99.3 %; noisy
+      97.7 % / 99.4 %; gate recalls the right fact in 99.0 %, false recall 35.3 % (33.3 % before the same-root key
+      and the `-ne` search).
 - **Chinese, Japanese, Korean, Thai** (no spaces between words): character n-grams, bigrams for Chinese, Japanese and
   Korean, trigrams for Thai. Grammar weighs less: Chinese function characters (的 是 了), Japanese particles (は が を
   に の), Thai function words (ของ ที่ และ); a message that is only a filler (はい, 네, โอเค) recalls nothing. Chinese

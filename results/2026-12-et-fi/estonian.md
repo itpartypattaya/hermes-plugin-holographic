@@ -84,6 +84,15 @@ Tests: 7 new cases in `tests/test_estonian.py`, written on sentences of their ow
 
 Measured with stems by the Finnish session on `088cabe`, `2c6391d` (this branch before the M2 fix) and its own
 branch. Every old Latin language (en es fr pt id de it tr pl nl sw ha yo so zu af): span r@5, noisy r@5, gate hit and
-gate false the same on all three to 0.0 pp (threshold: −0.5 / +0.5). Estonian on `2c6391d`: span r@1 97.4 %, r@5
-99.3 %; noisy 97.6 % / 99.4 %; gate hit 99.0 %, false 33.3 % (no baseline: 0.35.0 had no Estonian). The M2 fix
-changes Estonian keys only (M1: 0 changes), so the old languages' numbers stand; Estonian's were not re-run with it.
+gate false the same on all three to 0.0 pp (threshold: −0.5 / +0.5). The M2 fix changes Estonian keys only (M1: 0
+changes), so the old languages' numbers stand. Estonian (no baseline: 0.35.0 had no Estonian):
+
+| | `2c6391d` | `bc48a86` (with the M2 fix, merged with 0.35.3) |
+|---|---|---|
+| span r@1 / r@5 | 97.4 % / 99.3 % | 97.4 % / 99.3 % |
+| noisy r@1 / r@5 | 97.6 % / 99.4 % | 97.7 % / 99.4 % |
+| gate hit / false | 99.0 % / 33.3 % | 99.0 % / 35.3 % |
+
+Between the two came the M2 fix and main's 0.35.2–0.35.3 (Russian stems, names); the +2.0 pp gate false recall (6
+of 300) is most likely the fix, the only change to Estonian keys (not measured apart). No threshold covered
+Estonian's own gate, which had no baseline.

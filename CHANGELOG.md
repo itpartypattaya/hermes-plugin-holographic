@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `tools/mcnemar_gate.py --pair keywords`: does stored keywords' word search harm recall in Russian? Two probe arms
+  that differ only in `kw_coverage` (none / all), on one clean commit; counted on the Russian rows (household and multi
+  in ru, contrast_ru). Harm is found when any threshold fixed before the run is reached: 3 lost top-five targets
+  whatever was rescued (or McNemar p < 0.05 with more lost), noise or confusion +2 rows net, foreign facts in the top
+  five +0.25 per question; otherwise the verdict states the sensitivity. Arms that differ in anything else, rows of an
+  uncommitted tree or the dev split are refused. The rule and its reasons: `results/2026-12-keywords-ru/README.md`.
+  No change to the plugin itself.
+
 ## 0.34.0 — 2026-12-02
 
 ### Changed

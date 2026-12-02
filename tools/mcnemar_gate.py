@@ -12,6 +12,7 @@ files you point it at:
     python tools/mcnemar_gate.py --pair margin <two files>       # PR #17 (--margin-pair is the same)
     python tools/mcnemar_gate.py --pair embed_text <two files>   # issue #95, gate G1
     python tools/mcnemar_gate.py --pair check_margin <files>     # issue #121: the off arm against the checked one
+    python tools/mcnemar_gate.py --pair keywords <files>         # plan П12: harm of keywords, Russian pool
 
 A file that cannot be compared honestly aborts instead of printing a pass: duplicated
 rows, mixed runs (several git_sha/scale/endpoint/emb/split values) and targets that
@@ -419,6 +420,149 @@ def report_embed_text(paths: list[str]) -> bool:
     return verdict
 
 
+# --pair keywords (plan П12 v2, thresholds approved by Anton 2026-12-02, before any run): the question is harm, so a
+# threshold reached means harm. Counts, not significance: on ~75 questions McNemar needs six losses against none.
+KW_HARM_LOST = 3          # lost top-five targets, whatever was rescued
+KW_HARM_NOISE = 2         # noise rows added minus removed
+KW_HARM_CONFUSION = 2     # confused questions added minus removed
+KW_HARM_EXTRAS = 0.25     # foreign facts in the top five per question with a target, average rise
+# The arms differ in the keywords only: one commit, one search setup (embeddings, rerank mode, margin, vector text).
+_KEYWORDS_HEAD = _HEAD + ("margin", "names_fit", "embed_text")
+
+
+def _russian(key: tuple) -> bool:
+    """The decision pool: household and multi rows in Russian, contrast_ru whole (its rows carry the set as lang)."""
+    return key[1] == "ru" or key[0] == "contrast_ru"
+
+
+def _foreign5(r: dict) -> int:
+    """Facts in the top five that are not this question's targets."""
+    targets = set(r["targets"])
+    return sum(1 for k in (r.get("keys") or [])[:5] if k not in targets)
+
+
+def report_keywords(paths: list[str]) -> dict:
+    """Plan П12 v2: do stored keywords harm recall in Russian? Two probe arms that differ only in `kw_coverage` — none
+    (no --keywords) and all (the frozen keywords for every fact) — on one clean commit. Counted on the Russian rows:
+
+    - lost (c) and rescued (b) top-five targets with exact McNemar, per set and slice;
+    - noise (chit and no-answer rows with output) and confusion as rows added minus rows removed;
+    - foreign facts in the top five per question with a target, and the facts shown on the noise rows.
+
+    Harm is found when any approved threshold is reached (KW_HARM_*); lost targets are not netted against rescued ones.
+    Otherwise the verdict states the sensitivity — the measurement does not see smaller harm. Rows of other languages
+    are printed beside the pool and do not decide. Returns the counts and `harm`."""
+    rows, values, by, real_keys = _paired(paths, "kw_coverage", _KEYWORDS_HEAD)
+    if any(str(r["git_sha"]).endswith("-dirty") for r in rows):
+        raise SystemExit("rows captured on a tree with uncommitted changes (git_sha ...-dirty): measure at a commit")
+    if any(r.get("split") == "dev" for r in rows):
+        raise SystemExit("dev rows: the decisive pool is the test split and the sets without a split")
+    if values != ["all", "none"]:
+        raise SystemExit(f"expected kw_coverage none and all, got {values} — run the probe without --keywords and "
+                         f"with --keywords <file> --kw-coverage all")
+    base, prop = "none", "all"
+    for r in by[base].values():
+        if r.get("kw_file") is not None or r.get("kw_facts") != 0:
+            raise SystemExit(f"the none arm names kw_file {r.get('kw_file')!r} with kw_facts {r.get('kw_facts')!r}: "
+                             f"its stores must hold no keywords")
+    for r in by[prop].values():
+        if not r.get("kw_file") or not isinstance(r.get("kw_facts"), int) or r["kw_facts"] <= 0:
+            raise SystemExit(f"the all arm names kw_file {r.get('kw_file')!r} with kw_facts {r.get('kw_facts')!r}: "
+                             f"its stores must hold the keywords of a named file")
+    if any(str(r["emb"]) == "on" for r in rows):  # the arm as Mia runs it: one model, every store fully covered
+        for name in ("emb_model", "emb_dim"):
+            vals = sorted({str(r.get(name)) for r in rows})
+            if len(vals) > 1 or any(r.get(name) is None for r in rows):
+                raise SystemExit(f"{name} {vals}: embeddings on need one model in both arms")
+        short = [i for i, r in enumerate(rows) if not _covered(r)]
+        if short:
+            r = rows[short[0]]
+            raise SystemExit(f"{len(short)} rows from stores with incomplete vector coverage (row {short[0]}: "
+                             f"{r.get('vectors')} of {r.get('vectors_expected')}) — the run is discarded")
+
+    pool = [k for k in by[base] if _russian(k)]
+    if not pool:
+        raise SystemExit("no Russian rows: the pool is household and multi with lang ru and contrast_ru")
+    targeted = [k for k in real_keys if _russian(k) and by[base][k]["targets"]]
+    n, n_noise = len(targeted), sum(1 for k in pool if k not in targeted)
+
+    hit = {m: {k: bool(by[m][k].get("hit5")) for k in targeted} for m in (base, prop)}
+    b = sum(1 for k in targeted if not hit[base][k] and hit[prop][k])
+    c = sum(1 for k in targeted if hit[base][k] and not hit[prop][k])
+    p = mcnemar(b, c)
+    lost, gained = [], []
+    for k in targeted:
+        top = {m: set((by[m][k].get("keys") or [])[:5]) for m in (base, prop)}
+        targets = set(by[base][k]["targets"])
+        lost += [f"{k[0]} {k[2]}:{t}, {k[1]}" for t in sorted(targets & (top[base] - top[prop]))]
+        gained += [f"{k[0]} {k[2]}:{t}, {k[1]}" for t in sorted(targets & (top[prop] - top[base]))]
+
+    def moved(keys, flag) -> tuple[int, int]:
+        added = sum(1 for k in keys if flag(by[prop][k]) and not flag(by[base][k]))
+        removed = sum(1 for k in keys if flag(by[base][k]) and not flag(by[prop][k]))
+        return added, removed
+
+    noise_add, noise_rm = moved(pool, _noise)
+    conf_add, conf_rm = moved(targeted, _confused)
+    foreign = {m: {k: _foreign5(by[m][k]) for k in targeted} for m in (base, prop)}
+    extras = {m: sum(foreign[m].values()) for m in (base, prop)}
+    delta = (extras[prop] - extras[base]) / n if n else 0.0
+    more = sum(1 for k in targeted if foreign[prop][k] > foreign[base][k])
+    fewer = sum(1 for k in targeted if foreign[prop][k] < foreign[base][k])
+    noise_facts = {m: sum(by[m][k].get("out_n") or 0 for k in pool if k not in targeted) for m in (base, prop)}
+
+    head = rows[0]
+    print(f"\n== keywords none vs all (Russian pool) | {n} questions with a target, {n_noise} noise rows | git_sha "
+          f"{head['git_sha']} | emb {head['emb']}{'' if head['emb'] != 'on' else ' ' + str(head['emb_model'])} | "
+          f"mode {head['mode']} | keyword files {sorted({str(by[prop][k]['kw_file']) for k in pool})}")
+    print(f"hit@5: {sum(hit[base].values())}/{n} -> {sum(hit[prop].values())}/{n}; b={b} rescued, c={c} lost, "
+          f"exact McNemar p={p:.4f}")
+    print(f"lost targets in the top five ({len(lost)}): " + ("; ".join(lost) or "-"))
+    print(f"gained targets in the top five ({len(gained)}): " + ("; ".join(gained) or "-"))
+    print(f"noise rows: added {noise_add} - removed {noise_rm}; facts on the noise rows: "
+          f"{noise_facts[base]} -> {noise_facts[prop]}")
+    print(f"confusion rows: added {conf_add} - removed {conf_rm}")
+    print(f"foreign facts in the top five: {extras[base]} -> {extras[prop]} over {n} questions "
+          f"({delta:+.3f} per question); more on {more}, fewer on {fewer}")
+    for s in sorted({(k[0], k[1], by[base][k].get("slice")) for k in targeted}, key=str):
+        keys = [k for k in targeted if (k[0], k[1], by[base][k].get("slice")) == s]
+        sb = sum(1 for k in keys if not hit[base][k] and hit[prop][k])
+        sc = sum(1 for k in keys if hit[base][k] and not hit[prop][k])
+        print(f"  {s[0]}/{s[1]}{'' if s[2] is None else '/' + s[2]}: {len(keys)} real, b={sb}, c={sc}")
+    outside = [k for k in real_keys if not _russian(k) and by[base][k]["targets"]]
+    if outside:
+        print("outside the pool (printed, not counted):")
+        for s in sorted({(k[0], k[1]) for k in outside}, key=str):
+            keys = [k for k in outside if (k[0], k[1]) == s]
+            sb = sum(1 for k in keys if not by[base][k].get("hit5") and by[prop][k].get("hit5"))
+            sc = sum(1 for k in keys if by[base][k].get("hit5") and not by[prop][k].get("hit5"))
+            print(f"  {s[0]}/{s[1]}: {len(keys)} real, b={sb}, c={sc}")
+
+    guards = {
+        f"lost c={c} >= {KW_HARM_LOST}, or McNemar p < 0.05 with c > b (p={p:.3f})":
+            c >= KW_HARM_LOST or (p < 0.05 and c > b),
+        f"noise: added {noise_add} - removed {noise_rm} >= {KW_HARM_NOISE}": noise_add - noise_rm >= KW_HARM_NOISE,
+        f"confusion: added {conf_add} - removed {conf_rm} >= {KW_HARM_CONFUSION}":
+            conf_add - conf_rm >= KW_HARM_CONFUSION,
+        f"foreign facts per question {delta:+.3f} >= +{KW_HARM_EXTRAS}": n > 0 and delta >= KW_HARM_EXTRAS,
+    }
+    for name, reached in guards.items():
+        print(f"  {'HARM' if reached else 'ok  '}  {name}")
+    harm = any(guards.values())
+    if harm:
+        print("  => harm FOUND on these files")
+    else:
+        def pct(k: int, of: int) -> str:
+            return f"{100 * k / of:.1f} pp" if of else "-"
+        print(f"  => harm NOT FOUND at this sensitivity: a loss of {KW_HARM_LOST} of {n} questions with a target "
+              f"({pct(KW_HARM_LOST, n)}), noise of {KW_HARM_NOISE} of {n_noise} rows ({pct(KW_HARM_NOISE, n_noise)}), "
+              f"confusion of {KW_HARM_CONFUSION}, foreign facts +{KW_HARM_EXTRAS} per question; smaller harm is not "
+              f"seen")
+    return {"n": n, "n_noise": n_noise, "b": b, "c": c, "p": p, "noise_added": noise_add, "noise_removed": noise_rm,
+            "conf_added": conf_add, "conf_removed": conf_rm, "extras_none": extras[base], "extras_all": extras[prop],
+            "extras_delta": delta, "extras_more": more, "extras_fewer": fewer, "harm": harm}
+
+
 def main() -> None:
     if sys.argv[1:2] == ["--margin-pair"]:
         report_margins(sys.argv[2:])
@@ -429,8 +573,10 @@ def main() -> None:
             report_margins(sys.argv[3:], field)
         elif field == "embed_text":
             report_embed_text(sys.argv[3:])
+        elif field == "keywords":
+            report_keywords(sys.argv[3:])
         else:
-            raise SystemExit("--pair margin|check_margin|embed_text <files>")
+            raise SystemExit("--pair margin|check_margin|embed_text|keywords <files>")
         return
     paths = sys.argv[1:] or sorted(
         glob.glob(os.path.join(os.path.dirname(__file__), "..",

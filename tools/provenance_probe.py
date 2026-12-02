@@ -277,11 +277,11 @@ class Probe:
         return call
 
     def _relevant(self, orig):
-        def call(query, candidates, min_coverage=0.3):
+        def call(query, candidates, min_coverage=0.3, **marks):  # rescued / keyword_only: sets the gate fills in
             cids = [f["fact_id"] for f in candidates]
             self.ctx["gate_called"] = True
             self.ctx["gate_order"] = list(cids)
-            kept = orig(query, candidates, min_coverage)
+            kept = orig(query, candidates, min_coverage, **marks)
             k = {f["fact_id"] for f in kept}
             for pos, fid in enumerate(cids):
                 if fid in k:

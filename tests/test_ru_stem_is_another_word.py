@@ -49,15 +49,31 @@ def test_another_words_stem_does_not_meet_a_form(asked, written):
     ("менять", "У меня новый ноутбук."),
     ("гулять", "Гуля приедет в субботу."),
     ("пинать", "Пина прислала фото."),
+    ("Читу", "Мия читает книги перед сном."),
+    ("Лине", "Кот линяет весной."),
+    ("Рона", "Мия роняет ложку."),
+    ("Гуля", "Мия гуляет в парке."),
+    ("купить", "Дочка купалась в море."),
+    ("копить", "Сосед копал грядки."),
+    ("путь", "Навигатор путает повороты."),
+    ("пыль", "Камин пылает весь вечер."),
+])
+def test_a_three_letter_stem_and_a_verb_on_it_stay_apart(asked, written):
+    """Review of afc37c5 (Fable 5.2): the dictionary rebuilt with every three-letter stem + а / я linked «чит» / «чита»,
+    «лин» / «линя», «гул» / «гуля», «куп» / «купа», «пут» / «пута»…: a root match (0.6) there, and names_fit counts any
+    match as a mention, so a question about Чита or Лина took a fact about reading or shedding as one about them. Only
+    pairs read by hand are added (tools/build_ru_derivation.py, SHORT_VOWEL_PAIRS). Fails with that table: 0.6."""
+    assert _strength(asked, written) == 0.0
+
+
+@pytest.mark.parametrize("asked, written", [
     ("болтает", "Длина болта десять сантиметров."),
     ("светает", "Света привезла пирог."),
 ])
 def test_a_dictionary_root_spelled_like_another_word_is_no_full_match(asked, written):
-    """The derivation dictionary links the stems: «мен» / «меня» (мена / менять), «гул» / «гуля», «пин» / «пина» (the
-    three-letter ones since its rebuild, 2026-12-03), «болт» / «болта», «свет» / «света»; the written forms are other
-    words (a pronoun, names, a bolt). A same-root match (0.6), which never recalls a fact alone; without the fix 1.0.
-    Keeping the form as a key where the dictionary links it (d24826d, reverted) made these 1.0 again and linked
-    «Светает» to the person «Света»."""
+    """The derivation dictionary links «болт» / «болта», «свет» / «света» (before this branch too); the written forms
+    are other words (a bolt, a name). A same-root match (0.6), as on main; 1.0 with the form kept as a key where the
+    dictionary links it (d24826d, reverted: it also linked «Светает» to the person «Света»)."""
     assert _strength(asked, written) < 1.0
 
 
@@ -112,8 +128,10 @@ def test_forms_of_one_word_still_meet_in_full(asked, written):
 ])
 def test_a_form_without_its_own_key_is_still_found_through_its_beginning(asked, written):
     """Snowball cuts «систему» to «сист» (-ему read as an adjective ending): the form itself was what the shorter
-    beginning of «система» (Term.short_loose) met. Review of 534ce5f (Fable 5.2): 0.0 there, 0.6 before it."""
-    assert _strength(asked, written) > 0.0
+    beginning of «система» (Term.short_loose) met. Review of 534ce5f (Fable 5.2): 0.0 there, 0.6 on main. «работа» /
+    «работает» was 1.0 on main through the form «работа» as a key, which this branch takes away: a same-root match
+    now, like «работу» / «работает» always was."""
+    assert _strength(asked, written) == text._DERIV_WEIGHT
 
 
 @pytest.mark.parametrize("asked, written", [

@@ -50,6 +50,22 @@
 ## 0.35.2 — 2026-12-03
 
 ### Added
+- Finnish: Snowball's Finnish stemmer (`koulussa` finds `koulua`), Finnish function words (Snowball's stop list,
+  BSD-3, `LICENSES/Snowball-BSD-3.txt`, plus `jotta`, `jo`, `vain`, `ettei`, `ellei` and question words such as `onko`,
+  `milloin`), and the language told by them and by words only Finnish writes (a word ending in `ä`, or with `y` and
+  `ä`). Function words written with `ä` or `ö` vote and drop only as written (folded, `nämä` is Indonesian `nama`,
+  `sillä` Spanish `silla`, `mikä` the name `Mika`). The words Finnish shares with other languages or Estonian count
+  beside a word of its own, or two different ones where no other language has as many; a word with `ä` or `ö`, or in
+  `-ssa`, `-sta`, `-vat`, counts beside a shared word, never in text with `õ ü ß ı ş ğ ç ñ`. Finnish negation (`en`,
+  `et`, `ei`, `emme`, `ette`, `eivät` …) and contrasts (`mutta`, `vaan`) count in Finnish text only; `ne` (they) is no
+  negation there; `ilman` / `kanssa` weigh as `without` / `with`; Finnish greetings recall nothing. Measured as
+  Estonian (`results/2026-12-et-fi/finnish.md`): Finnish is told alone in 94 % of FLORES sentences (was 0); no other
+  language moved in more than 1 sentence of 1,012, nor in more than 0.3 % of four-word spans; Estonian keeps 68.2 %
+  (68.5 % without Finnish). Case forms on UD Finnish-TDT: first place 88.7 % (was 91.7 %), false recall 24.0 % (was
+  23.2 %), the function words being the difference, as for Estonian. Search on FLORES: the old languages unchanged;
+  Finnish false recall on facts the store does not hold 88 % → 42 %, hits 100 % → 99.7 %. Not covered: consonant gradation (`katu` /
+  `kadulla`); a short Finnish text with no `ä`, `ö`, own function word or those endings is not told Finnish (`Juon
+  kahvia` / `En juo kahvia` merge without a negation loss).
 - Probe rows record the word stemming their run had: `tools/provenance_probe.py` stamps `stems` ("snowballstemmer
   <version>", or "off" without the package, with a warning), and `tools/mcnemar_gate.py` (every `--pair` and the
   `--margin-pair` alias) refuses rows that ran without stems and pairs whose arms differ in them. Rows written before

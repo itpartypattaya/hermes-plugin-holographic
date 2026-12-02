@@ -50,7 +50,8 @@ def _unreadable(path: Path, exc: BaseException) -> None:
 
 _STEMMER_NAMES = (("en", "english"), ("ru", "russian"), ("es", "spanish"), ("fr", "french"), ("pt", "portuguese"),
                   ("id", "indonesian"), ("de", "german"), ("hi", "hindi"), ("ar", "arabic"), ("it", "italian"),
-                  ("tr", "turkish"), ("pl", "polish"), ("nl", "dutch"), ("et", "estonian"))
+                  ("tr", "turkish"), ("pl", "polish"), ("nl", "dutch"), ("et", "estonian"),
+                  ("fi", "finnish"))
 
 
 def _load_stemmers(snowball) -> dict:
@@ -119,13 +120,15 @@ _SCRIPT_LANGS = {"cyrillic": ("ru",), "arabic": ("ar",), "devanagari": ("hi",), 
 # Estonian (0.36.0) is told by its function words too (see _ET_SHARED), and a text of no known language that has õ is
 # stemmed in it as well: õ is Estonian's own letter among these languages (Portuguese writes it in "põe", "ações", but
 # Portuguese text is told by its words). Snowball's Estonian needs snowballstemmer 3.0.
-LATIN = ("en", "es", "fr", "pt", "id", "de", "it", "tr", "pl", "nl", "sw", "ha", "yo", "so", "zu", "af", "et")
+LATIN = ("en", "es", "fr", "pt", "id", "de", "it", "tr", "pl", "nl", "sw", "ha", "yo", "so", "zu", "af", "et",
+         "fi")
 # Latin text of no determined language is stemmed in every language of LATIN but these, which need their own letters
 # first: Polish and Turkish stems of English words join unrelated ones ("army" / "arm", "apply" / "apple", "policy" /
 # "police" are one stem in Polish), and Italian has no letters of its own
 _HYPHEN_COMPOUNDS = frozenset({"es", "fr", "pt", "id", "de", "yo"})  # Yoruba: "ile-iwe" (school), "ojo-ibi" (birthday)
 _EVIDENCE = {"it": None, "tr": re.compile("[ığş\u0307]"), "pl": re.compile("[ąęłńśźżć]"), "nl": re.compile("ij"),
-             "sw": None, "ha": None, "yo": None, "so": None, "zu": None, "af": None, "et": re.compile("õ")}
+             "sw": None, "ha": None, "yo": None, "so": None, "zu": None, "af": None, "et": re.compile("õ"),
+             "fi": None}
 # Latin languages whose words are also matched word by word against the facts' text (see Word.scan): Indonesian
 # prefixes, German compounds, Dutch plurals that change the word ("raam" / "ramen"), Turkish consonant changes ("kitap"
 # / "kitabı") and Turkish and Polish letters typed without their marks ("toplanti", "szkola") hide a word from an FTS5
@@ -136,7 +139,7 @@ _EVIDENCE = {"it": None, "tr": re.compile("[ığş\u0307]"), "pl": re.compile("[
 _TWO_WORDS = ("sw", "ha", "yo", "so", "zu", "af")
 # Languages with a stemmer whose weak words (_WEAK) are no function words for checks that do not know the language
 # (STOPWORDS): Estonian "see", "need", "Kas", "Mina" are English words and names there.
-_OWN_TEXT_WEAK = ("et",)
+_OWN_TEXT_WEAK = ("et", "fi")
 # Afrikaans shares most of its function words with Dutch (die, is, het, om, dat, ...): they vote for both, and
 # Afrikaans decides a text only with a word of its own (nie, vir, hulle, slegs, ...; _AF_OWN) or with its article 'n
 # ("a"), written apart with an apostrophe (in FLORES-200 also with a left quote mark), which votes as written beside
@@ -409,6 +412,19 @@ STOP = {
     midagi miks millal mille milline mina mind minu mis mu mul mulle nad nagu need neid neil nende nii ning nüüd oled
     ole olen oleme olete oli olid olnud oma on pole sa see seda selle sellel siin siis sina sinu sul sulle ta tal talle te
     teda teie teil tema ise vaid veel väga või ära palun ikka ainult"""),
+# Finnish (0.36.0): Snowball's Finnish stop list (BSD-3, LICENSES/Snowball-BSD-3.txt), its words written without ä
+# and ö; those written with them are _FI_MARKED (compared as written). Added: "jotta", "jo", "vain", "eikä"'s kin
+# ("ettei", "ellei").
+"fi": _folded("""
+    olla olen olet on olemme olette ovat ole oli olisi olisit olisin olisimme olisitte olisivat olit olin olimme olitte
+    olivat ollut olleet en et ei emme ette minun minut minua minussa minusta minuun minulla minulta minulle sinun sinut
+    sinua sinussa sinusta sinuun sinulla sinulta sinulle me meihin meille te teihin teille he heihin heille tuo tuon
+    tuota tuossa tuosta tuohon tuolla tuolta tuolle tuona tuoksi se sen siihen sille siksi nuo noiden noita noissa
+    noista noihin noilla noilta noille noina noiksi ne niiden niihin niille niiksi kuka kenen kenet keneen kenelle
+    keneksi keiden keihin keille keiksi mihin mille miksi joka jonka jota jossa josta johon jolla jolta jolle jona
+    joksi jotka joiden joita joissa joista joihin joilla joilta joille joina joiksi ja jos joten koska kuin mutta niin
+    tai vaan vai vaikka kanssa mukaan noin poikki yli kun nyt itse jotta jo vain ettei ellei onko ovatko oliko milloin
+    miten kuinka paljonko"""),
 # Ethiopic script: Amharic and Tigrinya, told apart by the words below (_ethiopic_langs); text of neither stays both.
 "am": _folded("""
     ላይ ውስጥ ወደ ወይም ወይ ጋር ሲሆን ግን ይህ ያ እንደ ነው ናቸው ናት ነበር ነበሩ በኋላ ብቻ በላይ እስከ ያለ ያሉ ይህም ይህን እንኳን ሌላ ሌሎች
@@ -457,6 +473,8 @@ _WEAK = {
     # Estonian: English words ("see", "need"), names ("Kas", "Oma", "Aga", "Mina", "Sina", "Tema", "Neil", "Oli") and
     # words of other languages ("tal", "mille", "sul", Spanish, French and Portuguese words; "oli" Finnish "was")
     "et": _folded("see kas oma aga mina sina tema need neil tal mille sul oli"),
+    # Finnish: names ("Oli", "Jos", "Jona", "Tai", "Jo"), English and other words ("vain", "mille", "jota", "nyt")
+    "fi": _folded("oli jos jona tai jo vain mille jota nyt yli noin itse"),
 }
 # The other way round: words that tell the language but stay words. The Spanish forms of "ir" ("va", "van", "vas",
 # "voy") are function words of French and Italian here, and without them "Irma va a la escuela" was French or Italian
@@ -510,7 +528,27 @@ _ET_MARKED = frozenset(unicodedata.normalize("NFC", w) for w in "kõik nüüd v�
 # "ka" (too) is a function word of Somali and Hausa, and Zulu "ka-": it votes for none of them as Estonian
 _VOTERS["et"] = _VOTERS["et"] - frozenset(fold(w) for w in _ET_MARKED) - {"ka"}
 _ET_OWN = _VOTERS["et"] - _ET_SHARED
+# Finnish function words that are function words of languages read before it ("ja", "on", "se", "he", "me", "te",
+# "ne", "en", "et", "kun", "vai", "tuo", "sen") or of Estonian ("ei", "ole"): they vote for Finnish only beside a word
+# of its own, or two different ones together where no language has as many: "en", "se", "te", "et" are French,
+# Spanish and Afrikaans words too ("se westelike en noordelike", "en Afrique et").
+_FI_SHARED = _folded("ja on se he me te ne en et kun vai tuo sen ei ole")
+# Finnish function words written with ä or ö: without the marks they are words of other languages or names ("nämä" /
+# Indonesian "nama", "täksi" / "taksi", "sillä" / Spanish "silla", "mikä" / "Mika", "millä" / "Milla"), so they vote and
+# are dropped only as written.
+_FI_MARKED = frozenset(unicodedata.normalize("NFC", w) for w in """
+    minä sinä hän hänen hänet häntä hänessä hänestä häneen hänellä häneltä hänelle meidän meidät meitä meissä meistä
+    meillä meiltä teidän teidät teitä teissä teistä teillä teiltä heidän heidät heitä heissä heistä heillä heiltä tämä
+    tämän tätä tässä tästä tähän tällä tältä tälle tänä täksi sitä siinä siitä sillä siltä nämä näiden näitä näissä
+    näistä näihin näillä näiltä näille näinä näiksi niitä niissä niistä niillä niiltä niinä kenessä kenestä kenellä
+    keneltä kenenä ketkä keitä keissä keistä keillä keiltä keinä mikä minkä mitä missä mistä millä miltä mitkä että
+    sekä eivät eikä enkä etkä myös vielä jälkeen""".split())
+_FI_OWN = _VOTERS["fi"] - _FI_SHARED
 _OPENERS = "([{\"“«"
+_FI_FRONT = re.compile("[äö]")
+_ET_LETTERS = re.compile("[õü]")
+_NOT_FI_LETTERS = re.compile("[õüßışğçñ]")
+_FI_ENDINGS = ("ssa", "sta", "vat")
 _SW_ANY = STOP["sw"]
 # Italian "ve" is weak (Turkish "and"), but before a clitic it is Italian: "ve lo dico", "ve ne andate".
 _IT_CLITICS = frozenset({"lo", "la", "li", "le", "ne"})
@@ -542,12 +580,15 @@ CLAIM_WORDS = _folded("with without avec sans con sin com sem dengan tanpa mit o
 CONTRASTIVE = _folded("but however pero sino mais mas porém tapi tetapi namun aber sondern jedoch لكن बल्कि लेकिन किंतु "
                       "কিন্তু но però tuttavia invece bensì ama fakat ancak lakin ale lecz jednak maar echter")
 CLAIM_WORDS = CLAIM_WORDS | _folded("з із зі")  # Ukrainian, Belarusian (0.33.1); "без" is above
+CLAIM_WORDS = CLAIM_WORDS | _folded("kanssa ilman")  # Finnish (0.36.0): with, without
 CONTRASTIVE = CONTRASTIVE | _folded("але проте однак аднак")
 # Negations and contrasts that are other words in other languages count only in a text told to be in their language,
 # with two Latin words at least (0.36.0): French "ne" is Italian "of it" and a word a Russian text may quote; Estonian
 # "pole" is Polish "field", "mitte" German "middle", "aga" a name.
-NEGATORS_BY_LANG = {"fr": _folded("ne"), "et": _folded("ei pole ära mitte")}
-CONTRASTIVE_BY_LANG = {"et": _folded("aga kuid vaid")}
+NEGATORS_BY_LANG = {"fr": _folded("ne"), "et": _folded("ei pole ära mitte"),
+                    # Finnish says "not" with a verb of its own: "en" (I), "et" (you), "ei", "emme", "ette", "eivät"
+                    "fi": _folded("en et ei emme ette eivät eikä enkä etkä ettei ellei")}
+CONTRASTIVE_BY_LANG = {"et": _folded("aga kuid vaid"), "fi": _folded("mutta vaan")}
 
 
 def _by_lang(table: dict, a: "Analysis") -> frozenset:
@@ -606,7 +647,9 @@ GREETINGS = frozenset(_greeting_key(g) for g in """
     dziękuję|dzięki|dziękuję bardzo|bardzo dziękuję|wielkie dzięki|do zobaczenia|na razie|
     hallo|hoi|goedemorgen|goedemiddag|goedenavond|goedenacht|hallo allemaal|hoi allemaal|hoe gaat het|hoe is het|
     dank je|dank je wel|dankjewel|dank u|dank u wel|bedankt|heel erg bedankt|tot ziens|tot morgen|doei|
-    fijne dag""".split("|"))
+    fijne dag|
+    hei|heippa|moi|moikka|terve|huomenta|hyvää huomenta|hyvää päivää|hyvää iltaa|hyvää yötä|kiitos|kiitti|kiitos paljon|
+    kiitoksia|paljon kiitoksia|mitä kuuluu|hei hei|moi moi|nähdään|""".split("|"))
 
 
 # Pieces a courtesy message is made of in English and Russian (and, since 0.11.0, Italian, Turkish, Polish and Dutch),
@@ -670,7 +713,10 @@ COURTESY = frozenset(_greeting_key(g) for g in """
     hoe is het met je|alles goed|alles prima|met mij gaat het goed|tot ziens|tot morgen|tot straks|tot later|tot zo|
     doei|fijne dag|fijne avond|fijn weekend|prettig weekend|slaap lekker|welterusten|gefeliciteerd|succes|jij ook|
     u ook|insgelijks|dat is alles|dat was het|voor nu|
-    allemaal|iedereen|jongens|vandaag|nogmaals|heel|erg|""".split("|"))
+    allemaal|iedereen|jongens|vandaag|nogmaals|heel|erg|
+    hei|heippa|moi|moikka|terve|huomenta|hyvää|päivää|iltaa|yötä|kiitos|kiitti|kiitoksia|paljon|mitä kuuluu|
+    hyvää kuuluu|hyvin|ok|okei|selvä|joo|juu|kyllä|ei kestä|nähdään|nähdään huomenna|hei hei|moi moi|kaikille|
+    tänään|""".split("|"))
 _CLAUSE = re.compile(r"[.,;:!?…\n\r]+")
 # Pieces that only pad a courtesy ("good", "day", "today", "fine", "сегодня", "всё"): a clause of these alone is a
 # question or an answer ("fine?" about a fine, "сегодня?" about a lesson), not small talk.
@@ -683,7 +729,8 @@ _COURTESY_PADDING = frozenset(_greeting_key(g) for g in """
     herkese|herkes|arkadaşlar|millet|bugün|tekrar|çok|şimdilik|canım|canlarım|canlar|tatlım|dostlar|akşam|sabah|
     yarın|
     wszystkim|wszystkich|kochani|dzisiaj|dziś|jeszcze raz|bardzo|na dziś|ponownie|
-    allemaal|iedereen|jongens|vandaag|nogmaals|heel|erg""".split("|"))
+    allemaal|iedereen|jongens|vandaag|nogmaals|heel|erg|
+    paljon|hyvää|tänään|kaikille""".split("|"))
 
 
 def _clause_cuts(clause: str) -> tuple[str, frozenset]:
@@ -2132,6 +2179,30 @@ def analyze(text: str) -> Analysis:
     shared = sum(w in _ET_SHARED for w in latin)
     two = len(_ET_SHARED.intersection(latin)) >= 2  # two different ones: Yoruba "ise ... ise" is no Estonian
     votes["et"] = own + shared if own or two and votes["en"] < shared else 0  # see _ET_SHARED
+    # Finnish: its own words, its marked words as written, and words only Finnish writes: a word that ends in ä (the
+    # partitive, the cases of a front-vowel word: "kahvia" / "hyvää", "talossa" / "kylässä") or has y and ä
+    # ("syntymäpäivä", "käyttää"); no other language read here ends a word in ä, Estonian has no y, Turkish no ä (its
+    # "söyledi" has y and ö). Any other word with ä or ö ("äitini", "hammaslääkäri", "syön"), or a word
+    # without ä or ö in the endings -ssa (in), -sta (from), -vat (they)
+    # ("Ne asuvat Oulussa"; FLORES: 4.9 / 5.1 / 2.8 % of Finnish words of five letters or more, at most 0.25 / 0.71 /
+    # 0.06 % of an old language's, Estonian ≤ 0.5 %), counts only beside a shared word, where no language has as many, in text
+    # without letters Finnish does not write (õ, ü, ß, ı, ş, ğ, ç, ñ): "Äitini nimi on Liisa", not "Björn is on time"
+    # or Turkish "Ne zaman döneceksin?"
+    written = [unicodedata.normalize("NFC", g.split("-")[0]) for g, sc in zip(groups, scripts) if sc == "latin"]
+    front = [w for w in written if w not in _FI_MARKED and _letters_only(w) and _FI_FRONT.search(w) is not None]
+    strong = sum(len(w) >= 4 and "ä" in w and (w.endswith("ä") or "y" in w) for w in front)
+    unmarked = [w for w in written if _letters_only(w) and _FI_FRONT.search(w) is None]
+    soft = 0 if _NOT_FI_LETTERS.search(lowered) else len(front) - strong + sum(
+        len(w) >= 5 and w.endswith(_FI_ENDINGS) and fold(w) not in STOPWORDS for w in unmarked)
+    own = sum(w in _FI_OWN for w in latin) + sum(w in _FI_MARKED for w in written) + strong
+    shared = sum(w in _FI_SHARED for w in latin)
+    two = len(_FI_SHARED.intersection(latin)) >= 2
+    if _ET_LETTERS.search(lowered):  # õ, ü: Estonian's "ei ole", "on", "ja" are no evidence for Finnish there
+        shared = two = soft = 0
+    if votes["et"]:  # Estonian writes ä too ("päev", "näitab")
+        soft = 0
+    votes["fi"] = (own + shared if own or two and shared > max(votes.values())
+                   else shared + soft if shared and soft and shared + soft > max(votes.values()) else 0)
     opened = [token.lstrip(_OPENERS) for token in lowered.split()]  # "('n motor)", "(w domu)"
     article = sum(token in _AF_ARTICLE for token in opened)
     votes["af"] += article
@@ -2158,6 +2229,9 @@ def analyze(text: str) -> Analysis:
     best = max(votes.values())
     if best:
         langs, determined = tuple(lang for lang in LATIN if votes[lang] == best), True
+        if "fi" in langs and "et" in langs:  # a tie of the neighbours: õ and ü are Estonian's, y Finnish's
+            drop = "fi" if _ET_LETTERS.search(lowered) else "et" if "y" in lowered else ""
+            langs = tuple(lang for lang in langs if lang != drop)
     else:
         langs, determined = tuple(lang for lang in LATIN if lang not in _EVIDENCE or (
             _EVIDENCE[lang] is not None and _EVIDENCE[lang].search(lowered))), False
@@ -2199,6 +2273,8 @@ def analyze(text: str) -> Analysis:
         word_langs = () if ident or unsegmented else langs if script == "latin" else ethiopic if script == "ethiopic" \
             else cyrillic if script == "cyrillic" else _SCRIPT_LANGS.get(script, ())
         is_stop = not ident and not unsegmented and _stop(word, script, votes, len(latin) >= 4, ethiopic, cyrillic)
+        if not is_stop and "fi" in langs and determined and script == "latin" and raw in _FI_MARKED:
+            is_stop = True  # "mikä" drops as written, "Mika" stays a name
         written = _written(raw) if word_langs and (not _NATIVE.isdisjoint(word_langs) or _KEPT.search(raw)) \
             else word
         written = "" if written == word else written  # only a word whose letters folding changed is stemmed twice
@@ -2383,7 +2459,7 @@ def stems(text: str) -> set[str]:
 # "25,000" against "25000" (a refusal: "," is a decimal mark too), hosts without a dot or a digit ("hr-ovh"), non-ASCII
 # addresses, a letter of another script after a number ("12а"), the case of a URL, the negations of Japanese, Korean,
 # Vietnamese or Turkish; a negation said by a word of another meaning ("вегетарианка" / "не ест мясо") is a difference.
-_MERGE_NEGATIVE = _folded("without sans sin sem tanpa ohne بدون बिना ছাড়া без senza olmadan bez zonder нельзя")
+_MERGE_NEGATIVE = _folded("without sans sin sem tanpa ohne بدون बिना ছাড়া без senza olmadan bez zonder нельзя ilman")
 _MERGE_NEGATION_CHARS = ("不", "没", "沒", "ไม่")
 _MERGE_NUMBER = re.compile(r"(?:(?<![\w])-)?[0-9]+(?:[.,:/–-][0-9]+)*")
 _MERGE_NUMBER_PART = re.compile(r"[0-9]+|[.,:/–-]")

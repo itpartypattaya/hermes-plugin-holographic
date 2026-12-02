@@ -321,7 +321,8 @@ A fact that stops being current is not overwritten. The agent says what happened
   be told to the person. If the detail should stay, `correct` the keep so it says it too and merge then; if a copy
   is an older state or another claim, `change` or `end` the one that no longer holds. Numbers are compared after
   folding: "9:00" = "09:00" = "9", "1.5" = "1,5", "25 000" = "25000", "02.12.2026" = "2026-12-02", "v0.33.4" =
-  "0.33.4" (but "0.33.0" ≠ "0.33.4"). Not refused: a retelling, a keep that says more, the same digit in another
+  "0.33.4"; the order of the digits and a zero inside a number count ("1.5" ≠ "5.1" ≠ "1.05", "0.33.0" ≠ "0.33.4"),
+  and a date with the year last is read day.month.year ("03.04.2026" ≠ "04.03.2026"). Not refused: a retelling, a keep that says more, the same digit in another
   script, words without digits ("wi-fi"), a number only in a copy's keywords. Not seen: numbers written as words or
   Han numerals (三点), "5pm" against "17:00", hosts without digits; a negation said by a word of another meaning
   ("vegetarian" / "does not eat meat") counts as a difference — `accept_loss` is the way through.

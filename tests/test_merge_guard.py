@@ -127,6 +127,24 @@ def test_one_copy_with_a_detail_stops_the_whole_merge(provider):
     assert f"#{detailed}" in error and f"#{plain}" not in error and "«10:30»" in error
 
 
+@pytest.mark.parametrize("keep_text, copy_text, lost", [
+    ("Доза витамина 5.1 мг", "Доза витамина 1.5 мг", "«1.5»"),  # the same digits in another order (Codex, #169)
+    ("Рост Лены 1.5 метра", "Рост Лены 1.05 метра", "«1.05»"),  # a zero inside a number is part of it
+    ("На сервере стоит quxxle 0.33.4", "На сервере стоит quxxle 0.4.33", "«0.4.33»"),
+    ("Сдача проекта 03.04.2026", "Сдача проекта 04.03.2026", "«04.03.2026»"),  # day and month swapped
+])
+def test_the_same_digits_in_another_order_are_another_number(provider, keep_text, copy_text, lost):
+    keep = _add(provider, keep_text)
+    copy = _add(provider, copy_text)
+    assert lost in _refused(provider, keep, copy)
+
+
+def test_an_address_with_a_query_counts_too(provider):  # Codex, #169: "?", "=" and "&" hid the whole URL
+    keep = _add(provider, "Отчёт по продажам открывается по ссылке")
+    copy = _add(provider, "Отчёт по продажам открывается по ссылке https://example.com/report?period=week&view=full")
+    assert "«https://example.com/report?period=week&view=full»" in _refused(provider, keep, copy)
+
+
 # -- merged: no detail leaves the present -----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("keep_text, copy_text", [

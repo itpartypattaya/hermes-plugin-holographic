@@ -11,7 +11,9 @@
   the new `accept_loss: true` when the keep already says it otherwise or the person said to merge anyway (the answer
   then lists what left the present under `dropped`), `correct` the keep so it says it too, or `change` / `end` the
   fact that no longer holds. Numbers are compared after folding ("9:00" = "09:00", "1,5" = "1.5", "25 000" =
-  "25000", "v0.33.4" = "0.33.4", "02.12.2026" = "2026-12-02"), so the same value written otherwise is not a loss. A
+  "25000", "v0.33.4" = "0.33.4", "02.12.2026" = "2026-12-02"), so the same value written otherwise is not a loss,
+  while the order of the digits and a zero inside a number count ("1.5" ≠ "5.1" ≠ "1.05", "03.04.2026" ≠
+  "04.03.2026"; a URL counts with its query). A
   retelling, a keep that says more, a bare number inside a longer one of the keep ("9" in "9:00"), the same digit in
   another script, words without digits ("wi-fi", "i.e.") and numbers only in a copy's keywords still merge. Numbers
   written as words or as Han numerals, "5pm" against "17:00" and hosts without digits are not seen. The idea comes

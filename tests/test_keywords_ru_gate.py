@@ -30,7 +30,7 @@ _spec.loader.exec_module(gate)
 
 # A row as provenance_probe stamps it on a lexical run (--emb off --modes off): no embedding model, the default endpoint
 # stamped anyway, the check margin off.
-HEAD = {"mode": "off", "emb": "off", "scale": "logit", "git_sha": "abc1234",
+HEAD = {"mode": "off", "emb": "off", "scale": "logit", "git_sha": "abc1234", "stems": "snowballstemmer 3.1.1",
         "endpoint": "http://127.0.0.1:1235/v1/rerank", "margin": 1.0, "check_margin": "off", "check_model": None,
         "embed_text": "content", "emb_model": None, "names_fit": "on", "split": "all"}
 ARM = {"none": {"kw_coverage": "none", "kw_file": None, "kw_facts": 0},

@@ -47,5 +47,15 @@ one word meet).
 | M4, names dropped as function words | not higher than +0.5 pp (et, fi, en) |
 | M2, Estonian key without the final stem vowel (option В2-б) | kept only if oblique→nominative r@5 gains ≥ 5 pp over Snowball alone and M2 false recall rises ≤ 1 pp |
 
+### Addendum (2026-12-02, after the first baseline dump, before any branch number was read)
+
+- **Negation pairs.** At least ten statement / negation pairs in Estonian and in Finnish, first person and consonant
+  gradation among them ("Mari sööb liha" / "Mari ei söö liha", "Juon kahvia" / "En juo kahvia", "Pidän kahvista" /
+  "En pidä kahvista"): **0 pairs** that `merge_loss` lets merge without a negation loss. Finnish "Ne asuvat Oulussa"
+  (ne, they) is no negation; French text with "ne … pas" keeps its polarity as on the baseline (0 changes).
+- **M2 for Finnish** (a strong-grade key, the Finnish counterpart of В2-б): the same rule as В2-б.
+- **M1-short** gained the words folding makes homographs of other languages (`nama`, `mille`, `taksi`, `Mina`,
+  `Sina`, `Tama`, `Han`, `tata`, `silla`, `viela`); the baseline dump is run again with them.
+
 A threshold missed means the change that missed it is reworked or dropped, not the threshold. The gain for Estonian
 and Finnish (M1 told right, M2, M3) is reported as numbers; it has no pass mark except the one for В2-б.

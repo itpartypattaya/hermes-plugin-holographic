@@ -727,7 +727,9 @@ class FactRetriever:
         analysis, capitals = analyze(_fact_text(fact)), None
         for name in _inner_names(query):
             terms = query_terms(name)
-            if not terms or any(t.found_in(analysis) for t in terms):
+            # the name's own forms (the word, a shared stem), never a word of the same root: «Светает» is no «Света»,
+            # «болтает» no «Болт» (0.35.3)
+            if not terms or any(t._exact(analysis) for t in terms):
                 continue
             # «Ася» and «Асю» share only «ас», a stem under _MIN_STEM that plain text keeps out of a word's keys, so the
             # fact read as being about someone else (2026-10-30); «Лев» and «Льва» share no stem at all. A name also
@@ -848,7 +850,8 @@ class FactRetriever:
         spaced = [n for n in unknown if not UNSEGMENTED.search(n)]
         glued = [n.strip().lower() for n in unknown if UNSEGMENTED.search(n)]
         required = []
-        for name in spaced:  # every word of the name, in any word form ("allergy" finds "allergic")
+        # every word of the name, in any word form ("allergy" finds "allergic"), not a word of the same root (0.35.3)
+        for name in spaced:
             terms = query_terms(name)
             if not terms:
                 return []
@@ -856,7 +859,7 @@ class FactRetriever:
         if required:  # every constraint first, then the 500 most trusted (newest on ties)
             allowed = {f["fact_id"] for f in self._linked_facts(known, category, min_trust, 10_000)} if known else None
             hits = sorted(((trust, fact_id) for fact_id, trust, a in self._texts(category, min_trust)
-                           if (allowed is None or fact_id in allowed) and all(t.found_in(a) for t in required)),
+                           if (allowed is None or fact_id in allowed) and all(t._exact(a) for t in required)),
                           reverse=True)[:500]
             lexical = self._rows([fact_id for _, fact_id in hits], category, min_trust)
         elif known:

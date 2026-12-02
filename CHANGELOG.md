@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.35.3 — 2026-12-03
+
+### Fixed
+- A word of the same root as a name no longer counts as the name being mentioned. A fact offered on meaning alone
+  must hold every name the message asks about; a word the derivation dictionary links to the name (matched at 0.6)
+  passed for it, so «Когда приедет Света?» took «Светает рано» as a fact about Sveta (and «Слава» / «славный»,
+  «Болт» / «болтает»). The same in `reason` for a name that is no known entity: «Света» + «Дима» found «Летом рано
+  светает, а Дима встаёт в шесть». A name now needs its own form (the word, a shared stem) or a capitalized word that
+  may be a case form of it, as before: «Свете», «Славу», «Со Славой» still fit. Found in the review of 0.35.2.
+- A Ukrainian name whose dative or locative changes its last consonant is that name again: «Ользі», «Наталці»,
+  «Луці», «Солосі» are «Ольга», «Наталка», «Лука», «Солоха» (г, к, х -> з, ц, с before «-і»), both in that check and
+  in linking a fact to a known person; before, «Ользі подарували квіти» was about no «Ольга». Not the Belarusian
+  «Вользе»: Russian names end in «-зе», «-се» too («Лизе», «Мусе»).
+- Known, not changed: a lower-case word with the name's whole stem still counts («болта» / «Болт», «свет» /
+  «Света»); keyword search keeps meeting same-root words at 0.6, as designed.
+
 ## 0.35.2 — 2026-12-03
 
 ### Added

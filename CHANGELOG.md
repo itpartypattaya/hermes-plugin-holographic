@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Wiki pointers can be capped per recall block** (`prefetch_max_hints`, `0` = off, today's block byte for byte). A
+  recall block holds five lines, and a `[WIKI HINT]` fact is a page stub, not a claim; a store that has seen a lot of
+  wiki ingest can fill most of the block with stubs. Past the cap the lowest-ranked pointers are left out and their
+  slots stay empty rather than admitting a fact the coverage gate rejected; a claim is never dropped. A pointer is a
+  fact whose own text starts the pointer line (`entities.is_wiki_pointer`), and it counts only when it is one the
+  linker links: the same path checks on the same text, code blanked out as the linker blanks it, and only the first
+  line is read. A fraction and a negative are refused, as for
+  `prefetch_max_tokens`. The cap runs before `prefetch_max_tokens`:
+  with the budget first, a pointer ranked above a claim could take the claim's tokens and then be capped away. See
+  README.
+
 ## 0.39.1 — 2026-12-06
 
 `auto_extract` in a store several people write to: whose preference it is, and whose message it is not (#191).

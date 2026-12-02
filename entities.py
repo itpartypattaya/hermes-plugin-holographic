@@ -28,6 +28,55 @@ logger = logging.getLogger(__name__)
 _RE_WIKI_PAGE = re.compile(r"(?m)^[ \t]*\ufeff?\[WIKI HINT\b[^\]\n]*\][ \t]*Wiki page:[ \t]*([^\s|]+)")
 
 
+def _wiki_page_names(text: str, *, first_line_only: bool) -> tuple[str, ...]:
+    """The names a wiki pointer line links — its namespace and page slug — or () when the line names no page.
+
+    One definition of "pointer line" for the whole plugin: _wiki_page_entities links these names and is_wiki_pointer
+    asks whether there are any, so the cap and the linker cannot disagree about what a pointer is. A path has to name
+    a page: at least two segments (a single-segment "page.md" is the wiki's shape, not a topic), no structural slug
+    (index, schema, log, readme, the root), and no scheme — a URL, or a protocol-relative one, is not a page of this
+    wiki. *first_line_only* anchors the marker at the start of the text with `match` (a fact that quotes the format
+    is documentation); the linker reads the whole text, so a pointer that opens a fact's second line is linked as a
+    page but is not capped. Code is blanked out before the marker is read, as the linker blanks it: a backticked
+    example is documentation to both, so a path in backticks is neither linked nor counted (review).
+    """
+    body = _without_code_lines(unicodedata.normalize("NFC", text or ""))
+    m = _RE_WIKI_PAGE.match(body) if first_line_only else _RE_WIKI_PAGE.search(body)
+    if m is None:
+        return ()
+    path = m.group(1).strip().strip("<>[]()`'\"")
+    if path.startswith("//") or "://" in path:
+        return ()  # a URL, or a protocol-relative one, is no page of this wiki
+    if path.lower().endswith(".md"):
+        path = path[:-3]
+    parts = [p for p in re.split(r"[/\\]+", path) if p and p not in {".", ".."}]
+    if len(parts) < 2:
+        return ()
+    named = [parts[0].replace("-", " ").replace("_", " "), parts[-1].replace("-", " ").replace("_", " ")]
+    out: list[str] = []
+    for name in (n.strip() for n in named):
+        key = entity_key(name)
+        if not key or key in _WIKI_STRUCTURAL_SLUGS or not _valid_entity(name):
+            continue
+        if key not in {entity_key(x) for x in out}:
+            out.append(name)
+    return tuple(out)
+
+
+def is_wiki_pointer(text: str) -> bool:
+    """True when a fact's *text* starts a pointer line whose page _wiki_page_entities links.
+
+    One definition of "pointer" for the whole plugin: the same path checks as the linker, on text read as the linker
+    reads it (code blanked out), so a URL, a single-segment path ("page.md") and a structural slug ("x/index.md") are
+    neither linked as entities nor counted — a line that links no page must not take a capped slot from one that does.
+    Tested against a fact's content, never a rendered recall line: how a line is rendered is the caller's business.
+    Anchored with `match`, so only the first line is read and a fact that shows the format, or opens it on a second
+    line, is a claim. A name a delete_entity tombstoned still counts here: the cap asks what shape the line has, while
+    the linker also drops removed names.
+    """
+    return bool(_wiki_page_names(text, first_line_only=True))
+
+
 def _without_code_lines(text: str) -> str:
     """_without_code(text), but with the line breaks its masking covered kept.
 
@@ -639,31 +688,12 @@ class EntityMixin:
         Bulk wiki ingest writes facts through the same add_fact path but with no names the extractor can see: a line
         like "Wiki page: ai-agents/entities/llama-cpp.md" carries no capitalised phrase, so without this the page is
         only reachable by the words of its body, never as a topic of its own. The namespace and the slug are the only
-        proper nouns such a line has. Structural slugs (index, schema, log, readme, the wiki root) are dropped: they
-        are the wiki's shape, not topics, and a single-segment path names no page. A name delete_entity removed stays
-        removed: a path is text, and text never recreates a tombstoned name (see _tombstoned). The text is read with
-        code blanked out, as _extract_entities reads it: a fact that shows the format in backticks is documentation,
-        not a pointer (review)."""
-        m = _RE_WIKI_PAGE.search(_without_code_lines(unicodedata.normalize("NFC", text or "")))
-        if m is None:
-            return ()
-        path = m.group(1).strip().strip("<>[]()`'\"")
-        if path.startswith("//") or "://" in path:
-            return ()  # a URL, or a protocol-relative one, is no page of this wiki
-        if path.lower().endswith(".md"):
-            path = path[:-3]
-        parts = [p for p in re.split(r"[/\\]+", path) if p and p not in {".", ".."}]
-        if len(parts) < 2:
-            return ()
-        named = [parts[0].replace("-", " ").replace("_", " "), parts[-1].replace("-", " ").replace("_", " ")]
-        out: list[str] = []
-        for name in (n.strip() for n in named):
-            key = entity_key(name)
-            if not key or key in _WIKI_STRUCTURAL_SLUGS or not _valid_entity(name) or self._tombstoned(name):
-                continue
-            if key not in {entity_key(x) for x in out}:
-                out.append(name)
-        return tuple(out)
+        proper nouns such a line has. What a page is — two segments or more, no structural slug, no URL — is decided in
+        _wiki_page_names, the same check is_wiki_pointer makes for the prefetch cap, so the two cannot disagree. The
+        text is read with code blanked out, as _extract_entities reads it: a fact that shows the format in backticks is
+        documentation, not a pointer (review). A name delete_entity removed stays removed: a path is text, and text
+        never recreates a tombstoned name (see _tombstoned)."""
+        return tuple(name for name in _wiki_page_names(text, first_line_only=False) if not self._tombstoned(name))
 
     def _link_entities(self, fact_id: int, content: str, declared=()) -> None:
         """Link the fact to its entities: names extracted from the text, names the caller declared (a one-word name

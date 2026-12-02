@@ -1218,9 +1218,6 @@ _RU_J_FORM = re.compile("^(.{2,}?[аеоу])(?:й|я|ю|ем|ём|е|и|ям|я�
 # «режим»; «диван», «визит», «Иванов» / «Иванова»). Nor when the stem is shorter than _MIN_STEM or a function word:
 # plain Russian text drops such a stem (_keys, determined=False), and «Аня» would have no key at all. Nor for the
 # neuter nouns in «-мя»: «семя» -> «сем», «семян» -> «семя», only the form joins them (review of 534ce5f, Codex).
-# Nor where the derivation dictionary links the form, as a stem, to its own stem (_ru_related: «работ» / «работа»):
-# the form is then the stem of a word of the same root («работает», «встречает», «потерять»), which it meets in full.
-# «кит» / «кита», «сар» / «сара», «мен» / «меня» are no such pairs.
 _RU_VOWELS = frozenset("аеёиоуыэюя")
 
 
@@ -1246,8 +1243,7 @@ def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool
             keys |= _native_keys(written, lang)
     if "ru" in langs and word[-1] in _RU_VOWELS and not word.endswith("мя"):  # «кита» / «Китай» (_RU_VOWELS)
         ru = stem(word, "ru")
-        if ru != word and len(ru) >= _MIN_STEM and ru not in STOP["ru"] and word not in _ru_related(ru) \
-                and all(stem(word, lng) != word for lng in langs):
+        if ru != word and len(ru) >= _MIN_STEM and ru not in STOP["ru"] and all(stem(word, lng) != word for lng in langs):
             keys.discard(word)
     if written and _KEPT.search(written) and _NATIVE.isdisjoint(langs):
         keys |= _undotted(written, langs)  # a _NATIVE language in langs added these through _native_keys

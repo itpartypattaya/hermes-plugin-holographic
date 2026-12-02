@@ -37,15 +37,28 @@ def _strength(question_word: str, fact: str) -> float:
     ("Китай", "Видели кита у берега."),
     ("сарай", "Сара приедет в пятницу."),
     ("Сара", "Велосипеды стоят в сарае."),
-    ("менять", "У меня новый ноутбук."),
     ("летает", "До лета осталось два месяца."),
-    ("гулять", "Гуля приедет в субботу."),
     ("добраться", "Помню добра от соседей много."),
-    ("пинать", "Пина прислала фото."),
 ])
 def test_another_words_stem_does_not_meet_a_form(asked, written):
     """Without the fix: 1.0 for each (the stem of the asked word is the written form)."""
     assert _strength(asked, written) == 0.0
+
+
+@pytest.mark.parametrize("asked, written", [
+    ("менять", "У меня новый ноутбук."),
+    ("гулять", "Гуля приедет в субботу."),
+    ("пинать", "Пина прислала фото."),
+    ("болтает", "Длина болта десять сантиметров."),
+    ("светает", "Света привезла пирог."),
+])
+def test_a_dictionary_root_spelled_like_another_word_is_no_full_match(asked, written):
+    """The derivation dictionary links the stems: «мен» / «меня» (мена / менять), «гул» / «гуля», «пин» / «пина» (the
+    three-letter ones since its rebuild, 2026-12-03), «болт» / «болта», «свет» / «света»; the written forms are other
+    words (a pronoun, names, a bolt). A same-root match (0.6), which never recalls a fact alone; without the fix 1.0.
+    Keeping the form as a key where the dictionary links it (d24826d, reverted) made these 1.0 again and linked
+    «Светает» to the person «Света»."""
+    assert _strength(asked, written) < 1.0
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="known, left for a decision (2026-12-03). «Китая» -> "
@@ -114,12 +127,16 @@ def test_a_neuter_noun_in_mya_meets_its_forms(asked, written):
     assert _strength(asked, written) == 1.0
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="known, left for a decision (2026-12-03): «играет» -> «игра» is the same "
-                   "mechanism as «Китай» -> «кита», and without a list of derivations the two cannot be told apart; "
-                   "1.0 before the fix, 0.0 now (as «ужин» / «ужинает» always was)")
-def test_a_short_noun_meets_its_verb():
-    """«игра» / «играет»: one root. Fails today with 0.0."""
-    assert _strength("игра", "Антон играет в мафию по пятницам.") > 0.0
+@pytest.mark.parametrize("asked, written", [
+    ("игра", "Антон играет в мафию по пятницам."),
+    ("играть", "Новая игра понравилась детям."),
+    ("дела", "Что Ксюша делает по выходным?"),
+])
+def test_a_short_noun_meets_its_verb_as_a_same_root_word(asked, written):
+    """«игра» / «играет»: one root, «игр» / «игра» as stems. The derivation dictionary kept a three-letter stem only
+    with н, ов, ев, ск, ин (tools/build_ru_derivation.py), so the two shared nothing once «игра» was no key of its own:
+    0.0 without the rebuilt table. A same-root match, as «работу» / «работает»: _DERIV_WEIGHT."""
+    assert _strength(asked, written) == text._DERIV_WEIGHT
 
 
 # -- entities: a word whose stem is spelled like a name is no mention of that person ---------------------------------

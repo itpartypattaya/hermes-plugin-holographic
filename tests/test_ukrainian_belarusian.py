@@ -70,8 +70,9 @@ def test_one_ukrainian_word_leaves_a_russian_message_russian(text, word, stem):
     assert analysis.cyrillic == ("ru",)
     w = next(w for w in analysis.words if w.text == word)
     # the keys Russian alone gives it (its stem among them), no Ukrainian ones; «дякую» also gets the Russian mark of a
-    # vowel + «ю» form (text._RU_J_FORM)
-    assert {word, stem} <= w.keys and w.keys == _keys(word, ("ru",)) and not w.stop
+    # vowel + «ю» form (text._RU_J_FORM). Not the form itself for «дякую» and «почту»: a Russian form ending in a vowel
+    # that Snowball takes off is no key of its own (text._RU_VOWELS, 2026-12-03)
+    assert stem in w.keys and w.keys == _keys(word, ("ru",)) and not w.stop
 
 
 @pytest.mark.parametrize("facts, query, found", [

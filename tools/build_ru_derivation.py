@@ -6,7 +6,9 @@ src, dst = sys.argv[1], sys.argv[2]
 rows = [l.split("\t") for l in gzip.open(src, "rt", encoding="utf-8").read().splitlines() if l.strip()]
 by_id = {r[0]: r for r in rows}
 CYR = re.compile(r"^[а-яё]+$")
-SHORT_EXT = ("н", "ов", "ев", "ск", "ин")           # what a three-letter stem may grow by: ноч → ночн, лет → летн
+# what a three-letter stem may grow by: ноч → ночн, лет → летн; and а / я, a verb's stem from its noun: игр → игра
+# (игра / играть), дел → дела (дело / делать), 2026-12-03
+SHORT_EXT = ("н", "ов", "ев", "ск", "ин", "а", "я")
 ALT = {"г": "ж", "к": "ч", "х": "ш", "д": "ж", "т": "ч", "з": "ж", "с": "ш", "ц": "ч"}  # друг → друж, собак → собач
 def stem(w):
     return st.stemWord(w.replace("ё", "е"))
@@ -33,7 +35,7 @@ for r in rows:
             pairs.add(tuple(sorted((a, b))))
 header = ("# Russian derivation pairs (Snowball stems), from DerivBase.Ru in UDer 1.1 (ru-DerivBaseRU), Apache-2.0,\n"
           "# https://github.com/s231644/DerivBaseRu. Changes: direct parent-child links only, both words as Snowball\n"
-          "# stems, kept when their shape is a derivation (suffix extension; a three-letter stem only by н/ов/ев/ск/ин;\n"
+          "# stems, kept when their shape is a derivation (suffix extension; a three-letter stem only by н/ов/ев/ск/ин/а/я;\n"
           "# a regular consonant alternation). See LICENSES/DerivBase.Ru-Apache-2.0.txt.\n")
 out = (header + "\n".join(f"{a}\t{b}" for a, b in sorted(pairs)) + "\n").encode("utf-8")
 open(dst, "wb").write(gzip.compress(out, 9, mtime=0))

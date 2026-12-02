@@ -176,7 +176,9 @@ def _noise(r: dict) -> bool:
 
 # One clean head for a whole paired comparison: a field that differs between the two runs is a second change. The
 # check margin of issue #121 too: two runs of which one asked the check are not one change of margin or vector text.
-_HEAD = ("git_sha", "emb", "mode", "scale", "endpoint", "check_margin")
+# `stems` (plan П12б): the word stemming the probe's plugin had — "snowballstemmer <version>"; a run without it ("off")
+# measures exact word matching, not the plugin users run. check_margin stays last: _CHECK_HEAD replaces it.
+_HEAD = ("git_sha", "emb", "mode", "scale", "endpoint", "stems", "check_margin")
 # --pair check_margin: the check margin is the change, and the ordinary margin must be the same in both arms
 _CHECK_HEAD = _HEAD[:-1] + ("margin",)
 # Issue #95 adds the embedding model and its vector size (two models are not one change of vector text), the margin,
@@ -186,7 +188,7 @@ _EMBED_TEXT_HEAD = _HEAD + ("emb_model", "emb_dim", "margin", "kw_coverage", "na
 
 
 def _paired(paths: list[str], field: str, head: tuple, value=lambda v: v,
-            same: tuple = ("q", "kind", "split")) -> tuple[list[dict], list, dict, list]:
+            same: tuple = ("q", "kind", "split"), unstamped_stems: bool = False) -> tuple[list[dict], list, dict, list]:
     """Rows of two runs that differ only in *field*, paired per (set, lang, qid): (rows, the two values sorted, value ->
     key -> row, the keys of real rows). Refuses — never reports — when the field has not exactly two values, a row
     does not carry it, the *head* differs or is missing, a key repeats or has no partner, or a pair differs in its
@@ -196,6 +198,21 @@ def _paired(paths: list[str], field: str, head: tuple, value=lambda v: v,
         rows.extend(json.loads(line) for line in open(path, encoding="utf-8") if line.strip())
     for r in rows:  # a row written before the check margin was stamped ran without the check
         r.setdefault("check_margin", "off")
+    # Word stems (plan П12б). A row written before the probe stamped them cannot say whether its run had them — the
+    # first П12 runs did not, and only the journal caught it — so such rows are compared only on request
+    # (--unstamped-stems), and the report says so; mixed with stamped rows they differ in the head and are refused.
+    if unstamped_stems:
+        for r in rows:
+            r.setdefault("stems", "not recorded")
+    unstamped = [i for i, r in enumerate(rows) if "stems" not in r]
+    if unstamped:
+        raise SystemExit(f"stems not recorded in {len(unstamped)} rows (row {unstamped[0]}): written before the probe "
+                         f"stamped its word stemming — if that run had snowballstemmer (its journal says), compare "
+                         f"them with --unstamped-stems")
+    off = [i for i, r in enumerate(rows) if r["stems"] == "off"]
+    if off:
+        raise SystemExit(f"{len(off)} rows ran without word stems (row {off[0]}: stems off, no snowballstemmer where "
+                         f"the probe ran): they measure exact word matching, not the plugin users run")
     unstamped = [i for i, r in enumerate(rows) if r.get(field) in (None, "")]
     if unstamped:
         raise SystemExit(f"{len(unstamped)} rows carry no {field} (row {unstamped[0]}) — a row that does "
@@ -264,7 +281,7 @@ def _checker(rows: list[dict], checked: dict) -> str:
     return f" | margin {rows[0]['margin']} | checker {model}, instruction sha256 {sha}"
 
 
-def report_margins(paths: list[str], field: str = "margin") -> None:
+def report_margins(paths: list[str], field: str = "margin", unstamped_stems: bool = False) -> None:
     """Two-margin pairing for the PR #17 gate: rows stamped with `margin` (provenance_probe
     --recall-margin) are paired per (set, lang, qid) and compared 0.6 against 1.0 on one head.
     *field* "check_margin" (issue #121, provenance_probe --recall-check-margin) pairs the explicit off arm with the
@@ -276,7 +293,7 @@ def report_margins(paths: list[str], field: str = "margin") -> None:
     rescue passing p < 0.05 pooled (2026-10-24)."""
     checked = field == "check_margin"
     rows, margins, by, real_keys = _paired(paths, field, _CHECK_HEAD if checked else _HEAD,
-                                           value=_check_value if checked else float)
+                                           value=_check_value if checked else float, unstamped_stems=unstamped_stems)
     lo, hi = margins  # sorted ascending: lo is the proposal (0.6), hi the current default (1.0, or the check off)
     label = {lo: lo, hi: "off" if hi == math.inf else hi}
     checker = _checker(rows, by[lo]) if checked else ""
@@ -303,7 +320,7 @@ def report_margins(paths: list[str], field: str = "margin") -> None:
     hits = {m: sum(hit[m].values()) for m in margins}
 
     print(f"\n== {field if checked else 'margins'} {label[hi]} (default) vs {lo} (proposal){checker} | rows {n} real | "
-          f"git_sha {rows[0].get('git_sha')}")
+          f"git_sha {rows[0].get('git_sha')} | stems: {rows[0]['stems']}")
     print(f"{'check' if checked else 'margin':>8} {'hit5':>9} {'noise':>6} {'confused':>9}")
     for m in (lo, hi):
         print(f"{label[m]:>8} {hits[m]:4d}/{n} {noise[m]:6d} {conf[m]:9d}")
@@ -335,7 +352,7 @@ def _covered(r: dict) -> bool:
     return isinstance(r.get("vectors"), int) and r.get("vectors") == r.get("vectors_expected")
 
 
-def report_embed_text(paths: list[str]) -> bool:
+def report_embed_text(paths: list[str], unstamped_stems: bool = False) -> bool:
     """Gate G1 of issue #95 (decided 2026-11-16, before any run): two arms that differ only in what fact vectors are
     made from — `embed_text` content against content+keywords — on one head, one embedding model and one keywords
     file and coverage, every store fully covered. A new vector text moves every similarity, so targets and noise rows
@@ -349,7 +366,8 @@ def report_embed_text(paths: list[str]) -> bool:
     facts that came in by meaning, and the top-five count per set and language. Returns whether the gate passes."""
     # each store's keyword count too: a pair whose stores hold different keywords is not one question
     rows, values, by, real_keys = _paired(paths, "embed_text", _EMBED_TEXT_HEAD,
-                                          same=("q", "kind", "split", "kw_file", "kw_facts"))
+                                          same=("q", "kind", "split", "kw_file", "kw_facts"),
+                                          unstamped_stems=unstamped_stems)
     if any(str(r["git_sha"]).endswith("-dirty") for r in rows):
         raise SystemExit("rows captured on a tree with uncommitted changes (git_sha ...-dirty): measure at a commit")
     if any(r.get("split") == "dev" for r in rows):
@@ -395,7 +413,7 @@ def report_embed_text(paths: list[str]) -> bool:
     head = rows[0]
     print(f"\n== embed_text content vs content+keywords | {n} real, {len(by[base]) - n} other rows | "
           f"git_sha {head['git_sha']} | {head['emb_model']} ({head['emb_dim']} dims) | keywords "
-          f"{sorted({str(r['kw_file']) for r in rows})} {head['kw_coverage']} | splits {sorted({str(r.get('split')) for r in rows})}")
+          f"{sorted({str(r['kw_file']) for r in rows})} {head['kw_coverage']} | splits {sorted({str(r.get('split')) for r in rows})} | stems: {head['stems']}")
     print(f"hit@5: {hits5[base]}/{n} -> {hits5[prop]}/{n}; b={b} rescued, c={c} lost, exact McNemar p={p:.4f}")
     print(f"target anywhere in the output: {hits_all[base]}/{n} -> {hits_all[prop]}/{n}; b={b_all}, c={c_all}, "
           f"p={p_all:.4f}")
@@ -441,7 +459,7 @@ def _foreign5(r: dict) -> int:
     return sum(1 for k in (r.get("keys") or [])[:5] if k not in targets)
 
 
-def report_keywords(paths: list[str]) -> dict:
+def report_keywords(paths: list[str], unstamped_stems: bool = False) -> dict:
     """Plan П12 v2: do stored keywords harm recall in Russian? Two probe arms that differ only in `kw_coverage` — none
     (no --keywords) and all (the frozen keywords for every fact) — on one clean commit. Counted on the Russian rows:
 
@@ -452,7 +470,7 @@ def report_keywords(paths: list[str]) -> dict:
     Harm is found when any approved threshold is reached (KW_HARM_*); lost targets are not netted against rescued ones.
     Otherwise the verdict states the sensitivity — the measurement does not see smaller harm. Rows of other languages
     are printed beside the pool and do not decide. Returns the counts and `harm`."""
-    rows, values, by, real_keys = _paired(paths, "kw_coverage", _KEYWORDS_HEAD)
+    rows, values, by, real_keys = _paired(paths, "kw_coverage", _KEYWORDS_HEAD, unstamped_stems=unstamped_stems)
     if any(str(r["git_sha"]).endswith("-dirty") for r in rows):
         raise SystemExit("rows captured on a tree with uncommitted changes (git_sha ...-dirty): measure at a commit")
     if any(r.get("split") == "dev" for r in rows):
@@ -514,7 +532,8 @@ def report_keywords(paths: list[str]) -> dict:
     head = rows[0]
     print(f"\n== keywords none vs all (Russian pool) | {n} questions with a target, {n_noise} noise rows | git_sha "
           f"{head['git_sha']} | emb {head['emb']}{'' if head['emb'] != 'on' else ' ' + str(head['emb_model'])} | "
-          f"mode {head['mode']} | keyword files {sorted({str(by[prop][k]['kw_file']) for k in pool})}")
+          f"mode {head['mode']} | keyword files {sorted({str(by[prop][k]['kw_file']) for k in pool})} | stems: "
+          f"{head['stems']}")
     print(f"hit@5: {sum(hit[base].values())}/{n} -> {sum(hit[prop].values())}/{n}; b={b} rescued, c={c} lost, "
           f"exact McNemar p={p:.4f}")
     print(f"lost targets in the top five ({len(lost)}): " + ("; ".join(lost) or "-"))
@@ -569,12 +588,14 @@ def main() -> None:
         return
     if sys.argv[1:2] == ["--pair"]:
         field = sys.argv[2] if len(sys.argv) > 2 else ""
+        paths = [a for a in sys.argv[3:] if a != "--unstamped-stems"]  # rows written before the stems stamp
+        legacy = len(paths) < len(sys.argv[3:])
         if field in ("margin", "check_margin"):
-            report_margins(sys.argv[3:], field)
+            report_margins(paths, field, unstamped_stems=legacy)
         elif field == "embed_text":
-            report_embed_text(sys.argv[3:])
+            report_embed_text(paths, unstamped_stems=legacy)
         elif field == "keywords":
-            report_keywords(sys.argv[3:])
+            report_keywords(paths, unstamped_stems=legacy)
         else:
             raise SystemExit("--pair margin|check_margin|embed_text|keywords <files>")
         return

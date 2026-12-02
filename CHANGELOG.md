@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Probe rows record the word stemming their run had: `tools/provenance_probe.py` stamps `stems` ("snowballstemmer
+  <version>", or "off" without the package, with a warning), and `tools/mcnemar_gate.py` (every `--pair`) refuses rows
+  that ran without stems and pairs whose arms differ in them. Rows written before the stamp are refused unless
+  `--unstamped-stems` is given; the report's head then says the stems were not recorded. The plugin itself is unchanged.
+
+### Notes
+- The confusion +2 of `--pair keywords` in word search after 0.35.0 (contrast_ru p10q0) is the top-five line of a block
+  of six, not a plugin defect: the block holds the same six facts before and after the rule. See
+  `results/2026-12-keywords-ru/README.md`, "Confusion p10q0: why".
+
 ## 0.35.0 — 2026-12-02
 
 ### Changed

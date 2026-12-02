@@ -526,7 +526,7 @@ A word matches another when they share its plain form or its stem in the languag
 - **Words of the same root** (Russian and English): Snowball removes inflection but keeps derivations apart. Russian
   pairs come from a dictionary (0.10.0): DerivBase.Ru, its direct derivation links as stem pairs, kept when the pair
   has the shape of a derivation (`ночные` / `ночь`, `городской` / `город`, `учительница` / `учитель`, `дружеский` /
-  `друг`; not `полный` / `пол` or `задача` / `дача`) — 46,756 pairs, Apache-2.0
+  `друг`, `играет` / `игра`; not `полный` / `пол` or `задача` / `дача`) — 46,767 pairs, Apache-2.0
   ([licence](LICENSES/DerivBase.Ru-Apache-2.0.txt)), loaded on the first Russian word (about 0.3 s, 12 MB). English
   pairs come from Open English Wordnet 2025 (0.11.0): its derivation and pertainym links between single words, as stem
   pairs of the same shape (`teacher` / `teaches`, `pay` / `payment`, `deliver` / `delivery`, `decide` / `decision`,

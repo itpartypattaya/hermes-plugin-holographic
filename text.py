@@ -2260,9 +2260,10 @@ def stems(text: str) -> set[str]:
 # (0.34.1, review of holographic-memory PR #10). A number inside a lost identifier is not named twice ("01" of
 # "pve-01"); one beside it is ("1" next to "/hdd10").
 # An identifier is an ASCII word with letters and digits ("pve-01", "gpt-6.1"); a path, a URL or an address — a word
-# with a backslash ("documents\hermes"), with "@", or with "/" that starts it, follows a scheme or a drive, comes twice
-# or stands with a dot (a URL with its query); or a dotted name with a part of three letters or more
-# ("build.example.org", "node.js"). Compared as written. "wi-fi", "т.е", "e.g", "km/h", "and/or" are none.
+# with a backslash ("documents\hermes"), with "/" ("/var/log", "data/train", a URL with its query) or with "@"; or a
+# dotted name with a part of three letters or more ("build.example.org", "node.js"). Compared as written. "wi-fi",
+# "т.е", "e.g" are none; a unit with a slash ("km/h") cannot be told from a relative path, so it is one: a refusal,
+# never a silent loss (Codex, #171).
 # A negation is a word of NEGATORS, a "without" word or "нельзя", wherever it stands ("…, but not pencils" counts:
 # no contrast rule here), or 不 / 没 (沒) / ไม่ in an unsegmented run (无 非 未 别 begin ordinary words: 无线, 非常).
 # Not seen: numbers written as words or Han numerals (三点; "seven" against "7" is a refusal), "5pm" against "17:00",
@@ -2322,9 +2323,9 @@ def _merge_ids(found: list) -> list[str]:
         if not (_ASCII_ID.fullmatch(word) or ("/" in word and _ASCII_URL.fullmatch(word))):
             continue
         digits, letters = any("0" <= c <= "9" for c in word), any("a" <= c <= "z" for c in word)
-        slashed = "/" in word and (word[:1] in "/~" or word.count("/") > 1 or any(c in word for c in ".:@"))
         dotted = w.identifier and _DOTTED_NAME.fullmatch(word) and any(len(p) >= 3 for p in word.split("."))
-        if (digits and letters) or (letters and ("\\" in word or slashed or dotted)) or (w.identifier and "@" in word):
+        path = letters and ("\\" in word or "/" in word or dotted)
+        if (digits and letters) or path or (w.identifier and "@" in word):
             ids.append(word)
     return list(dict.fromkeys(ids))
 

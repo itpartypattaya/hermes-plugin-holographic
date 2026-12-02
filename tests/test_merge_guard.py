@@ -173,6 +173,25 @@ def test_a_traditional_negation_character_counts(provider):
     assert "negation" in _refused(provider, keep, copy)
 
 
+@pytest.mark.parametrize("keep_text, copy_text, lost", [
+    ("The dataset is data/test", "The dataset is data/train", "data/train"),  # Codex, #171: a relative path
+    ("Код лежит в src", "Код лежит в src/app", "src/app"),
+])
+def test_a_relative_path_with_one_slash_counts(provider, keep_text, copy_text, lost):
+    keep = _add(provider, keep_text)
+    copy = _add(provider, copy_text)
+    assert f"«{lost}»" in _refused(provider, keep, copy)
+
+
+def test_a_unit_with_a_slash_is_read_as_a_path_so_the_merge_is_refused(provider):
+    """Known limit, intended direction: "km/h" cannot be told from "data/train", so a copy's own unit with a slash
+    is a refusal, never a silent loss of a path; accept_loss merges it."""
+    keep = _add(provider, "Limit is 90 km per hour")
+    copy = _add(provider, "Limit is 90 km/h")
+    assert "«km/h»" in _refused(provider, keep, copy)
+    assert _merge(provider, keep, copy, accept_loss=True)["merged"] == [copy]
+
+
 def test_a_number_written_as_a_word_is_not_read_so_the_merge_is_refused(provider):
     """Known limit, intended direction: "seven" is not read as 7, so "at 7 am" is a detail the keep does not say in
     digits. A refusal, never a silent loss; the refusal names accept_loss for a keep that says it in other words."""
@@ -241,8 +260,7 @@ def test_the_keyword_join_runs_only_for_a_merge_that_happens(provider):
     ("Running version 2.15", "Running version 2"),
     ("Андрей родился 09.05.1990", "Андрей родился 9 мая"),  # the day is the date's first number
     ("Отпуск 21–23 мая", "Отпуск 21-23 мая"),  # an en dash and a hyphen are the same range
-    ("Limit is 90 km per hour", "Limit is 90 km/h"),  # a unit with a slash is no path
-    ("Ok, and/or later", "Later, and/or ok"),
+    ("Ok, and/or later", "Later, and/or ok"),  # the keep says it too
     ("Мерж в 9:00", "Мерж в ９:００"),  # the same time in full-width digits
 ])
 def test_an_honest_merge_still_goes_through(provider, keep_text, copy_text):

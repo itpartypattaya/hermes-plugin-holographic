@@ -326,12 +326,12 @@ A fact that stops being current is not overwritten. The agent says what happened
   digits count as digits ("４" = "4"), a sign counts ("-5" ≠ "5"), "21–23" = "21-23" (0.34.1). A bare number of a
   copy is carried only by the first number of a longer one in the keep ("10" by "10:30", "9" by "09.05.1990"), not
   by its other parts: "10:00" is not in "10:30", "12" not in "02.12.2026", "5" not in "10.0.0.5" (0.34.1). Paths
-  and hosts count without digits too: "/var/log", "C:\Users\…", "build.example.org" (0.34.1). Not refused: a
-  retelling, a keep that says more, the same digit in another script, words without digits ("wi-fi", "km/h",
-  "and/or"), a number only in a copy's keywords. Not seen: numbers written as words or Han numerals (三点; "seven"
-  against "7" is a refusal), "5pm" against "17:00", "25,000" against "25000" (a refusal), hosts without a dot or a
-  digit ("hr-ovh"); a negation said by a word of another meaning ("vegetarian" / "does not eat meat") counts as a
-  difference — `accept_loss` is the way through.
+  and hosts count without digits too: "/var/log", "data/train", "C:\Users\…", "build.example.org" (0.34.1). Not
+  refused: a retelling, a keep that says more, the same digit in another script, words without digits ("wi-fi"), a
+  number only in a copy's keywords. Not seen: numbers written as words or Han numerals (三点; "seven" against "7" is a
+  refusal), "5pm" against "17:00", "25,000" against "25000" (a refusal), hosts without a dot or a digit ("hr-ovh"); a
+  unit with a slash ("km/h") reads as a path and a negation said by a word of another meaning ("vegetarian" / "does
+  not eat meat") counts as a difference — both refusals, `accept_loss` is the way through.
   There is no unmerge; `forget` of
   the keep forgets its copies too. The first merge raises the history schema (see
   [Database and downgrades](#database-and-downgrades)).

@@ -8,8 +8,9 @@
   in the keep ("10:00" merged into "10:30", "12" into "02.12.2026", "5" into "10.0.0.5", "15" into "2.15"); paths and
   hosts without digits ("/var/log", "C:\Users\…\mafia", "build.example.org"); full-width and Thai digits; a sign
   ("-5", "−5" against "5"); the traditional 沒. Now a bare number is carried only by the first number of a longer one
-  ("10" by "10:30", "9" by "09.05.1990"). Two false refusals went too: "21–23" against "21-23", and units with a slash
-  ("km/h", "and/or"). A run of more than 4300 digits no longer raises `ValueError`. The store's `merge_facts` takes
+  ("10" by "10:30", "9" by "09.05.1990"). A false refusal went too: "21–23" against "21-23". A unit with a slash
+  ("km/h") is still read as a path, since it cannot be told from "data/train" (a refusal, never a silent loss: Codex
+  on this PR). A run of more than 4300 digits no longer raises `ValueError`. The store's `merge_facts` takes
   only `accept_loss=True` itself (a string or 1 no longer passes), and a `tags` callback runs only for a merge that
   happens, after every refusal.
 

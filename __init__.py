@@ -893,10 +893,10 @@ def _window_keep(keep: list[int] | None, ranked_len: int, need: int = _WINDOW_MI
 
 
 def _free_places(facts: list[dict], rescued: set[int], places: int = _PREFETCH_FACTS) -> list[dict]:
-    """The ranked pool with the facts let in only by prefetch_clause_coverage (*rescued*) kept to the places the
-    others leave free among the first *places*: the reranker may put such a fact first, but it never takes the place of
-    a fact that would be recalled without it (Codex review 2026-10-29). The rank order stays. Nothing rescued: the pool
-    as it is."""
+    """The ranked pool with the facts let in only by prefetch_clause_coverage, or met only in their keywords (plan P12
+    (a)), — *rescued* — kept to the places the others leave free among the first *places*: the reranker may put such a
+    fact first, but it never takes the place of a fact that would be recalled without it (Codex review 2026-10-29). The
+    rank order stays. Nothing rescued: the pool as it is."""
     if not rescued:
         return facts
     room = max(places - sum(1 for f in facts if f["fact_id"] not in rescued), 0)
@@ -1680,9 +1680,11 @@ class HolographicMemoryProvider(MemoryProvider):
 
         # Stream 1: membership is decided by the words, before any rank. A fact let in only by
         # prefetch_clause_coverage (an experiment, off by default) keeps that mark to the final cut (_free_places).
-        # With the experiment off the call is the one of main.
+        # A fact the message meets only in its keywords keeps that mark too: the reranker reads the fact's text only and
+        # may put it first, while a keyword alone weighs less than the fact's own words (plan P12 (a)).
         rescued: set[int] = set()
-        lexical = self._retriever.relevant(query, candidates, self._min_coverage,
+        keyword_only: set[int] = set()
+        lexical = self._retriever.relevant(query, candidates, self._min_coverage, keyword_only=keyword_only,
                                            **({"rescued": rescued} if self._clause_coverage else {}))
         self._observe("coverage_admitted", lexical)
         have = {f["fact_id"] for f in lexical}
@@ -1750,7 +1752,10 @@ class HolographicMemoryProvider(MemoryProvider):
                     fresh = ([union[i] for i in keep] if keep else []) + union[len(ranked):]
                 self._observe("rerank_window_admitted", fresh)
                 self._observe("rerank", [], outcome)
-                return _free_places(fresh, rescued)[:_PREFETCH_FACTS], by_meaning
+                picked = _free_places(fresh, rescued | keyword_only)[:_PREFETCH_FACTS]
+                # a fact met only in its keywords weighs less: after the others, whatever the reranker said of its text
+                return ([f for f in picked if f["fact_id"] not in keyword_only]
+                        + [f for f in picked if f["fact_id"] in keyword_only]), by_meaning
         except Exception as exc:  # noqa: BLE001 - ANY exception in the stage acts like a failed call (point 3)
             # Any exception raised by the stage (call, mapping, window — Codex caught a Thread.start()
             # RuntimeError, the counter overflow came even earlier) used to go to the prefetch handler:

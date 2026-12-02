@@ -118,9 +118,26 @@ def _name_forms(analysis) -> frozenset:
     return frozenset().union(*(name_forms(w.text) for w in analysis.words if not w.stop and not w.identifier))
 
 
+def _distinct_words(terms) -> int:
+    """How many words of a message the terms are: two forms of one word, or two words of one root ("музыку",
+    "музыкальное"), are one."""
+    groups: list = []
+    for t in terms:
+        for g in groups:
+            if not (t.keys | t.roots).isdisjoint(g):
+                g |= t.keys | t.roots
+                break
+        else:
+            groups.append(set(t.keys | t.roots))
+    return len(groups)
+
+
 def _fact_text(fact: dict) -> str:
-    """What a fact is searched by: its text and its tags, where the agent's keywords are kept (README, keywords)."""
-    return f'{fact.get("content", "")} {fact.get("tags") or ""}'
+    """What a fact is searched by: its text, the user's tags and the agent's keywords (README, keywords) — not the
+    "keywords:" mark they are stored under: "keywords?" or "music keywords" met it in every fact that had keywords
+    (Codex review 2026-12-02)."""
+    tags, keywords = _text._split_tags(fact.get("tags"))
+    return " ".join([fact.get("content", ""), tags, *keywords])
 
 
 _WARNED: set[str] = set()  # failures said once each (a damaged index fails on every turn)
@@ -1002,16 +1019,18 @@ class FactRetriever:
         return out
 
     def relevant(self, query: str, candidates: list[dict], min_coverage: float = 0.3,
-                 rescued: set | None = None) -> list[dict]:
+                 rescued: set | None = None, keyword_only: set | None = None) -> list[dict]:
         """Keep the candidates that answer the query, not merely share a word with it.
 
         Coverage = IDF-weighted share of the query's informative terms the fact contains (exact word or same stem).
         Terms no fact contains are left out of the total (they cannot be matched by anything), and a matched
         identifier (pve-01, v0.21.6) is decisive on its own. A query with no informative term ("ok, thanks",
         "да, это так") recalls nothing, and a fact sharing one word of a longer message, a word other facts hold too
-        and no name inside the sentence ("What day is today?"), is left out. Order is preserved. *rescued*, when given,
-        receives the ids of the facts let in only by prefetch_clause_coverage (_clause_rescue): they come after the
-        others here, and the final selection gives them only the places the others leave free."""
+        and no name inside the sentence ("What day is today?"), is left out. Order is preserved, except that facts let
+        in by clause coverage come after the others, and facts the message meets only in their keywords last. A
+        keyword alone does not recall a fact (see the loop). *rescued*, when given, receives the ids of the facts let
+        in only by prefetch_clause_coverage (_clause_rescue), *keyword_only* those met only in their keywords: the
+        final selection gives both only the places the others leave free (_free_places)."""
         if is_greeting(query):  # "good morning", "доброе утро", "早上好": a courtesy, not a question about mornings
             return []
         grams, zh = query_grams(query or ""), is_chinese(query or "")
@@ -1094,7 +1113,7 @@ class FactRetriever:
             return held[term] > 1
 
         safe_names = self.store.safe_name_forms()
-        kept, left_out = [], []
+        kept, left_out, by_keyword_only = [], [], []
         for fact in candidates:
             analysis = analyze(_fact_text(fact))
             if identifiers and not any(t.found_in(analysis) for t in identifiers):
@@ -1118,17 +1137,42 @@ class FactRetriever:
             lone = len(terms) > 1 and len(matched) == 1 and freq[matched[0]] > 1 \
                 and (any(c.lower() != c.upper() for c in matched[0].word) or (name_forms(matched[0].word) | {matched[0].word}).isdisjoint(safe_names)) \
                 and matched[0].keys.isdisjoint(name_keys) and held_by_others(matched[0])
-            if any(t.identifier and t not in numbers and s for t, s in strength.items()) or fact in gram_kept or (
-                    exact and not lone and sum(weights[t] * s for t, s in strength.items()) / total >= min_coverage):
+            # A keyword alone does not recall a fact (plan P12 (a), 2026-12-02): when no word of the message is in the
+            # fact's own text, only in its keywords, the fact needs two words of the message — two words, not two
+            # forms of one ("музыку", "музыкальное"), not numbers; a root in its own text counts as one — or the whole
+            # of a one-word message; and it takes only the places the others leave free. One topic word woke facts on
+            # small talk ("Найди музыку под настроение" -> a guitar fact through "Сергей музыка"); the questions
+            # keywords rescue meet two of their words ("десерт", "вечер"). results/2026-12-keywords-ru. A name the
+            # store knows needs no exception: its facts come by the entity (prefetch, stream 3); a capital alone is
+            # no name (every German noun has one).
+            by_keywords = exact and not self._own_word(fact, strength, numbers, by_name)
+            if by_keywords and _distinct_words([t for t in matched if t not in numbers]) < \
+                    min(2, sum(1 for t in terms if t not in numbers)):
+                exact = False
+            if any(t.identifier and t not in numbers and s for t, s in strength.items()) or fact in gram_kept:
                 kept.append(fact)
-            elif self.clause_coverage and exact and not grams:
+            elif exact and not lone and sum(weights[t] * s for t, s in strength.items()) / total >= min_coverage:
+                (by_keyword_only if by_keywords else kept).append(fact)
+            elif self.clause_coverage and exact and not grams and not by_keywords:
                 left_out.append((fact, strength))
         if left_out:
             back = self._clause_rescue(query, terms, weights, set(unknown), named, name_keys, left_out, min_coverage)
             kept += back
             if rescued is not None:
                 rescued.update(f["fact_id"] for f in back)
-        return kept
+        if keyword_only is not None:
+            keyword_only.update(f["fact_id"] for f in by_keyword_only)
+        return kept + by_keyword_only
+
+    @staticmethod
+    def _own_word(fact: dict, strength: dict, numbers: set, by_name) -> bool:
+        """Whether a word of the message itself (not its root, not a number) is in the fact's own text — the content
+        and the user's tags — and not only among its keywords. A fact without keywords: always."""
+        user_tags, keywords = _text._split_tags(fact.get("tags"))
+        if not keywords:
+            return True
+        own = analyze(f'{fact.get("content", "")} {user_tags}')
+        return any(t.match(own) == 1.0 or by_name(t, own) for t, s in strength.items() if s and t not in numbers)
 
     def _clause_rescue(self, query: str, terms, weights: dict, unknown: set, named: dict, name_keys: set,
                        left_out: list, min_coverage: float) -> list:

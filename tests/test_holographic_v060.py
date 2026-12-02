@@ -47,7 +47,9 @@ def test_keywords_find_a_fact_by_words_it_does_not_contain(provider):
     _call(provider, action="add", content="The website is deployed with GitHub Actions")
     assert _found(provider, "where is our relocation going")[0].startswith("The family")
     assert _found(provider, "когда переезд")[0].startswith("The family")  # a translation
-    block = provider.prefetch("any news about the relocation?")
+    # Before a turn a keyword alone no longer recalls a fact (plan P12 (a), tests/test_keywords_alone.py): the
+    # message meets two of its keywords' words, "relocation" and "home".
+    block = provider.prefetch("any news about the relocation to the new home?")
     assert "Hua Hin" in block and "keywords" not in block and "переезд" not in block  # the fact, not its keywords
 
 

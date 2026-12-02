@@ -252,9 +252,9 @@ def test_gate_reads_score_single_candidate_uses_coverage(tmp_path, endpoint):
     calls = []
     original = p._retriever.relevant
 
-    def spy(query, candidates, min_coverage):
+    def spy(query, candidates, min_coverage, **marks):  # rescued / keyword_only: the sets the gate fills in
         calls.append(len(candidates))
-        return original(query, candidates, min_coverage)
+        return original(query, candidates, min_coverage, **marks)
 
     p._retriever.relevant = spy
     endpoint.scores = [-10.0]

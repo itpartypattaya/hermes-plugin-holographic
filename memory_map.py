@@ -621,9 +621,12 @@ class _Snapshot:
     # -- weak basis, conflicts --
     def _weak(self, facts) -> None:
         """review()'s reasons for the current facts it lists, plus "no source" for a fact whose origin is unknown —
-        except the records written before origins existed (via legacy): not weak for that (decided 29.10.2026)."""
+        except the records written before origins existed (via legacy): not weak for that (decided 29.10.2026).
+        Low trust is below the floor search uses (the configured min_trust_threshold, #159), so the map and
+        `fact_store review` name the same facts; review()'s own 0.3 only when the settings could not be read."""
         retriever = FactRetriever(self.s, hrr_weight=0.0)
-        for item in retriever.review(limit=max(20, len(facts) + 1), stale_days=STALE_DAYS):
+        floor = {} if self.ranking["min_trust"] is None else {"min_trust": self.ranking["min_trust"]}
+        for item in retriever.review(limit=max(20, len(facts) + 1), stale_days=STALE_DAYS, **floor):
             fact = facts.get(item["fact_id"])
             if fact is None or fact["status"] != "current":
                 continue

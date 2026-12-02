@@ -98,3 +98,23 @@ Environment pitfall: the local Hermes core's venv has no `snowballstemmer` (the 
 without it search compares words exactly. Part 1 was first run that way and discarded; the runs above have
 `--with snowballstemmer==3.1.1`. The probe's rows do not record whether stems were on, so the gate cannot refuse such a
 run.
+
+## After option (a) (2026-12-02)
+
+The maintainer chose option (a). The rule (commit 6639a0a, `retrieval.relevant`): a fact the message meets only in its
+keywords needs two words of the message, or the whole of a one-word message, and takes only the places the facts
+found through their own text leave free. The same pool, arms and gate, all runs at 81d77f7 (6639a0a plus a fix of the
+probe's gate wrapper, which dropped the gate's new argument and emptied every rerank-on run). Files: `after-a/`.
+
+| Part | Targets in the top five, none → all | b / c, p | Noise rows, added − removed | Confused | Foreign facts per question | Verdict |
+|---|---|---|---|---|---|---|
+| 1, words only | 60/75 → 62/75 | 3 / 1, 0.625 | 0 − 3 = −3 | **+2** | +0.107 | **harm found** (confusion) |
+| 2, Mia's settings | 62/75 → 65/75 | 3 / 0, 0.250 | 0 − 2 = −2 | +1 | −0.013 | harm not found |
+| 3, Mia's memory, beside | 19/20 → 20/20 | lost without: q13 | silence 5/5 in both | — | 0.45 → 0.40 | not part of the rule |
+
+The noise is gone in both parts; the three rescued questions stay. Part 1 now reaches the confusion threshold exactly:
+contrast_ru p12q1 (confused before the rule too) and p10q0, "Что Андрей делает по выходным?", whose partner fact (the
+Friday meeting) comes by the name Андрей through the entity stream, not through keywords. Before the rule the fifth
+place held the vacation fact, recalled through one keyword word; the rule removed it and the partner took the place.
+The rule was fixed before the runs and is applied as written: in word search alone harm is found, on confusion, at
+the threshold; with Mia's settings it is not found at this sensitivity.

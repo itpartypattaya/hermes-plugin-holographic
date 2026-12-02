@@ -90,6 +90,25 @@ def test_forms_of_one_word_still_meet_in_full(asked, written):
     assert _strength(asked, written) == 1.0
 
 
+@pytest.mark.parametrize("asked, written", [
+    ("система", "Починили систему охлаждения."),
+    ("теорема", "Доказали теорему Пифагора."),
+    ("работа", "Ксюша работает из дома."),
+])
+def test_a_form_without_its_own_key_is_still_found_through_its_beginning(asked, written):
+    """Snowball cuts «систему» to «сист» (-ему read as an adjective ending): the form itself was what the shorter
+    beginning of «система» (Term.short_loose) met. Review of 534ce5f (Fable 5.2): 0.0 there, 0.6 before it."""
+    assert _strength(asked, written) > 0.0
+
+
+@pytest.mark.xfail(strict=True, reason="known, left for a decision (2026-12-03): «играет» -> «игра» is the same "
+                   "mechanism as «Китай» -> «кита», and without a list of derivations the two cannot be told apart; "
+                   "1.0 before the fix, 0.0 now (as «ужин» / «ужинает» always was)")
+def test_a_short_noun_meets_its_verb():
+    """«игра» / «играет»: one root. Fails today with 0.0."""
+    assert _strength("игра", "Антон играет в мафию по пятницам.") > 0.0
+
+
 # -- entities: a word whose stem is spelled like a name is no mention of that person ---------------------------------
 
 pytest.importorskip("numpy")

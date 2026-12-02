@@ -2148,7 +2148,9 @@ def analyze(text: str) -> Analysis:
             - word_keys if root_lang else frozenset()
         if root_lang:
             roots |= {(root_lang, r) for r in word_roots_}
-            lang_keys |= {(root_lang, k) for k in word_keys}
+            # with the word itself, which _keys may leave out (_RU_VOWELS): «систему» is cut to «сист», and the form is
+            # what the shorter beginning of «система» (Term.short_loose) meets
+            lang_keys |= {(root_lang, k) for k in word_keys | {word}}
         plain = script == "latin" and not (ident or "-" in word)
         parts = (de_parts(word) or ()) if german and plain and not is_stop else ()
         head, mods, mod_parts = _compound_keys(parts) if parts else (frozenset(), frozenset(), ())

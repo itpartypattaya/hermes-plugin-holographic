@@ -62,3 +62,39 @@ sensitivity", never "keywords do no harm".
 - The frozen keywords follow the schema's description; Mia's are written by the nightly dreaming job with its own
   prompt. The result is about "keywords as the schema asks for them", not exactly about Mia's.
 - 75 questions: harm below the thresholds is not seen.
+
+## Result (2026-12-02)
+
+All twelve runs at `3a7cdfc` (the gate commit), clean tree. Part 1 on a PC with the local Hermes core v0.22.5; part 2
+on hr-ovh, Hermes v0.23.4, the branch cloned from a `git bundle`.
+
+| Part | Targets in the top five, none → all | b / c, p | Noise rows, added − removed | Confused | Foreign facts per question | Verdict |
+|---|---|---|---|---|---|---|
+| 1, words only (`gate_keywords_lexical.txt`) | 60/75 → 62/75 | 3 / 1, 0.625 | 5 − 3 = **+2** | +1 | +0.133 | **harm found** (noise) |
+| 2, Mia's settings (`gate_keywords_mia.txt`) | 62/75 → 65/75 | 3 / 0, 0.250 | 4 − 2 = **+2** | 0 | 0.000 | **harm found** (noise) |
+| 3, Mia's memory, beside (`part3_mia_memory.txt`) | 19/20 → 20/20 | lost without: q13 | silence 5/5 in both | — | 0.45 → 0.45 | not part of the rule |
+
+Part 2 settings: embeddings text-embedding-3-small with one shared `--emb-cache` for both arms; rerank jina at
+`127.0.0.1:8095`, mode `gate_only` (weight 0, window 0.05, logit) — Mia's. Every rerank call was answered, skipped as a
+single candidate or not needed; none failed.
+
+**Harm found at this sensitivity, on noise only, exactly at the threshold, in both parts.** The same four small-talk
+lines wake a fact through a keyword in both parts: "it rains in May" → a vacation fact, "I get to the pool less in
+winter" → a flexible-hours fact, "translate a phrase into English" → an IELTS fact, "find music for my mood" → a guitar
+fact. Two to three other small-talk lines go quiet with keywords. Part 1 also adds one no-answer household question
+("mortgage" → a delivery fact). Nothing else reaches a threshold: no target is lost in part 2, one in part 1
+(contrast_ru p12q1), and foreign facts in the top five do not grow under Mia's settings. One line of noise the other
+way would turn the verdict; the rule was fixed before the runs and is applied as written.
+
+Part 3, beside: on Mia's real memory (40 facts, all with keywords) keywords hold one question of 20 (q13) and change
+neither silence on the 5 others nor the foreign facts.
+
+What follows, per the rule above: harm in part 1 and in part 2 → options for the maintainer: (a) a match on a keyword
+alone weighs less and does not recall a fact by itself; (b) keywords with translations only, no synonyms; (c)
+`keywords.enabled: false` for Mia. The noise lines above are matches on a single keyword (a topic word such as
+"music", "English", "May"), which is what (a) addresses.
+
+Environment pitfall: the local Hermes core's venv has no `snowballstemmer` (the plugin's dependency for word forms);
+without it search compares words exactly. Part 1 was first run that way and discarded; the runs above have
+`--with snowballstemmer==3.1.1`. The probe's rows do not record whether stems were on, so the gate cannot refuse such a
+run.

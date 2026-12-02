@@ -686,12 +686,12 @@ A word matches another when they share its plain form or its stem in the languag
     `asja`, `lugu` / `loo`) do not meet; compounds are not split (`nutikodus` does not find `nutikodu` + `kodu`).
   - **Measured** on FLORES-200 devtest and UD Estonian-EWT (`tools/et_fi_probe.py`; thresholds committed before any
     run, [results/2026-12-et-fi](results/2026-12-et-fi/README.md)):
-    - **Telling the language**: Estonian alone in 68 % of sentences, among tied languages in 81 % (was 0). No other
-      language moved in more than 1 sentence of 1,012, nor in more than 0.2 % of four-word spans; none of 96 short
+    - **Telling the language**: Estonian alone in 68 % of sentences, among tied languages in 80 % (was 0). No other
+      language moved in more than 1 sentence of 1,012, nor in more than 0.3 % of four-word spans; none of 96 short
       phrases of the other languages written around the words they share with Estonian gained it.
     - **Case forms** (UD: four words of a stored sentence with a noun in another case): the oblique form in the
       question finds the sentence first in 83.5 % (was 86.4 %), among five in 95.1 % (was 96.1 %); false recall of
-      such questions goes from 43.0 % to 36.4 %. The same with the four words in reverse order: 83.5 % and 95.1 %.
+      such questions goes from 43.0 % to 35.7 %. The same with the four words in reverse order: 83.5 % and 95.1 %.
     - **The cost**: those four words are cut from the stored sentence, three copied as written and one noun in another
       case. 7 of 103 such questions lost first place and 4 gained it (`ju ristimise oma sõnumis`: the `-ne` form).
       The losses: where the three copied words are function words (`tema tööle kõik ära`), they no longer count and

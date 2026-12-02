@@ -10,13 +10,13 @@
   they are Portuguese `vaga`, Turkish `ara`, Italian `voi`); `ka` (too) does not vote, being Somali and Hausa. A stem
   of fewer than four letters is no key (`Tartu` is not `tar`). Measured on FLORES-200 devtest and UD Estonian-EWT
   (`tools/et_fi_probe.py`, thresholds committed before any run: `results/2026-12-et-fi/README.md`): Estonian is told
-  alone in 68 % of sentences, among tied languages in 81 % (was 0); no other language moved in more than 1 sentence of
-  1,012, nor in more than 0.2 % of four-word spans. Snowball keeps the stem vowel of a case form (`trahvi`, the
+  alone in 68 % of sentences, among tied languages in 80 % (was 0); no other language moved in more than 1 sentence of
+  1,012, nor in more than 0.3 % of four-word spans. Snowball keeps the stem vowel of a case form (`trahvi`, the
   first form `trahv`): in Estonian text the stem without it is a same-root key, which ranks a fact and never recalls
   one alone (a full key without the vowel was measured and dropped: +1 pp found, +2.2 pp false recall against the
   committed 5 and 1). Snowball writes `-ne` as `-se` (`ristimine`, `ristimisega`: `ristimise`): such a stem also
   searches the index for the `-ne` form. UD Estonian-EWT, a case form finding the nominative's sentence first: 83.5 %
-  (0.35.0: 86.4 %; without these two 78.6 %), false recall 36.4 % (43.0 %). FLORES search of the old languages
+  (0.35.0: 86.4 %; without these two 78.6 %), false recall 35.7 % (43.0 %). FLORES search of the old languages
   unchanged. Not covered: stems that change inside (`vesi` / `vee`); compounds are not split.
 
 ### Changed

@@ -1,8 +1,9 @@
 # Estonian: measured results (2026-12-03)
 
 Baseline: `088cabe` (0.35.0). Branch: the commit that adds this file. Thresholds: `README.md` here, committed before any
-run. Data and tools as described there (`tools/et_fi_probe.py`, `tools/african_probe.py`); Finnish is not in this
-commit, so `fin_Latn` is still read as Estonian in part (255 of 1012 sentences) until the Finnish part lands.
+run. Data and tools as described there (`tools/et_fi_probe.py`, `tools/african_probe.py`). The sections below were
+measured before Finnish; "With Finnish" at the end has Estonian's numbers on the release commit (`4a20de4`), where
+`fin_Latn` is no longer read as Estonian (14 of 1012 sentences, was 255).
 
 Every run here has snowballstemmer 3.1.1 (`uv run --with snowballstemmer==3.1.1` over Hermes' venv, which has none).
 The first version of this file had M2 and the search from runs without it; M1, M4 and negation came out the same with
@@ -96,3 +97,23 @@ changes), so the old languages' numbers stand. Estonian (no baseline: 0.35.0 had
 Between the two came the M2 fix and main's 0.35.2–0.35.3 (Russian stems, names); the +2.0 pp gate false recall (6
 of 300) is most likely the fix, the only change to Estonian keys (not measured apart). No threshold covered
 Estonian's own gate, which had no baseline.
+
+## With Finnish (release commit `4a20de4`)
+
+Finnish shares some words with Estonian, so Estonian was measured again on the commit that has both. M1 against
+`088cabe`, M2 and M3 as above.
+
+| | before Finnish | with Finnish |
+|---|---|---|
+| Estonian told alone / among tied languages (sentences) | 68.5 % / 80.6 % | 68.2 % / 80.3 % |
+| Estonian, four-word spans | 25.8 % / 42.7 % | 25.7 % / 42.5 % |
+| old languages, max sentences changed (threshold ≤ 3) | 1 (Yoruba) | 1 (Yoruba) |
+| old languages, max spans changed (threshold ≤ 1 %) | 0.2 % | 0.3 % (Turkish) |
+| short phrases of the old languages gaining `et` | 0 of 96 | 0 of 96 |
+| M4, Estonian names dropped | 0.62 % | 0.62 % |
+| M2 oblique → nominative r@1 / r@5 | 83.5 % / 95.1 % | 83.5 % / 95.1 % |
+| M2 false recall | 36.4 % | 35.7 % |
+| M3 span r@1 / r@5, noisy r@1 / r@5 | 97.4 / 99.3, 97.7 / 99.4 | the same |
+| M3 gate hit / false | 99.0 % / 35.3 % | the same |
+
+M3 with Finnish is the Finnish session's run (`et fi`, the same `text.py` byte for byte as `4a20de4`).

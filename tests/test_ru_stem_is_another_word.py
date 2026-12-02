@@ -104,6 +104,21 @@ def test_a_form_without_its_own_key_is_still_found_through_its_beginning(asked, 
 
 
 @pytest.mark.parametrize("asked, written", [
+    ("работа", "Ксюша работает из дома."),
+    ("работает", "Работа нравится."),
+    ("встреча", "Антон встречает гостей в аэропорту."),
+    ("потерять", "Потеря ключей расстроила всех."),
+    ("обедает", "После обеда гуляем в парке."),
+    ("поискать", "Для поиска квартиры наняли агента."),
+])
+def test_a_noun_meets_its_verb_where_the_dictionary_links_them(asked, written):
+    """«работает» -> «работа», the stem «работ» of «работа» is linked to it in the derivation dictionary (DerivBase.Ru):
+    the same root, so the form keeps its key and the two meet in full, as before the fix. Without the dictionary
+    check: 0.6 or 0.0."""
+    assert _strength(asked, written) == 1.0
+
+
+@pytest.mark.parametrize("asked, written", [
     ("семя", "В упаковке осталось пять семян."),
     ("семян", "Купили семя укропа."),
     ("время", "Не хватает времён года для всего."),

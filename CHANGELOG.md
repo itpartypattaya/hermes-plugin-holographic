@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.35.0 — 2026-12-02
+
+### Changed
+- Before a turn, a keyword alone no longer recalls a fact. When the message meets a fact only in its keywords, not in
+  its own text (content and the user's tags), the fact needs two words of the message (two forms of one word count
+  once, numbers do not count, a root of a word in its own text counts as one), or the whole of a one-word message.
+  Such a fact also takes only the places in the five the others leave free and comes after them, with rerank on as
+  well (the reranker reads the fact's text only), and clause coverage never lets it in. Measured on the Russian pool of
+  `results/2026-12-keywords-ru`: one topic word woke facts on small talk ("Найди музыку под настроение" -> a guitar
+  fact through its keyword "Сергей музыка"), +2 noise rows net, the threshold fixed before the run; the questions
+  keywords rescued meet two of their words. `fact_store search`, identifiers and the unsegmented scripts (Chinese,
+  Japanese, Korean, Thai) are unchanged. A question that meets a fact through one keyword only ("any news about the
+  relocation?" of a fact holding "relocation" as a keyword) no longer recalls it before the turn; search finds it.
+  A name held only in keywords is no exception: a fact about a person names them as an entity, and the entity brings
+  it. Reviewed by Claude Fable 5.2 and Codex; their findings are in the tests (`tests/test_keywords_alone.py`).
+
+### Fixed
+- The `keywords:` mark keywords are stored under in the tags was searched as a word of every fact that had keywords:
+  "keywords?" recalled them all (since 0.6.0). Search and the gate now read a fact's text, the user's tags and the
+  keywords without the mark (Codex review).
+
+### Added
+- `tools/mcnemar_gate.py --pair keywords`: does stored keywords' word search harm recall in Russian? Two probe arms
+  that differ only in `kw_coverage` (none / all), on one clean commit; counted on the Russian rows (household and multi
+  in ru, contrast_ru). Harm is found when any threshold fixed before the run is reached: 3 lost top-five targets
+  whatever was rescued (or McNemar p < 0.05 with more lost), noise or confusion +2 rows net, foreign facts in the top
+  five +0.25 per question; otherwise the verdict states the sensitivity. Arms that differ in anything else, rows of an
+  uncommitted tree or the dev split are refused. The rule and its reasons: `results/2026-12-keywords-ru/README.md`.
+
 ## 0.34.1 — 2026-12-02
 
 ### Fixed

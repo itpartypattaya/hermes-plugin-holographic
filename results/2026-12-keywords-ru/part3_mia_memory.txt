@@ -1,0 +1,15 @@
+P12 part 3, 2026-12-02: a copy of Mia's memory_store.db on hr-ovh, with keywords (as stored) and without (keywords
+stripped from tags by UPDATE, the FTS trigger re-indexed them). Mia's live plugin v0.34.0 and config (embeddings
+text-embedding-3-small, rerank jina gate window 0.05). 25 control questions of rerank-watch; the query vector fetched
+once and served to both copies. Copies and script removed after the run. Numbers and question ids only.
+
+facts 40, with keywords 40, left after strip 0
+texts sent at init: {'A': 0, 'B': 0}
+questions with expect 20, without 5
+with keywords     hits 20/20, noise 0/5 [], extras 9 (0.45/q)
+without keywords  hits 19/20, noise 0/5 [], extras 9 (0.45/q)
+lost without keywords: ['q13']
+found only without keywords: []
+extras differ (id: with -> without): {'q05': '2->1', 'q13': '1->2'}
+texts sent in total: {'A': 23, 'B': 0}
+copies removed: True

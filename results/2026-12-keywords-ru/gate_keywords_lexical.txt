@@ -1,0 +1,21 @@
+
+== keywords none vs all (Russian pool) | 75 questions with a target, 70 noise rows | git_sha 3a7cdfc15605e64f46828c294e0aeff3f6044f25 | emb off | mode off | keyword files ['1986c61a9ccf', '6897aa606e86', '7c16f1dd6b87']
+hit@5: 60/75 -> 62/75; b=3 rescued, c=1 lost, exact McNemar p=0.6250
+lost targets in the top five (1): contrast_ru p12q1:sergey_dog, contrast_ru
+gained targets in the top five (3): household q054:andrey_workdays, ru; household q063:andrey_no_sweet, ru; household q064:dima_cap, ru
+noise rows: added 5 - removed 3; facts on the noise rows: 85 -> 87
+confusion rows: added 1 - removed 0
+foreign facts in the top five: 115 -> 125 over 75 questions (+0.133 per question); more on 9, fewer on 2
+  contrast_ru/contrast_ru: 30 real, b=0, c=1
+  household/ru/multi: 5 real, b=1, c=0
+  household/ru/nooverlap: 8 real, b=2, c=0
+  household/ru/plain: 12 real, b=0, c=0
+  multi/ru: 20 real, b=0, c=0
+outside the pool (printed, not counted):
+  household/en: 25 real, b=5, c=0
+  household/zh: 25 real, b=1, c=0
+  ok    lost c=1 >= 3, or McNemar p < 0.05 with c > b (p=0.625)
+  HARM  noise: added 5 - removed 3 >= 2
+  ok    confusion: added 1 - removed 0 >= 2
+  ok    foreign facts per question +0.133 >= +0.25
+  => harm FOUND on these files

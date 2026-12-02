@@ -75,3 +75,21 @@ def test_probe_rank_ids_follow_send_map():
     # the window/weight are taken off the rescorer settings on every prefetch
     _, ctx = probe.prefetch("q")
     assert ctx["window"] == 0.05 and ctx["weight"] == 0.0
+
+def test_probe_gate_wrapper_passes_the_gates_marks_through():
+    """The probe wraps FactRetriever.relevant; prefetch with rerank on passes keyword_only (plan P12 (a)) and, with
+    clause coverage, rescued. A wrapper that took three arguments raised TypeError there, and prefetch, which never
+    lets recall take a turn down, returned nothing for every question: hit@5 0/75 on hr-ovh, 2026-12-02."""
+    def relevant(query, candidates, min_coverage=0.3, rescued=None, keyword_only=None):
+        keyword_only.add(9)
+        rescued.add(7)
+        return candidates
+
+    prov = SimpleNamespace(_retriever=SimpleNamespace(relevant=relevant), _rescorer=None,
+                           prefetch=lambda query: "")
+    probe = pp.Probe(prov)
+    marks, saved = set(), set()
+    kept = prov._retriever.relevant("q", [{"fact_id": 7}, {"fact_id": 9}], 0.3, keyword_only=marks, rescued=saved)
+    assert [f["fact_id"] for f in kept] == [7, 9]
+    assert marks == {9} and saved == {7}
+    assert probe.ctx["gate_called"]

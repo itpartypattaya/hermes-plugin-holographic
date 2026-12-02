@@ -870,6 +870,14 @@ nightly job can add them with `update`; an update with keywords alone keeps the 
 facts do not turn into recent ones. [hermes-dreaming](https://github.com/itpartypattaya/hermes-dreaming) does this
 nightly (`keywords.enabled`).
 
+Before a turn a keyword alone does not recall a fact (since 0.35.0): when the message meets a fact
+only in its keywords, the fact needs two of its words (a root of one in its own text counts), or the whole of a
+one-word message; and such a fact takes only the places the facts found through their own text leave free, after
+them. A name only in keywords is no exception: a fact about a person names them as an entity. One topic
+word of small talk woke facts through a keyword ("find music for my mood" -> a guitar fact through "music"); the
+questions keywords rescue meet two of their words. Measured in Russian: `results/2026-12-keywords-ru`. The table below
+was taken before this rule.
+
 Measured on a third set per language: 8 questions that share no word with their fact except a name ("Where are we
 relocating?", "What breed is our pet?", "Can my office computer handle AI models?"), written after the keywords. The
 keywords came from a separate agent that saw only the facts and the description of `keywords`, not the questions; a

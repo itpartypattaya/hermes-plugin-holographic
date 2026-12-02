@@ -1,0 +1,14 @@
+P12 (a) part 3, 2026-12-02: as ../part3_mia_memory.txt, but the plugin is the branch at 81d77f7 (the rule of option
+(a)) instead of Mia's installed v0.34.0; Mia's config, a copy of her store, keywords stripped in the second copy, the
+25 control questions of rerank-watch, one query vector for both copies. Copies and script removed. Numbers and ids only.
+
+facts 40, with keywords 40, left after strip 0
+texts sent at init: {'A': 0, 'B': 0}
+questions with expect 20, without 5
+with keywords     hits 20/20, noise 0/5 [], extras 8 (0.40/q)
+without keywords  hits 19/20, noise 0/5 [], extras 9 (0.45/q)
+lost without keywords: ['q13']
+found only without keywords: []
+extras differ (id: with -> without): {'q13': '1->2'}
+texts sent in total: {'A': 23, 'B': 0}
+copies removed: True

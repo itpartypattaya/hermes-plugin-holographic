@@ -7,7 +7,7 @@ from __future__ import annotations
 import pytest
 
 pytest.importorskip("numpy")
-snowballstemmer = pytest.importorskip("snowballstemmer")
+pytest.importorskip("snowballstemmer")
 
 from hermes_plugin_holographic.retrieval import FactRetriever
 from hermes_plugin_holographic.store import MemoryStore

@@ -583,13 +583,15 @@ def report_keywords(paths: list[str], unstamped_stems: bool = False) -> dict:
 
 
 def main() -> None:
-    if sys.argv[1:2] == ["--margin-pair"]:
-        report_margins(sys.argv[2:])
+    # --unstamped-stems: compare rows written before the stems stamp (plan П12б), on every pair entry point
+    args = [a for a in sys.argv[1:] if a != "--unstamped-stems"]
+    legacy = len(args) < len(sys.argv) - 1
+    if args[:1] == ["--margin-pair"]:
+        report_margins(args[1:], unstamped_stems=legacy)
         return
-    if sys.argv[1:2] == ["--pair"]:
-        field = sys.argv[2] if len(sys.argv) > 2 else ""
-        paths = [a for a in sys.argv[3:] if a != "--unstamped-stems"]  # rows written before the stems stamp
-        legacy = len(paths) < len(sys.argv[3:])
+    if args[:1] == ["--pair"]:
+        field = args[1] if len(args) > 1 else ""
+        paths = args[2:]
         if field in ("margin", "check_margin"):
             report_margins(paths, field, unstamped_stems=legacy)
         elif field == "embed_text":

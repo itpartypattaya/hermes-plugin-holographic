@@ -160,3 +160,13 @@ def test_every_pair_checks_the_stems(monkeypatch, tmp_path, capsys, pair, src, n
 def _mk(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def test_the_margin_pair_alias_takes_the_flag_too(monkeypatch, tmp_path, capsys):
+    """`--margin-pair` is documented as the same as `--pair margin` (module docstring, README): it refuses unstamped
+    rows with the hint of --unstamped-stems, so it must accept that flag (Codex review of PR #174)."""
+    files = [str(_REPO / "results" / n) for n in MARGIN]
+    with pytest.raises(SystemExit, match="stems not recorded.*--unstamped-stems"):
+        _run(monkeypatch, "--margin-pair", *files)
+    _run(monkeypatch, "--margin-pair", "--unstamped-stems", *files)
+    assert "stems: not recorded" in capsys.readouterr().out

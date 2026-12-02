@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.35.1 — 2026-12-03
+
+### Fixed
+- Russian nouns in a vowel + «й» and in «-ея» now meet their own case forms in word search: «Андрей» / «Андрея»,
+  «Сергей» / «Сергеем», «Николай» / «Николая», «музей» / «музея», «хоккей», «герой», «Китай», «урожай», «идея» /
+  «идей», «аллея» / «аллей». Snowball cut their forms to stems that share no key («андр» / «андре», «никола» /
+  «никол»), so «Андрей» did not find «Отпуск Андрея» by its word (only the entity of a known name brought it) and
+  «Музей?» found nothing about «музея». Each such form gets one more key, the word up to the vowel before its ending,
+  which only another form of the same pattern meets. Left out on purpose: the genitive plural «-ев» («Андреев»,
+  «Сергеев» are surnames, other people), so «музеев» still misses; and words of two letters before the ending («май»,
+  «чай», «бой»: the experimental `_RU_FORMS` list). Measured on the Russian pool of `results/2026-12-keywords-ru`, words
+  only: targets in the top five unchanged (60/75 without keywords, 62/75 with them), no noise row added, one confused
+  question less (contrast_ru p10q0 «Что Андрей делает по выходным?»: the vacation fact back in the five), foreign facts
+  +1 over 75 questions. Tests: `tests/test_ru_j_nouns.py`.
+
 ## 0.35.0 — 2026-12-02
 
 ### Changed

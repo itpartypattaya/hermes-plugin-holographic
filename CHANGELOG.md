@@ -1,8 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.34.1 — 2026-12-02
 
 ### Fixed
+- **`merge` saw more of what a copy would drop.** The review of the same guard in holographic-memory (PR #10, Codex
+  and Fable) found details 0.34.0 let go silently: a bare number counted as said when it was any part of a longer one
+  in the keep ("10:00" merged into "10:30", "12" into "02.12.2026", "5" into "10.0.0.5", "15" into "2.15"); paths and
+  hosts without digits ("/var/log", "C:\Users\…\mafia", "build.example.org"); full-width and Thai digits; a sign
+  ("-5", "−5" against "5"); the traditional 沒. Now a bare number is carried only by the first number of a longer one
+  ("10" by "10:30", "9" by "09.05.1990"). A false refusal went too: "21–23" against "21-23". A unit with a slash
+  ("km/h") is still read as a path, since it cannot be told from "data/train" (a refusal, never a silent loss: Codex
+  on this PR). A run of more than 4300 digits no longer raises `ValueError`. The store's `merge_facts` takes
+  only `accept_loss=True` itself (a string or 1 no longer passes), and a `tags` callback runs only for a merge that
+  happens, after every refusal.
 - **The memory map marks `low_trust` at the trust floor you configured** (issue #159, reported by magicbluesmoke).
   0.33.3 moved `review` to `min_trust_threshold` and left the map's mark at a fixed 0.3, so with the threshold at
   0.45 a fact at 0.4 was "not found" on a contradiction's side of the map and still carried no `low_trust` mark. The

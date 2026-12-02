@@ -860,8 +860,6 @@ class HistoryMixin:
                            if (sources.get(int(r["fact_id"])) or {}).get("session_id") != session_only]
                 if foreign:
                     raise NotOwned(foreign)
-            if callable(tags):  # read here, in the transaction: what is there now, not what the caller read before
-                tags = tags(fact["tags"] or "", [r["tags"] or "" for r in copies])
             versions = {int(r["fact_id"]): self._current_version(r["fact_id"]) for r in (fact, *copies)}
             if expect:
                 seen = {int(f): (None if v is None else int(v)) for f, v in expect.items()}
@@ -879,8 +877,12 @@ class HistoryMixin:
                 loss = merge_loss(fact["content"] or "", row["content"] or "")
                 if loss["details"] or loss["negation"]:
                     losses.append({"fact_id": int(row["fact_id"]), **loss})
-            if losses and not accept_loss:  # accept_loss: the caller (a person's "merge, I know") lets them go
+            if losses and accept_loss is not True:  # the caller (a person's "merge, I know") lets them go
                 raise DetailsLost(losses)
+            # After every refusal (0.34.1, review of holographic-memory PR #10): the keyword join runs only for a
+            # merge that happens.
+            if callable(tags):  # read here, in the transaction: what is there now, not what the caller read before
+                tags = tags(fact["tags"] or "", [r["tags"] or "" for r in copies])
             now = self._now()
             marks = ",".join("?" * len(copies))
             # Facts merged earlier into a copy now belong to keep. Those merged into the copy's current version said

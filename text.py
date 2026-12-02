@@ -1257,6 +1257,18 @@ def _undotted(written: str, langs: tuple[str, ...]) -> frozenset:
 # each time, already one stem for Snowball.
 _RU_J_FORM = re.compile("^(.{2,}?[аеоу])(?:й|я|ю|ем|ём|е|и|ям|ями|ях|ей|ею)$")
 
+# A word keeps its own form among its keys, and Snowball keeps a vowel in the stem of some words: «Китай» -> «кита»,
+# «сарай» -> «сара», «делаю» -> «дела», «менять» -> «меня», «летает» -> «лета». Spelled like a case form of another
+# word, that stem met it at full strength: a question about China a fact about a whale («кита»), a shed the name
+# «Сара», and a fact with «Сарай» was linked to the person (2026-12-03). A Russian form ending in a vowel that
+# Snowball takes off («кита» -> «кит», «сара» -> «сар», «лета» -> «лет») is therefore not a key of its own: its stem
+# joins its forms, and the same word is still found as written (Term.match: the bag, FTS5: the exact word). Forms
+# ending in a consonant keep it: there it is what joins a first form cut too short («режим» -> «реж», «режиме» ->
+# «режим»; «диван», «визит», «Иванов» / «Иванова»). Nor when the stem is shorter than _MIN_STEM or a function word:
+# plain Russian text drops such a stem (_keys, determined=False), and «Аня» would have no key at all. Nor for the
+# neuter nouns in «-мя»: «семя» -> «сем», «семян» -> «семя», only the form joins them (review of 534ce5f, Codex).
+_RU_VOWELS = frozenset("аеёиоуыэюя")
+
 
 @lru_cache(maxsize=65536)
 def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool = True) -> frozenset:
@@ -1286,6 +1298,10 @@ def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool
             keys.add(possessive)
         if written:
             keys |= _native_keys(written, lang)
+    if "ru" in langs and word[-1] in _RU_VOWELS and not word.endswith("мя"):  # «кита» / «Китай» (_RU_VOWELS)
+        ru = stem(word, "ru")
+        if ru != word and len(ru) >= _MIN_STEM and ru not in STOP["ru"] and all(stem(word, lng) != word for lng in langs):
+            keys.discard(word)
     if written and _KEPT.search(written) and _NATIVE.isdisjoint(langs):
         keys |= _undotted(written, langs)  # a _NATIVE language in langs added these through _native_keys
     if "am" in langs:
@@ -2195,7 +2211,9 @@ def analyze(text: str) -> Analysis:
             - word_keys if root_lang else frozenset()
         if root_lang:
             roots |= {(root_lang, r) for r in word_roots_}
-            lang_keys |= {(root_lang, k) for k in word_keys}
+            # with the word itself, which _keys may leave out (_RU_VOWELS): «систему» is cut to «сист», and the form is
+            # what the shorter beginning of «система» (Term.short_loose) meets
+            lang_keys |= {(root_lang, k) for k in word_keys | {word}}
         plain = script == "latin" and not (ident or "-" in word)
         parts = (de_parts(word) or ()) if german and plain and not is_stop else ()
         head, mods, mod_parts = _compound_keys(parts) if parts else (frozenset(), frozenset(), ())
@@ -3070,6 +3088,9 @@ class Term:
             return "(" + " OR ".join([exact, *native]) + ")"
         prefixes = sorted(k for k in (self.keys or {self.stem}) | ({self.loose} if self.loose else set())
                           if len(k) >= _MIN_STEM and k.translate(FTS_OPERATORS) == k and k.split() == [k])
+        if "ё" in self.word:  # the index keeps «ё» and stems fold it: «ёлк»* finds «ёлками», «елк»* does not
+            plain = self.word.replace("ё", "е")
+            prefixes = sorted(set(prefixes) | {self.word[:len(p)] for p in prefixes if plain.startswith(p)})
         parts = [f'"{p}"*' for p in prefixes] + ([] if self.word in prefixes else [exact])
         # a borrowed word's other spellings (_loan_table): its short forms as whole words ("бота", not every "ботаника")
         parts += sorted({f'"{k[5:]}"' + ("*" if k[3] == "*" else "") for k in self.keys

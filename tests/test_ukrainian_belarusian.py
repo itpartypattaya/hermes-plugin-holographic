@@ -60,18 +60,19 @@ def test_a_russian_sentence_with_a_ukrainian_or_belarusian_word_stays_russian(te
     assert all(w.root_lang in ("ru", "") for w in analysis.words)
 
 
-@pytest.mark.parametrize("text, word, stem", [
-    ("Київ посетил турист", "посетил", "посет"),  # a name that begins the sentence
-    ("Он написал «дякую ще»", "дякую", "дяк"),  # a short Ukrainian quote
-    ("Настроілі почту", "почту", "почт"),  # і typed for и on a Ukrainian layout
+@pytest.mark.parametrize("text, word, stem, own", [
+    ("Київ посетил турист", "посетил", "посет", True),  # a name that begins the sentence
+    ("Он написал «дякую ще»", "дякую", "дяк", False),  # a short Ukrainian quote
+    ("Настроілі почту", "почту", "почт", False),  # і typed for и on a Ukrainian layout
 ])
-def test_one_ukrainian_word_leaves_a_russian_message_russian(text, word, stem):
+def test_one_ukrainian_word_leaves_a_russian_message_russian(text, word, stem, own):
     analysis = analyze(text)
     assert analysis.cyrillic == ("ru",)
     w = next(w for w in analysis.words if w.text == word)
     # the keys Russian alone gives it (its stem among them), no Ukrainian ones; «дякую» also gets the Russian mark of a
-    # vowel + «ю» form (text._RU_J_FORM)
-    assert {word, stem} <= w.keys and w.keys == _keys(word, ("ru",)) and not w.stop
+    # vowel + «ю» form (text._RU_J_FORM). The form itself only for «посетил»: a Russian form ending in a vowel that
+    # Snowball takes off is no key of its own (text._RU_VOWELS, 2026-12-03)
+    assert stem in w.keys and (word in w.keys) == own and w.keys == _keys(word, ("ru",)) and not w.stop
 
 
 @pytest.mark.parametrize("facts, query, found", [

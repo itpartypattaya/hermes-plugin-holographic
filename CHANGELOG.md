@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.2 — 2026-12-03
 
 ### Added
 - Probe rows record the word stemming their run had: `tools/provenance_probe.py` stamps `stems` ("snowballstemmer

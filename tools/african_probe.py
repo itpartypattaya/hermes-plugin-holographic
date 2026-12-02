@@ -44,7 +44,8 @@ FLORES = {"en": "eng_Latn", "es": "spa_Latn", "fr": "fra_Latn", "pt": "por_Latn"
           "it": "ita_Latn", "tr": "tur_Latn", "pl": "pol_Latn", "nl": "nld_Latn", "sw": "swh_Latn", "ha": "hau_Latn",
           "yo": "yor_Latn", "so": "som_Latn", "zu": "zul_Latn", "af": "afr_Latn", "am": "amh_Ethi", "ti": "tir_Ethi",
           "ru": "rus_Cyrl", "uk": "ukr_Cyrl", "be": "bel_Cyrl", "hi": "hin_Deva", "ar": "arb_Arab", "bn": "ben_Beng",
-          "zh": "zho_Hans", "ja": "jpn_Jpan", "ko": "kor_Hang", "th": "tha_Thai"}
+          "zh": "zho_Hans", "ja": "jpn_Jpan", "ko": "kor_Hang", "th": "tha_Thai",
+          "et": "est_Latn", "fi": "fin_Latn"}  # 0.36.0 (tools/et_fi_probe.py)
 CHARS = {"zh": 12, "ja": 12, "th": 16}  # unsegmented: span length in characters
 OLD = ("en", "es", "fr", "pt", "id", "de", "it", "tr", "pl", "nl")
 NER = {"ha": "hau.test.txt", "yo": "yor.test.txt", "sw": "swa.test.txt", "zu": "zul.test.txt", "am": "amh.test.txt"}
@@ -55,6 +56,10 @@ HOOKS = str.maketrans({"ɓ": "b", "ɗ": "d", "ƙ": "k", "ƴ": "y", "Ɓ": "B", "�
 def load_plugin():
     """The plugin as tests/conftest.py loads it: Hermes core from HERMES_AGENT_REPO (default ~/.hermes/hermes-agent),
     this tree as the package hermes_plugin_holographic, HERMES_HOME in a temporary directory."""
+    try:  # without it text.py stems nothing and every measure is of another plugin (0.36.0: Hermes' venv has none)
+        import snowballstemmer  # noqa: F401
+    except ImportError:
+        sys.exit("snowballstemmer is not installed in this Python: the measure would run without stems")
     agent = Path(os.environ.get("HERMES_AGENT_REPO") or Path.home() / ".hermes" / "hermes-agent").expanduser()
     sys.path.insert(0, str(agent))
     os.environ["HERMES_HOME"] = tempfile.mkdtemp(prefix="african_probe_")

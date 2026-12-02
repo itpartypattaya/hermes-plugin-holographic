@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.36.0 — 2026-12-03
+
+### Added
+- Estonian (issue #170): Snowball's Estonian stemmer (snowballstemmer 3.0 or newer; without it Estonian words compare
+  as written), Estonian function words (stopwords-iso, MIT, plus the issue's list), and the language told by them: a
+  word of Estonian's own, or two different ones it shares with other languages while English has fewer (`Ta on
+  kodus`), or `õ` in text of no other language. `kõik`, `nüüd`, `väga`, `või`, `ära` vote only as written (folded,
+  they are Portuguese `vaga`, Turkish `ara`, Italian `voi`); `ka` (too) does not vote, being Somali and Hausa. A stem
+  of fewer than four letters is no key (`Tartu` is not `tar`). Measured on FLORES-200 devtest and UD Estonian-EWT
+  (`tools/et_fi_probe.py`, thresholds committed before any run: `results/2026-12-et-fi/README.md`): Estonian is told
+  alone in 68 % of sentences, among tied languages in 80 % (was 0); no other language moved in more than 1 sentence of
+  1,012, nor in more than 0.3 % of four-word spans. Snowball keeps the stem vowel of a case form (`trahvi`, the
+  first form `trahv`): in Estonian text the stem without it is a same-root key, which ranks a fact and never recalls
+  one alone (a full key without the vowel was measured and dropped: +1 pp found, +2.2 pp false recall against the
+  committed 5 and 1). Snowball writes `-ne` as `-se` (`ristimine`, `ristimisega`: `ristimise`): such a stem also
+  searches the index for the `-ne` form. UD Estonian-EWT, a case form finding the nominative's sentence first: 83.5 %
+  (0.35.0: 86.4 %; without these two 78.6 %), false recall 35.7 % (43.0 %). FLORES search of the old languages
+  unchanged. Not covered: stems that change inside (`vesi` / `vee`); compounds are not split.
+- Finnish: Snowball's Finnish stemmer (`koulussa` finds `koulua`), Finnish function words (Snowball's stop list,
+  BSD-3, `LICENSES/Snowball-BSD-3.txt`, plus `jotta`, `jo`, `vain`, `ettei`, `ellei` and question words such as `onko`,
+  `milloin`), and the language told by them and by words only Finnish writes (a word ending in `ä`, or with `y` and
+  `ä`). Function words written with `ä` or `ö` vote and drop only as written (folded, `nämä` is Indonesian `nama`,
+  `sillä` Spanish `silla`, `mikä` the name `Mika`). The words Finnish shares with other languages or Estonian count
+  beside a word of its own, or two different ones where no other language has as many; a word with `ä` or `ö`, or in
+  `-ssa`, `-sta`, `-vat`, counts beside a shared word, never in text with `õ ü ß ı ş ğ ç ñ`. Finnish negation (`en`,
+  `et`, `ei`, `emme`, `ette`, `eivät` …) and contrasts (`mutta`, `vaan`) count in Finnish text only; `ne` (they) is no
+  negation there; `ilman` / `kanssa` weigh as `without` / `with`; Finnish greetings recall nothing. Measured as
+  Estonian (`results/2026-12-et-fi/finnish.md`): Finnish is told alone in 94 % of FLORES sentences (was 0); no other
+  language moved in more than 1 sentence of 1,012, nor in more than 0.3 % of four-word spans; Estonian keeps 68.2 %
+  (68.5 % without Finnish). Case forms on UD Finnish-TDT: first place 88.7 % (was 91.7 %), false recall 24.0 % (was
+  23.2 %), the function words being the difference, as for Estonian. Search on FLORES: the old languages unchanged;
+  Finnish false recall on facts the store does not hold 88 % → 42 %, hits 100 % → 99.7 %. Not covered: consonant gradation (`katu` /
+  `kadulla`); a short Finnish text with no `ä`, `ö`, own function word or those endings is not told Finnish (`Juon
+  kahvia` / `En juo kahvia` merge without a negation loss).
+
+### Changed
+- Negations that are other words in other languages count only in text told to be in their language: French `ne`
+  (Italian "of it", Turkish "what", Hausa "is") and the Estonian `ei`, `pole` (Polish "field"), `ära`, `mitte`
+  (German "middle"), with the contrasts `aga`, `kuid`, `vaid`. A merge tells the two texts' language together, so
+  `Auto on garaažis` / `Auto pole garaažis` is a negation lost. On FLORES-200 devtest 8 Italian, 8 Turkish and 177 Hausa
+  sentences of 1,012 are no longer read as negated; French is unchanged.
+
+### Notes
+- `tools/african_probe.py` (and `tools/et_fi_probe.py`, which loads the plugin through it) stops when snowballstemmer
+  is missing: Hermes' own venv may have none, and a run there measured the plugin without stems. The first Estonian
+  case-form numbers came from such runs and are corrected in `results/2026-12-et-fi/estonian.md`.
+
 ## 0.35.3 — 2026-12-03
 
 ### Fixed

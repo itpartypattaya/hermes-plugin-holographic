@@ -1,0 +1,133 @@
+# Short messages for M1-short (results/2026-12-et-fi/README.md): language<TAB>phrase. Written by hand around the
+# words Estonian and Finnish share with the languages the plugin already reads. Old-language rows count toward the
+# threshold; et and fi rows are reported only.
+en	see you on Monday
+en	on Monday
+en	see meetings
+en	see the doctor
+en	me and Kas
+en	Mina is at school
+en	he said no
+en	en route to Tallinn
+en	Kas and Oma went home
+en	call me on Sunday
+en	Aga Khan museum
+en	ta da
+en	voi pizza order
+en	meet me at the station
+en	is it on
+en	Mina and me
+fr	toi et moi
+fr	Pierre et Marie
+fr	il est en retard
+fr	je ne sais pas
+fr	on va au cinéma
+fr	ma mère et mon père
+fr	sa voiture est en panne
+fr	te voir demain
+fr	ne pas oublier le pain
+fr	et après
+es	mis hijos
+es	se fue a casa
+es	te quiero mucho
+es	han llegado tarde
+es	me voy mañana
+es	mis amigos y yo
+es	ella se ha ido
+es	en la oficina
+pt	se ele vier
+pt	me liga amanhã
+pt	te vejo lá
+pt	vou ao mercado
+pt	ela já foi
+de	ja klar
+de	Oma kommt morgen
+de	in der Mitte
+de	ja, das stimmt
+de	die Oma ist krank
+nl	veel geld
+nl	ik heb veel werk
+nl	te laat
+nl	me ook
+nl	ja hoor
+it	voi siete qui
+it	ma non è vero
+it	te lo dico
+it	ne ho due
+it	se vuoi
+pl	nad rzeką
+pl	ma dom
+pl	ta książka
+pl	pole kukurydzy
+pl	ja też
+pl	on jest w domu
+pl	sa w pracy
+tr	mu acaba
+tr	ara sıra
+tr	o da gelsin
+id	ada di rumah
+id	ini mobil saya
+id	dia sudah pergi
+af	ja, ek weet
+af	is dit reg
+sw	mimi na wewe
+sw	ni nani
+id	nama saya Budi
+it	mille grazie
+tr	taksi geldi
+id	naik taksi ke bandara
+pl	taksi nie ma
+en	Mina and Sina are sisters
+en	Tama is my cat
+es	Han Solo
+pl	tata wraca
+es	la silla roja
+pt	viela estreita
+id	nama anak saya Sina
+it	mille euro al mese
+tr	taksi nerede
+pl	tata jest w domu
+es	la silla está rota
+de	ja genau, morgen
+en	call me Leon
+en	Mina is my sister
+en	Han is coming tomorrow
+en	Oli bought a car
+en	Eli lives in Boston
+en	a vain attempt
+en	he is on time
+fr	il ne vient pas
+# Estonian (reported only)
+et	kus on mu auto
+et	Mul on homme hambaarstiga aeg
+et	Ta on kodus
+et	mis on õpetaja nimi
+et	aita mul TalTech kodutööga
+et	kas sa tuled homme
+et	see on minu raamat
+et	ma ei tea
+et	me läheme koju
+et	palun saada mulle fail
+# Finnish (reported only)
+fi	missä on autoni
+fi	minulla on huomenna hammaslääkäri
+fi	hän on kotona
+fi	mikä on opettajan nimi
+fi	auta minua kotitehtävissä
+fi	tuletko huomenna
+fi	se on minun kirjani
+fi	en tiedä
+fi	me menemme kotiin
+fi	lähetä minulle tiedosto
+fi	asun Tampereella
+fi	pidän kahvista
+fi	en juo kahvia
+fi	milloin on Liisan syntymäpäivä
+fi	äitini nimi on Liisa
+fi	koiran nimi on Musti
+fi	kiitos paljon
+fi	hyvää huomenta
+fi	missä kadulla Matti asuu
+fi	ne asuvat Oulussa
+fi	paljonko lippu maksaa
+fi	tytär käy koulua Espoossa

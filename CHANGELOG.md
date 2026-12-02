@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.34.0)
+## 0.34.0 — 2026-12-02
 
 ### Changed
 - **`merge` does not drop a detail only a copy says.** A merge keeps the text of the fact that stays, so a copy's own

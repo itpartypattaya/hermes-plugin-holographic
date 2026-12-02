@@ -9,6 +9,27 @@
   the stamp are refused unless `--unstamped-stems` is given; the report's head then says the stems were not recorded.
   The plugin itself is unchanged.
 
+### Fixed
+- A Russian word whose Snowball stem is spelled like another word no longer meets that word at full strength:
+  «Китай» (stem «кита») / «кита», «сарай» / «Сара», «делаю» / «дела», «менять» / «меня», «летает» / «лета»; and a
+  fact with «Сарай» is no longer linked to the person «Сара». Every word kept its own form among its keys; a form
+  ending in a vowel that Snowball takes off («кита» -> «кит») now is no key of its own and meets its forms through
+  its stem. Forms ending in a consonant keep it: it is what joins «режим» / «режиме», «диван» / «диване», «Иванов» /
+  «Иванова». Not for words in «-мя» («семя» / «семян») or with a stem under three letters («Аня»). Measured on 5,784
+  Russian words of the sets, tests and a memory store: 74 of 5,111 meeting pairs stop meeting, none of them forms of
+  one word, no pair starts meeting; the Russian probe pool is unchanged (hit@5 60/75 and 62/75 with keywords).
+- Cost: a noun and its verb that met through that form now meet as same-root words (0.6, never recalling a fact
+  alone): «работа» / «работает», «встреча» / «встречает». «ужина» / «ужинает», «срыва» / «срывает» meet no more
+  (the dictionary has no link for them).
+- A word with «ё» is searched by its stem as written («ёлк»*): the index keeps «ё», the folded stem «елк»* did not
+  find «ёлками».
+- Same-root dictionary (`ru_derivation.tsv.gz`, rebuilt from the same UDer 1.1 file): 11 pairs of a three-letter
+  stem and a verb's stem one vowel longer, read by hand — «игра» / «играет», «дела» / «делает», «бег» / «бегает»,
+  «шаг» / «шагает», «дума» / «думает» and 6 more; 46,756 -> 46,767 pairs. Not all 159 such links: they joined names
+  and other words to verbs («Чита» / «читает», «Лина» / «линяет», «купить» / «купалась», «иск» / «искали»).
+- Known, not changed: two words with one stem stay joined («Китая» / «кита», «Николаев» / «Николай», «Иванов» /
+  «Иван»); a stale link of a fact to an entity made under the old rules stays in an existing store.
+
 ### Notes
 - The confusion +2 of `--pair keywords` in word search after 0.35.0 (contrast_ru p10q0) is the top-five line of a block
   of six, not a plugin defect: the block holds the same six facts before and after the rule. See

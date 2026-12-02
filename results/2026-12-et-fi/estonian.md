@@ -4,6 +4,10 @@ Baseline: `088cabe` (0.35.0). Branch: the commit that adds this file. Thresholds
 run. Data and tools as described there (`tools/et_fi_probe.py`, `tools/african_probe.py`); Finnish is not in this
 commit, so `fin_Latn` is still read as Estonian in part (255 of 1012 sentences) until the Finnish part lands.
 
+Every run here has snowballstemmer 3.1.1 (`uv run --with snowballstemmer==3.1.1` over Hermes' venv, which has none).
+The first version of this file had M2 and the search from runs without it; M1, M4 and negation came out the same with
+stems, M2 did not (corrected below). `tools/african_probe.py` now stops when the package is missing.
+
 ## M1, telling the language (FLORES-200 devtest)
 
 | | threshold | result |
@@ -33,13 +37,19 @@ The first run read +1.6 pp for Estonian: the measure counted a capitalised word 
 
 | | baseline | branch | branch without Estonian function words |
 |---|---|---|---|
-| oblique → nominative r@1 (n=103) | 85.4 % | 80.6 % | 85.4 % |
-| oblique → nominative r@5 | 95.1 % | 94.2 % | 97.1 % |
-| false recall (n=319) | 32.6 % | 27.0 % | 34.5 % |
+| oblique → nominative r@1 (n=103) | 86.4 % | 78.6 % | 83.5 % |
+| oblique → nominative r@5 | 96.1 % | 94.2 % | 97.1 % |
+| false recall (n=319) | 43.0 % | 36.1 % | 44.5 % |
 
 The key without the stem's last vowel (option В2-б) missed its threshold (+1.0 pp r@5 where 5 were asked, +2.2 pp
-false where 1 was allowed) and was dropped. The r@1 loss is the function words: 6 queries of three function words
-copied from the fact and one noun lost first place, 1 gained it. Accepted by the maintainer on 2026-12-03.
+false where 1 was allowed) and was dropped (those runs had stems). A stem of at least three letters instead of four
+changes nothing that counts (r@1 79.6 %, r@5 94.2 %, false 36.4 %).
+
+r@1, query by query: 9 of 103 lost first place, 1 gained it. Five are queries of three function words copied from
+the fact and one noun (`ka vastase vaid ühe`): with the Estonian function words left out they keep first place. Four
+lose it with the function words left out too (`teaduses on dogma ,`, `siis asjadest käib ?`, `ikka ajaloos vist ja`,
+`et trahvi ei ole`: second place there, on the branch second, third and out of the five), most likely the stems: 0.35.0 stemmed Estonian, text of no language,
+in six languages, and the branch in Estonian only.
 
 ## Negation (addendum)
 

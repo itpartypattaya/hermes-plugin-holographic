@@ -685,15 +685,16 @@ A word matches another when they share its plain form or its stem in the languag
       language moved in more than 1 sentence of 1,012, nor in more than 0.2 % of four-word spans; none of 96 short
       phrases of the other languages written around the words they share with Estonian gained it.
     - **Case forms** (UD: four words of a stored sentence with a noun in another case): the oblique form in the
-      question finds the sentence first in 80.6 % (was 85.4 %), among five in 94.2 % (was 95.1 %); false recall of
-      such questions goes from 32.6 % to 27.0 %.
+      question finds the sentence first in 78.6 % (was 86.4 %), among five in 94.2 % (was 96.1 %); false recall of
+      such questions goes from 43.0 % to 36.1 %.
     - **The cost**: those four words are cut from the stored sentence, three copied as written and one noun in another
-      case. Where the three are function words (`ka vastase vaid ühe`, "too, the opponent's, only, one"), they no
-      longer count, and the noun alone ties with other facts: 6 of 103 such questions lost first place, 1 gained it.
-      The function words alone make the difference: measured without them, 85.4 % first (as before), 97.1 % among
-      five and 34.5 % false recall. First place comes back only with the false recall, and a question of three
-      function words copied from a fact is not one a person asks: Estonian keeps them out, as every other language
-      does.
+      case. 9 of 103 such questions lost first place, 1 gained it. Five of the nine are function words: where the
+      three copied words are function words (`ka vastase vaid ühe`, "too, the opponent's, only, one"), they no longer
+      count, and the noun alone ties with other facts. Measured with the Estonian function words left out: 83.5 %
+      first, 97.1 % among five, 44.5 % false recall; first place comes back only with the false recall, and a
+      question of three function words copied from a fact is not one a person asks: Estonian keeps them out, as every
+      other language does. The other four lose first place with the function words left out too: most likely the stems, since Estonian text now gets Estonian stems only where 0.35.0 stemmed text of no
+      language in six languages.
     - **Search** on FLORES (`tools/african_probe.py`: span, noisy, gate) for Estonian and the old languages: being
       measured; the numbers come before the release.
 - **Chinese, Japanese, Korean, Thai** (no spaces between words): character n-grams, bigrams for Chinese, Japanese and

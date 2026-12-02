@@ -28,6 +28,9 @@
   sentences of 1,012 are no longer read as negated; French is unchanged.
 
 ### Notes
+- `tools/african_probe.py` (and `tools/et_fi_probe.py`, which loads the plugin through it) stops when snowballstemmer
+  is missing: Hermes' own venv may have none, and a run there measured the plugin without stems. The first Estonian
+  case-form numbers came from such runs and are corrected in `results/2026-12-et-fi/estonian.md`.
 - The confusion +2 of `--pair keywords` in word search after 0.35.0 (contrast_ru p10q0) is the top-five line of a block
   of six, not a plugin defect: the block holds the same six facts before and after the rule. See
   `results/2026-12-keywords-ru/README.md`, "Confusion p10q0: why". 0.35.1 removes that row's confusion by its own fix.

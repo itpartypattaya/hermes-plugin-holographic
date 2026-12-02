@@ -56,6 +56,10 @@ HOOKS = str.maketrans({"ɓ": "b", "ɗ": "d", "ƙ": "k", "ƴ": "y", "Ɓ": "B", "�
 def load_plugin():
     """The plugin as tests/conftest.py loads it: Hermes core from HERMES_AGENT_REPO (default ~/.hermes/hermes-agent),
     this tree as the package hermes_plugin_holographic, HERMES_HOME in a temporary directory."""
+    try:  # without it text.py stems nothing and every measure is of another plugin (0.36.0: Hermes' venv has none)
+        import snowballstemmer  # noqa: F401
+    except ImportError:
+        sys.exit("snowballstemmer is not installed in this Python: the measure would run without stems")
     agent = Path(os.environ.get("HERMES_AGENT_REPO") or Path.home() / ".hermes" / "hermes-agent").expanduser()
     sys.path.insert(0, str(agent))
     os.environ["HERMES_HOME"] = tempfile.mkdtemp(prefix="african_probe_")

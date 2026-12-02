@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.36.0 — 2026-12-03
 
 ### Added
 - Estonian (issue #170): Snowball's Estonian stemmer (snowballstemmer 3.0 or newer; without it Estonian words compare

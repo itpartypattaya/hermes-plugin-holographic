@@ -411,6 +411,38 @@ def test_weak_basis_follows_review_and_old_records_are_not_weak(family):
     assert snap["SNAP"]["counts"]["legacy"] == 1
 
 
+# Requirement (#159): the map marks `low_trust` where recall stops finding a fact — at the configured
+# min_trust_threshold when the map is given the config, at the plugin's default 0.3 without one or when it cannot be
+# read — so the map and `fact_store review` name the same facts.
+def test_low_trust_follows_the_configured_trust_floor(family, tmp_path):
+    p = _provider(family["db"].parent, "s3", chat_type="dm", chat_id="102", user_id="102", user_name="Алёна")
+    try:
+        for _ in range(2):  # said by a person: 0.6 -> 0.4
+            _call(p, "fact_feedback", action="unhelpful", fact_id=family["cheese"])
+    finally:
+        p.shutdown()
+    db = family["db"]
+
+    def weak(snap, key):
+        return _fact(snap, family[key])["weak"]
+
+    raised = tmp_path / "raised.yaml"
+    raised.write_text("plugins:\n  hermes-memory-store:\n    min_trust_threshold: 0.45\n", encoding="utf-8")
+    snap = export_map(db, now=NOW, config=raised)
+    assert weak(snap, "cheese") == ["low_trust"]  # 0.4: recall skips it at 0.45
+    assert weak(snap, "it") == ["low_trust", "no_source"]
+    assert weak(snap, "remind") == []
+    lowered = export_map(db, now=NOW, config={"min_trust_threshold": 0.15})
+    assert weak(lowered, "it") == ["no_source"]  # 0.2 is recalled at 0.15
+    for snap in (export_map(db, now=NOW), export_map(db, now=NOW, config={})):  # the plugin's default, 0.3
+        assert (weak(snap, "cheese"), weak(snap, "it")) == ([], ["low_trust", "no_source"])
+    unreadable = tmp_path / "config.yaml"
+    unreadable.write_text("plugins: [unclosed\n", encoding="utf-8")
+    snap = export_map(db, now=NOW, config=unreadable)
+    assert snap["SNAP"]["ranking"]["source"] == "unreadable"
+    assert (weak(snap, "cheese"), weak(snap, "it")) == ([], ["low_trust", "no_source"])
+
+
 def test_an_empty_store(tmp_path):
     home = tmp_path / "home"
     home.mkdir()

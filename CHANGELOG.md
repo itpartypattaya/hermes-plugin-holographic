@@ -13,6 +13,14 @@
   on this PR). A run of more than 4300 digits no longer raises `ValueError`. The store's `merge_facts` takes
   only `accept_loss=True` itself (a string or 1 no longer passes), and a `tags` callback runs only for a merge that
   happens, after every refusal.
+- **The memory map marks `low_trust` at the trust floor you configured** (issue #159, reported by magicbluesmoke).
+  0.33.3 moved `review` to `min_trust_threshold` and left the map's mark at a fixed 0.3, so with the threshold at
+  0.45 a fact at 0.4 was "not found" on a contradiction's side of the map and still carried no `low_trust` mark. The
+  mark now uses the floor from the settings the map is given (`--config`, or `config=` to `export_map`), the same one
+  its contradictions use; without them it stays at the plugin's default 0.3, and so it does when the settings cannot
+  be read. With a floor below 0.3, facts between it and 0.3 lose the mark; with a raised floor, a fact between 0.3
+  and the floor may now be marked `low_trust` instead of another reason, since `review` gives one reason per fact.
+  `tests/test_memory_map.py::test_low_trust_follows_the_configured_trust_floor`.
 
 ## 0.34.0 — 2026-12-02
 

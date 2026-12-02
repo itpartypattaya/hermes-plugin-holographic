@@ -32,7 +32,8 @@ python -m <package>.memory_map --store PATH ...       # the same; needs Hermes c
 - `--tz`: the zone of the dates, an IANA name or `+HH:MM` (UTC by default; a Windows Python without the `tzdata`
   package knows only the offsets).
 - `--config`: Hermes `config.yaml`, so that "which side search leans on" uses the search settings in force (trust
-  floor, decay half-life, reranker). Without it the plugin's defaults are assumed and `SNAP.ranking.source` says so.
+  floor, decay half-life, reranker) and the `low_trust` mark uses the trust floor in force. Without it the plugin's
+  defaults are assumed and `SNAP.ranking.source` says so.
 - `--max-facts` / `--max-entities`: the size limit, 1000 facts and 300 names by default; `0` lifts it (see
   [Size](#size)). A negative number is an error (exit 2).
 - `--now`: the moment of the snapshot (default: now). Prints JSON to stdout; exit 2 when there is no store file
@@ -212,8 +213,8 @@ the week newest first), so the same store and `now` give the same bytes.
   to_exact, rec, first, via (tool | auto_extract | mirror | legacy), chat (the chat type; chat names are not stored),
   by, conf [{d, by}], recalls, helpful, last (null: not stored), versions [{seq, status, text, from, to, to_exact, rec,
   closed, origin, via}], mergedFrom [{id, text, d, prop}], weak [codes], dup_of?`.
-- `weak` codes: `review()`'s reasons (`low_trust` < 0.3 — this mark does not use the configured floor, even with `--config`, so with a raised
-  `min_trust_threshold` `fact_store review` lists more low-trust facts than the map marks —, `never_recalled`, `unconfirmed_inference`, `near_duplicate`;
+- `weak` codes: `review()`'s reasons (`low_trust` — below the trust floor of `SNAP.ranking`: `min_trust_threshold`
+  with `--config`, 0.3 without it or when the settings cannot be read —, `never_recalled`, `unconfirmed_inference`, `near_duplicate`;
   review gives one reason per fact) and `no_source` — origin unknown, except records from before origins existed
   (`via: legacy`), which are not weak for that (decided 29.10.2026; `SNAP.counts.legacy` counts them).
 - `CONFLICTS`: `contradict` pairs of visible facts: `id (C1…, internal: no tool takes it), a < b, score, shared

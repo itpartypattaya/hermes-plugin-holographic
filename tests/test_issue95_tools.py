@@ -28,7 +28,7 @@ if str(_REPO / "tools") not in sys.path:
 
 import provenance_probe as pp  # noqa: E402
 
-HEAD = {"mode": "off", "emb": "on", "scale": "logit", "git_sha": "abc1234", "endpoint": "mock", "margin": 1.0,
+HEAD = {"mode": "off", "emb": "on", "scale": "logit", "git_sha": "abc1234", "stems": "snowballstemmer 3.1.1", "endpoint": "mock", "margin": 1.0,
         "emb_model": "http://127.0.0.1:1241/v1/bge-m3", "emb_dim": 1024, "kw_file": "0123456789ab",
         "kw_coverage": "half:seed=95", "vectors": 199, "vectors_expected": 199, "split": "test",
         "names_fit": "on", "kw_facts": 99}

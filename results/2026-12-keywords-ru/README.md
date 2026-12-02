@@ -118,3 +118,46 @@ Friday meeting) comes by the name Андрей through the entity stream, not th
 place held the vacation fact, recalled through one keyword word; the rule removed it and the partner took the place.
 The rule was fixed before the runs and is applied as written: in word search alone harm is found, on confusion, at
 the threshold; with Mia's settings it is not found at this sensitivity.
+
+## Confusion p10q0: why (2026-12-02, plan П12б)
+
+Reproduced at 088cabe (0.35.0) and 3a7cdfc (before the rule), with snowballstemmer 3.1.1, broken into the pieces of the
+rerank-off block (`_off_layout`: up to five facts by words, then up to two facts of the entities the message names).
+
+- The entity stream takes the named person's facts by `trust DESC, updated_at DESC, fact_id DESC`, whatever the
+  question. In this set every fact has trust 0.5 and `updated_at` grows with the id, so the order is the reverse of the
+  insertion order: cat, dentist, dacha, meet, flex, vacation.
+- none: words admit only dacha; the two entity places go to cat and dentist. The block holds three facts, no meeting.
+- all, before the rule: words admit dacha, flex, cat, vacation, dentist; the entity stream adds the meeting — sixth.
+- all, after the rule: the vacation fact meets the question in one keyword only and is no longer admitted by words; the
+  entity stream adds the meeting and then the vacation — the meeting is fifth.
+- **The block is the same six facts before and after the rule**; the last two swapped places. The rule removed no fact
+  from what the model reads; it moved the meeting across the top-five line the gate counts. Stored first (oldest), the
+  meeting comes after the vacation and nothing is confused — an illustration of the ordering, not a proof of no harm.
+
+Over contrast_ru, the partner anywhere in the block, none → all: 8 → 11 before the rule and 8 → 11 after (p9q1, p10q0,
+p14q0 both times). In the top five: +1 before (p12q1), +2 after (p12q1, p10q0). So the rule added no confusion to the
+block; the keywords themselves bring a partner into the block on three questions, and the top-five count saw one of
+them before the rule and two after. p12q1 is a different case: with keywords its target (Sergey's dog) drops from
+third to sixth among the facts admitted by words and comes back only through the entity stream — the same before and
+after the rule.
+
+Not a plugin defect, and nothing was changed: ordering the entity stream by the question's words would give a single
+keyword its weight back through another door, and cutting the block to five would change recall for everyone to suit
+the measure. The verdict stands as the fixed rule gives it: part 1 harm found (confusion +2), part 2 not found.
+
+Seen on the way: the Russian stemmer cut «Андрей» to `андр` and «Андрея» to `андре` (likewise Сергей, Алексей,
+Николай), so «Отпуск Андрея» was not found by the word «Андрей» at all — only the entity stream (two places) brought
+it. Not the rule (the none arm was the same). Fixed in 0.35.1 (`tests/test_ru_j_nouns.py`): the vacation fact is back
+in the five by its own word, and p10q0 is no longer confused (see CHANGELOG 0.35.1).
+
+## Rows and word stems (plan П12б)
+
+Without snowballstemmer the plugin compares words exactly, and nothing in the rows said so — the first four П12 runs
+went that way and were dropped only because the journal noticed. From this change every probe row carries `stems`:
+`"snowballstemmer <version>"`, or `"off"` when the plugin loaded no stemmer (the probe also warns). `tools/mcnemar_gate.py`
+(every `--pair`) refuses rows with `stems: off` and pairs whose arms differ in it. Rows written before the stamp —
+every committed file here, in `results/issue95` and `results/issue121` — are refused by default; `--unstamped-stems`
+compares them and the report's head says `stems: not recorded`. The files of this folder were captured with
+snowballstemmer 3.1.1 (the П12 journal), so their verdicts are reproduced with the flag; for older folders the journal
+of their run decides. A mix of stamped and unstamped rows is refused.

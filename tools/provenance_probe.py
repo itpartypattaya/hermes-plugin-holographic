@@ -69,6 +69,7 @@ if "hermes_plugin_holographic" not in sys.modules:  # in tests the package is al
 from hermes_plugin_holographic import HolographicMemoryProvider  # noqa: E402
 from hermes_plugin_holographic import _sendable as _holographic_sendable  # noqa: E402
 from hermes_plugin_holographic import embeddings as _holographic_embeddings  # noqa: E402
+from hermes_plugin_holographic import text as _holographic_text  # noqa: E402
 
 # mode -> (rerank_weight, rerank_window): the window (δ) is now a real config key (rerank_window);
 # the margin veto and the criterion hooks (_margin_clears / _bottom_cut replacements) are gone (review item 6, 2026-10-22).
@@ -151,6 +152,19 @@ def _git_sha() -> str:
         return f"{sha}-dirty" if dirty and sha != "unknown" else sha
     except Exception:
         return "unknown"
+
+
+def _stems() -> str:
+    """The word stemming this run's plugin has (plan П12б): "snowballstemmer <version>", or "off" when the plugin loaded
+    no stemmer (without the package words compare exactly — not the plugin users run). tools/mcnemar_gate.py refuses
+    "off" and pairs whose arms differ in it."""
+    if not _holographic_text._STEMMERS:
+        return "off"
+    import importlib.metadata
+    try:
+        return f"snowballstemmer {importlib.metadata.version('snowballstemmer')}"
+    except importlib.metadata.PackageNotFoundError:  # imported without its metadata: stems on, version not known
+        return "snowballstemmer unknown"
 
 
 # ---------------------------------------------------------------- set data
@@ -1193,9 +1207,13 @@ def main(argv):
                 "_kwall" if args.kw_coverage == "all" else f"_kwhalf{args.kw_seed}")
             et_sfx = "" if args.embed_text is None else "_et" + args.embed_text.replace("+", "-")
             path = out_dir / f"provenance_{args.set}{suffix}{label}{margin_sfx}{kw_sfx}{et_sfx}_{emb}.jsonl"
-            sha = _git_sha()
+            sha, stems = _git_sha(), _stems()
+            if stems == "off":
+                print("warning: no word stems — snowballstemmer is not installed where the probe runs; the rows say "
+                      "stems off and tools/mcnemar_gate.py refuses them")
             for r in rows:
                 r["git_sha"] = sha
+                r["stems"] = stems
                 r["endpoint"] = args.endpoint or "mock"
                 r["scale"] = SCALE  # which scale was set for the run
                 r["margin"] = _holographic_embeddings.RECALL_MARGIN  # which RECALL_MARGIN the run used

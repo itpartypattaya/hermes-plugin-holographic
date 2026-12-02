@@ -311,7 +311,7 @@ SHA = hashlib.sha256(b"Decide whether the document answers the query.").hexdiges
 
 def _mrow(margin, qid, keys, hit5, **over):
     row = {"set": "multi", "lang": "en", "qid": qid, "margin": margin, "kind": "real", "q": "query",
-           "split": "all", "mode": "off", "emb": "on", "scale": "logit", "git_sha": "958de48",
+           "split": "all", "mode": "off", "emb": "on", "scale": "logit", "git_sha": "958de48", "stems": "snowballstemmer 3.1.1",
            "endpoint": "http://127.0.0.1:1237/v1/rerank", "targets": ["t"], "keys": list(keys),
            "hit5": hit5, "wrong": [], "wrong5": [], "out_n": len(keys)}
     row.update(over)

@@ -146,9 +146,10 @@ Not a plugin defect, and nothing was changed: ordering the entity stream by the 
 keyword its weight back through another door, and cutting the block to five would change recall for everyone to suit
 the measure. The verdict stands as the fixed rule gives it: part 1 harm found (confusion +2), part 2 not found.
 
-Seen on the way, not fixed here: the Russian stemmer cuts «Андрей» to `андр` and «Андрея» to `андре` (likewise Сергей,
-Алексей, Николай), so «Отпуск Андрея» is not found by the word «Андрей» at all — only the entity stream (two places)
-brings it. That is not the rule (the none arm is the same); it is a backlog item of its own.
+Seen on the way: the Russian stemmer cut «Андрей» to `андр` and «Андрея» to `андре` (likewise Сергей, Алексей,
+Николай), so «Отпуск Андрея» was not found by the word «Андрей» at all — only the entity stream (two places) brought
+it. Not the rule (the none arm was the same). Fixed in 0.35.1 (`tests/test_ru_j_nouns.py`): the vacation fact is back
+in the five by its own word, and p10q0 is no longer confused (see CHANGELOG 0.35.1).
 
 ## Rows and word stems (plan П12б)
 

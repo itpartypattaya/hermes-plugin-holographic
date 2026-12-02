@@ -4,14 +4,30 @@
 
 ### Added
 - Probe rows record the word stemming their run had: `tools/provenance_probe.py` stamps `stems` ("snowballstemmer
-  <version>", or "off" without the package, with a warning), and `tools/mcnemar_gate.py` (every `--pair`) refuses rows
-  that ran without stems and pairs whose arms differ in them. Rows written before the stamp are refused unless
-  `--unstamped-stems` is given; the report's head then says the stems were not recorded. The plugin itself is unchanged.
+  <version>", or "off" without the package, with a warning), and `tools/mcnemar_gate.py` (every `--pair` and the
+  `--margin-pair` alias) refuses rows that ran without stems and pairs whose arms differ in them. Rows written before
+  the stamp are refused unless `--unstamped-stems` is given; the report's head then says the stems were not recorded.
+  The plugin itself is unchanged.
 
 ### Notes
 - The confusion +2 of `--pair keywords` in word search after 0.35.0 (contrast_ru p10q0) is the top-five line of a block
   of six, not a plugin defect: the block holds the same six facts before and after the rule. See
-  `results/2026-12-keywords-ru/README.md`, "Confusion p10q0: why".
+  `results/2026-12-keywords-ru/README.md`, "Confusion p10q0: why". 0.35.1 removes that row's confusion by its own fix.
+
+## 0.35.1 — 2026-12-03
+
+### Fixed
+- Russian nouns in a vowel + «й» and in «-ея» now meet their own case forms in word search: «Андрей» / «Андрея»,
+  «Сергей» / «Сергеем», «Николай» / «Николая», «музей» / «музея», «хоккей», «герой», «Китай», «урожай», «идея» /
+  «идей», «аллея» / «аллей». Snowball cut their forms to stems that share no key («андр» / «андре», «никола» /
+  «никол»), so «Андрей» did not find «Отпуск Андрея» by its word (only the entity of a known name brought it) and
+  «Музей?» found nothing about «музея». Each such form gets one more key, the word up to the vowel before its ending,
+  which only another form of the same pattern meets. Left out on purpose: the genitive plural «-ев» («Андреев»,
+  «Сергеев» are surnames, other people), so «музеев» still misses; and words of two letters before the ending («май»,
+  «чай», «бой»: the experimental `_RU_FORMS` list). Measured on the Russian pool of `results/2026-12-keywords-ru`, words
+  only: targets in the top five unchanged (60/75 without keywords, 62/75 with them), no noise row added, one confused
+  question less (contrast_ru p10q0 «Что Андрей делает по выходным?»: the vacation fact back in the five), foreign facts
+  +1 over 75 questions. Tests: `tests/test_ru_j_nouns.py`.
 
 ## 0.35.0 — 2026-12-02
 

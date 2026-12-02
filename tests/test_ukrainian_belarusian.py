@@ -11,7 +11,7 @@ pytest.importorskip("snowballstemmer")
 
 from hermes_plugin_holographic.retrieval import FactRetriever
 from hermes_plugin_holographic.store import MemoryStore
-from hermes_plugin_holographic.text import analyze, is_greeting, name_lemmas, query_terms
+from hermes_plugin_holographic.text import _keys, analyze, is_greeting, name_lemmas, query_terms
 
 DIM = 512
 
@@ -69,7 +69,9 @@ def test_one_ukrainian_word_leaves_a_russian_message_russian(text, word, stem):
     analysis = analyze(text)
     assert analysis.cyrillic == ("ru",)
     w = next(w for w in analysis.words if w.text == word)
-    assert w.keys == {word, stem} and not w.stop
+    # the keys Russian alone gives it (its stem among them), no Ukrainian ones; «дякую» also gets the Russian mark of a
+    # vowel + «ю» form (text._RU_J_FORM)
+    assert {word, stem} <= w.keys and w.keys == _keys(word, ("ru",)) and not w.stop
 
 
 @pytest.mark.parametrize("facts, query, found", [

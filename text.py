@@ -1196,6 +1196,19 @@ def _undotted(written: str, langs: tuple[str, ...]) -> frozenset:
     return frozenset(_fold_text(s, dotless=False) for s in (written, *stems_) if s == written or len(s) >= _MIN_STEM)
 
 
+# Russian nouns in a vowel + «й» and in «-ея» (Андрей, Николай, Матвей, музей, хоккей, герой, Китай, идея, аллея):
+# Snowball cuts their forms to stems that share no key: «андрей» to «андр», «андрея» to «андре»; «николай» to
+# «никола», «николая» to «никол». A question with «Андрей» did not meet «Отпуск Андрея» at all, «Музей?» found nothing
+# about «музея» (2026-12-02). Every such form gets one more key, the mark "ru~:" + the word up to and with the vowel
+# before its ending («андре», «никола», «музе», «иде»), which only another form cut the same way meets; it never
+# reaches an FTS5 query (the prefix «андр*» already finds the forms there). The vowel and three letters at least:
+# «май», «чай», «бой» would join verb forms («мая», «бою»), and «-ий» / «-ия» already share a stem. Not the genitive
+# plural «-ев»: «Андреев», «Сергеев» are surnames, other people than «Андрей», «Сергей»; «музеев» misses for that.
+# Other forms of the same pattern share a mark too («твой» / «твою», «знай» / «знаю», «новой» / «новое»): one word
+# each time, already one stem for Snowball.
+_RU_J_FORM = re.compile("^(.{2,}?[аеоу])(?:й|я|ю|ем|ём|е|и|ям|ями|ях|ей|ею)$")
+
+
 @lru_cache(maxsize=65536)
 def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool = True) -> frozenset:
     """The word and its stems in *langs*. *written*: the word before folding, for languages Snowball reads better
@@ -1230,6 +1243,8 @@ def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool
         cut = match.end() if match else 0
         if cut and len(word) - cut >= 3:
             keys |= {word[cut:], _arabic_light(word[cut:])}
+    if "ru" in langs and (j := _RU_J_FORM.match(word)):  # Андрей / Андрея, музей / музея, идея / идей
+        keys.add("ru~:" + j.group(1))
     if "pt" in langs and word.endswith("oes") and len(word) > 4:  # ação / ações: Snowball keeps -ão and -ões apart
         keys.add(stem(word[:-3] + "ao", "pt"))
     if "es" in langs and word.endswith("ces") and len(word) > 4:  # lápiz / lápices, vez / veces

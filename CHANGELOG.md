@@ -15,9 +15,10 @@
   fact with «Сарай» is no longer linked to the person «Сара». Every word kept its own form among its keys; a form
   ending in a vowel that Snowball takes off («кита» -> «кит») now is no key of its own and meets its forms through
   its stem. Forms ending in a consonant keep it: it is what joins «режим» / «режиме», «диван» / «диване», «Иванов» /
-  «Иванова». Not for words in «-мя» («семя» / «семян») or with a stem under three letters («Аня»). Measured on 5,784
-  Russian words of the sets, tests and a memory store: 74 of 5,111 meeting pairs stop meeting, none of them forms of
-  one word, no pair starts meeting; the Russian probe pool is unchanged (hit@5 60/75 and 62/75 with keywords).
+  «Иванова». Not for words in «-мя» («семя» / «семян») or with a stem under three letters («Аня»). Measured on 5,849
+  Russian words of the sets, tests and a memory store: 82 of 5,170 pairs that shared a key share none now (other
+  words, or same-root words that meet at 0.6 instead), none of them forms of one word, no pair starts sharing one;
+  the Russian probe pool is unchanged (hit@5 60/75, and 62/75 with keywords; no top-five row moved).
 - Cost: a noun and its verb that met through that form now meet as same-root words (0.6, never recalling a fact
   alone): «работа» / «работает», «встреча» / «встречает». «ужина» / «ужинает», «срыва» / «срывает» meet no more
   (the dictionary has no link for them).

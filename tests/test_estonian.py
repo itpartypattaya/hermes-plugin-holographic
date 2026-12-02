@@ -165,6 +165,48 @@ def test_words_that_negate_in_another_language_do_not_negate_here(keep, copy):
     assert not merge_loss(keep, copy)["negation"]
 
 
+# -- forms Snowball keeps apart ---------------------------------------------------------------------------------------
+
+@needs_estonian
+@pytest.mark.parametrize("fact, query", [
+    ("Meie ristimine oli väga ilus.", "kas ristimisega on kõik korras"),  # "ristimine" and "ristimisega": "ristimise"
+    ("See eriline päev oli meil juunis.", "kas erilisel päeval on kõik korras"),
+])
+def test_a_form_in_ne_is_found_by_its_other_forms(store, fact, query):
+    """Snowball writes "-ne" as "-se", so the stem is no beginning of the first form and a prefix query on it missed
+    the fact; the first form is searched as a word too."""
+    store.add_fact(fact)
+    assert _found(store, query) == [fact]
+
+
+@needs_estonian
+@pytest.mark.parametrize("fact, query", [
+    ("See trahv on minu arvates liiga suur.", "kas ma olen trahvi saanud"),  # Snowball keeps the stem vowel
+    ("Kas ma olen juba trahvi saanud?", "kui suur see trahv on"),
+    ("Teadus ei ole minu jaoks dogma.", "mis on teaduses uut"),  # "teaduses" is "teaduse", "teadus" "teadu"
+])
+def test_a_form_with_the_stem_vowel_meets_the_form_without_it(store, fact, query):
+    store.add_fact(fact)
+    assert _found(store, query) == [fact]
+
+
+@needs_estonian
+def test_the_stem_vowel_alone_recalls_nothing(store):
+    """The stem without its vowel is a same-root key: it ranks a fact, and a fact needs a word of the message itself
+    to be recalled."""
+    store.add_fact("See trahv on minu arvates liiga suur.")
+    store.add_fact("Kas ma olen juba trahvi saanud?")
+    assert _recalled(store, "miks ma selle trahvi sain") == ["Kas ma olen juba trahvi saanud?"]
+    assert _found(store, "miks ma selle trahvi sain")[1:] == ["See trahv on minu arvates liiga suur."]
+
+
+@needs_estonian
+def test_the_estonian_root_is_built_in_estonian_text_only():
+    assert not any(w.roots for w in analyze("the pasta and the pizza were cold").words if w.root_lang == "et")
+    assert all(w.root_lang != "et" for w in analyze("la pasta era fredda").words)
+    assert [sorted(w.roots) for w in analyze("kas ma olen trahvi saanud").words if w.text == "trahvi"] == [["trahv"]]
+
+
 # -- without the stemmer ---------------------------------------------------------------------------------------------
 
 def test_estonian_without_its_stemmer_still_works(monkeypatch):

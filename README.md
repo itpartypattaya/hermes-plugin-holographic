@@ -659,6 +659,10 @@ A word matches another when they share its plain form or its stem in the languag
   - **Stems**: Snowball's Estonian (snowballstemmer 3.0 or newer; with 2.x Estonian words compare as written, and the
     function words and negations below still work). `kodutööga` finds `kodutöö`, `autoga` finds `auto`. A stem of
     fewer than four letters is no key: Snowball reads `Tartu` as `tar`, `Narva` as `nar`, words of other languages.
+    Snowball keeps the stem vowel of a case form (`trahvi`, `teaduses` → `teaduse`) that the first form lacks
+    (`trahv`, `teadus`): in Estonian text the stem without it is a same-root key, which ranks a fact and never recalls
+    one alone. It writes `-ne` as `-se` (`ristimine`, `ristimisega` → `ristimise`), so a stem in `-se` also searches
+    the index for the form in `-ne`.
   - **Which language**: Estonian is told by its function words (stopwords-iso, pruned by hand, plus the list of the
     issue; [licence](LICENSES/stopwords-iso-MIT.txt)). Many are function words of languages read before it (`on`,
     `et`, `ja`, `mis`, `veel`, `nad`, `ta`, `ma`, `me`, `te`): they count only beside a word of Estonian's own, or two
@@ -673,30 +677,31 @@ A word matches another when they share its plain form or its stem in the languag
     are told together, so `Auto on garaažis` and `Auto pole garaažis` stay two facts. French `ne` moved to French text
     the same way: as a negation of every language it made 177 Hausa (`ne`, "is"), 8 Italian and 8 Turkish sentences of
     1,012 negated.
-  - **Not covered**: a case form in the question does not find the nominative of a fact (`hambaarstiga` /
-    `hambaarst`, `koolis` / `kool`): Snowball keeps the stem vowel of the case forms. A key without that vowel was
-    measured and dropped: on UD Estonian-EWT it found 1 point more where 5 were asked, with 2.2 points more false
-    recall where 1 was allowed. Text of no language used to be stemmed in six languages, and one of them sometimes
-    met such a pair by chance (`koolis` found the keyword `kool` in 0.35.0); Estonian text now gets Estonian stems
-    only. Compounds are not split (`nutikodus` does not find `nutikodu` + `kodu`).
+  - **Not covered**: a case form in the question alone does not recall the nominative of a fact (`hambaarstiga` /
+    `hambaarst`, `koolis` / `kool`): they meet as same-root words only, which ranks a fact another word of the
+    question found. A full key without the stem vowel was measured and dropped: on UD Estonian-EWT it found 1 point
+    more where 5 were asked, with 2.2 points more false recall where 1 was allowed. Text of no language used to be
+    stemmed in six languages, and one of them sometimes met such a pair by chance (`koolis` found the keyword `kool`
+    in 0.35.0); Estonian text now gets Estonian stems only. Stems that change inside (`vesi` / `vee`, `asi` /
+    `asja`, `lugu` / `loo`) do not meet; compounds are not split (`nutikodus` does not find `nutikodu` + `kodu`).
   - **Measured** on FLORES-200 devtest and UD Estonian-EWT (`tools/et_fi_probe.py`; thresholds committed before any
     run, [results/2026-12-et-fi](results/2026-12-et-fi/README.md)):
     - **Telling the language**: Estonian alone in 68 % of sentences, among tied languages in 81 % (was 0). No other
       language moved in more than 1 sentence of 1,012, nor in more than 0.2 % of four-word spans; none of 96 short
       phrases of the other languages written around the words they share with Estonian gained it.
     - **Case forms** (UD: four words of a stored sentence with a noun in another case): the oblique form in the
-      question finds the sentence first in 78.6 % (was 86.4 %), among five in 94.2 % (was 96.1 %); false recall of
-      such questions goes from 43.0 % to 36.1 %.
+      question finds the sentence first in 83.5 % (was 86.4 %), among five in 95.1 % (was 96.1 %); false recall of
+      such questions goes from 43.0 % to 36.4 %. The same with the four words in reverse order: 83.5 % and 95.1 %.
     - **The cost**: those four words are cut from the stored sentence, three copied as written and one noun in another
-      case. 9 of 103 such questions lost first place, 1 gained it. Five of the nine are function words: where the
-      three copied words are function words (`ka vastase vaid ühe`, "too, the opponent's, only, one"), they no longer
-      count, and the noun alone ties with other facts. Measured with the Estonian function words left out: 83.5 %
-      first, 97.1 % among five, 44.5 % false recall; first place comes back only with the false recall, and a
-      question of three function words copied from a fact is not one a person asks: Estonian keeps them out, as every
-      other language does. The other four lose first place with the function words left out too: most likely the stems, since Estonian text now gets Estonian stems only where 0.35.0 stemmed text of no
-      language in six languages.
-    - **Search** on FLORES (`tools/african_probe.py`: span, noisy, gate) for Estonian and the old languages: being
-      measured; the numbers come before the release.
+      case. 7 of 103 such questions lost first place and 4 gained it (`ju ristimise oma sõnumis`: the `-ne` form).
+      The losses: where the three copied words are function words (`tema tööle kõik ära`), they no longer count and
+      the noun alone ties with other facts, and a question of three function words copied from a fact is not one a
+      person asks; stems that change inside (`eluvee` / `eluvesi`, `asjadest` / `asi`); questions too short to be
+      told Estonian. Without the same-root key and the `-ne` search, first place was 78.6 % and false recall 36.1 %.
+    - **Search** on FLORES (`tools/african_probe.py`, measured on the commit before the same-root key, which changes
+      Estonian keys only): every old language the same as 0.35.0 to 0.0 points (span and noisy found among five,
+      gate recalled and false). Estonian: span first 97.4 %, among five 99.3 %; noisy 97.6 % / 99.4 %; gate recalls
+      the right fact in 99.0 %, false recall 33.3 %.
 - **Chinese, Japanese, Korean, Thai** (no spaces between words): character n-grams, bigrams for Chinese, Japanese and
   Korean, trigrams for Thai. Grammar weighs less: Chinese function characters (的 是 了), Japanese particles (は が を
   に の), Thai function words (ของ ที่ และ); a message that is only a filler (はい, 네, โอเค) recalls nothing. Chinese

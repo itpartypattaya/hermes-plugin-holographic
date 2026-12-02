@@ -35,21 +35,41 @@ The first run read +1.6 pp for Estonian: the measure counted a capitalised word 
 
 ## M2, case forms (UD Estonian-EWT, four-word queries)
 
-| | baseline | branch | branch without Estonian function words |
-|---|---|---|---|
-| oblique → nominative r@1 (n=103) | 86.4 % | 78.6 % | 83.5 % |
-| oblique → nominative r@5 | 96.1 % | 94.2 % | 97.1 % |
-| false recall (n=319) | 43.0 % | 36.1 % | 44.5 % |
+| | baseline | branch before the fix | branch | branch, query words reversed |
+|---|---|---|---|---|
+| oblique → nominative r@1 (n=103) | 86.4 % | 78.6 % | 83.5 % | 83.5 % |
+| oblique → nominative r@5 | 96.1 % | 94.2 % | 95.1 % | 95.1 % |
+| other forms r@1 (n=285) | 90.5 % | 90.5 % | 91.6 % | |
+| false recall (n=319) | 43.0 % | 36.1 % | 36.4 % | 37.9 % (36.1 → 37.9 before the fix too) |
 
-The key without the stem's last vowel (option В2-б) missed its threshold (+1.0 pp r@5 where 5 were asked, +2.2 pp
-false where 1 was allowed) and was dropped (those runs had stems). A stem of at least three letters instead of four
-changes nothing that counts (r@1 79.6 %, r@5 94.2 %, false 36.4 %).
+"Before the fix" is `59b7b88`. With the Estonian function words left out it read 83.5 % / 97.1 % / 44.5 %: five of
+its nine lost first places were queries of three function words copied from the fact and one noun (`ka vastase vaid
+ühe`). A stem of at least three letters instead of four changes nothing that counts (79.6 % / 94.2 % / 36.4 %).
 
-r@1, query by query: 9 of 103 lost first place, 1 gained it. Five are queries of three function words copied from
-the fact and one noun (`ka vastase vaid ühe`): with the Estonian function words left out they keep first place. Four
-lose it with the function words left out too (`teaduses on dogma ,`, `siis asjadest käib ?`, `ikka ajaloos vist ja`,
-`et trahvi ei ole`: second place there, on the branch second, third and out of the five), most likely the stems: 0.35.0 stemmed Estonian, text of no language,
-in six languages, and the branch in Estonian only.
+The fix (`text.py`, `_ET_NE` and `_ET_ROOTS`, found by a Fable 5.2 agent asked for one):
+- A. Snowball writes `-ne` as `-se` (`ristimine`, `ristimisega`: `ristimise`), so no beginning of the stem found the
+  first form in the index. A stem in `-se` also searches for the form in `-ne` as a word. +4 queries, and the whole
+  +0.3 pp of false recall (1 of 319: `Erilisi teadmistes vaja ei` finds a fact with `eriline`, the same word).
+- B. The stem without its last vowel (`trahvi` / `trahv`, `teaduse` / `teadus`) is a same-root key in text told
+  Estonian: it counts at 0.6 and never recalls a fact alone. +1 oblique query, +3 other.
+
+B is the idea of option В2-б (the key without the stem vowel), which missed its threshold as a full key (+1.0 pp r@5
+where 5 were asked, +2.2 pp false where 1 was allowed; those runs had stems) and was dropped. As a same-root key it
+cannot recall a fact by itself, which is what the false-recall limit guarded: false recall did not move with B. Its
+gain is small and was not asked for by a threshold before the run; the maintainer chose to keep it (2026-12-03).
+
+The query words reversed (`tools/et_fi_probe.py` with the window reversed after the noun is replaced) check that the
+gain is no artefact of a query copied in order from the fact: the same 83.5 % / 95.1 %. A rival fix, a boost for a
+fact holding the query's words in order, read 86.4 % in order and 78.6 % reversed, and was not taken.
+
+r@1 against the baseline, query by query: 7 lost first place, 4 gained it (`ju ristimise oma sõnumis`, `Kui ristimise
+on ühekordne`, `Kiire guugeldamisega ei andnud`, `kivistunud maailmavaadet " .`). Lost: stems that change inside
+(`see eluvee meil usus`: `vesi` / `vee`; `siis asjadest käib ?`; `ikka ajaloos vist ja`), a noun alone among function
+words (`tema tööle kõik ära`, `et trahvi ei ole`), and queries not told Estonian (`teaduses on dogma ,` reads as
+en/fr/pl, `See bashoks oli lihtsalt` as no language). Finnish, still read as Estonian in part: 2 of 621 queries move.
+
+Tests: 7 new cases in `tests/test_estonian.py`, written on sentences of their own, not the probe's; all 7 fail with
+`_ET_NE = 0` and `_ET_ROOTS = 0`. M1 with the fix: 0 sentences and 0 spans changed in every language, M4 unchanged.
 
 ## Negation (addendum)
 
@@ -60,6 +80,10 @@ in six languages, and the branch in Estonian only.
   of 1012 — Italian "of it", Turkish "what" (`ne kadar`), Hausa copula. Hausa `ba … ba` was never a negation here and
   still is not.
 
-## M3, search
+## M3, search (FLORES-200 devtest, `tools/african_probe.py`)
 
-Running at the time of this commit; added in a later commit.
+Measured with stems by the Finnish session on `088cabe`, `2c6391d` (this branch before the M2 fix) and its own
+branch. Every old Latin language (en es fr pt id de it tr pl nl sw ha yo so zu af): span r@5, noisy r@5, gate hit and
+gate false the same on all three to 0.0 pp (threshold: −0.5 / +0.5). Estonian on `2c6391d`: span r@1 97.4 %, r@5
+99.3 %; noisy 97.6 % / 99.4 %; gate hit 99.0 %, false 33.3 % (no baseline: 0.35.0 had no Estonian). The M2 fix
+changes Estonian keys only (M1: 0 changes), so the old languages' numbers stand; Estonian's were not re-run with it.

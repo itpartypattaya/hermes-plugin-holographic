@@ -76,6 +76,8 @@ _SHORT_FROM = 6  # not five: "больш(ой)" would leave "боль", which be
 _ROOTS = True  # same-root keys: "ночь" / "ночной", "город" / "городской", "teach" / "teacher"
 _DERIV_WEIGHT = 0.6  # a same-root word or a shorter shared beginning counts this much of an exact match
 _ET_MIN_STEM = 4  # Estonian stems shorter than this are no keys ("Tartu" / "tar", "Narva" / "nar")
+_ET_NE = 1  # Estonian: a stem in "-se" also searches the index for the form in "-ne" (_keys)
+_ET_ROOTS = 1  # Estonian: the stem without its last vowel is a same-root key (word_roots)
 
 # -- scripts and folding -----------------------------------------------------------------------------------------
 
@@ -1284,9 +1286,14 @@ def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool
             # Snowball's Estonian leaves stems of three letters that meet words of other languages ("Tartu" is
             # "tar"): those are no keys. It keeps the stem vowel of the case forms ("hambaarstiga" is "hambaarsti",
             # "koolis" "kooli"), which a nominative ("hambaarst", "kool") lacks; a key without that vowel was measured
-            # and dropped (results/2026-12-et-fi: +1 pp found, +2.2 pp false)
+            # and dropped (results/2026-12-et-fi: +1 pp found, +2.2 pp false). It is a same-root key instead
+            # (word_roots): counted at _DERIV_WEIGHT, and never what recalls a fact
             if len(stem_) >= _ET_MIN_STEM and (determined or stem_ not in STOP[lang]):
                 keys.add(stem_)
+                if _ET_NE and stem_.endswith("se") and len(stem_) > _ET_MIN_STEM:
+                    # Snowball writes "-ne" as "-se" ("ristimine", "ristimisega": "ristimise"), and no beginning of
+                    # that stem finds the first form in the index: it is searched as a word (Term.fts)
+                    keys.add("fts=:" + stem_[:-2] + "ne")
             continue
         if lang not in _NATIVE:
             if determined or (len(stem_) >= _MIN_STEM and stem_ not in STOP[lang]):
@@ -1511,13 +1518,17 @@ _EN_NOT_AGENT = frozenset("""mother father brother sister daughter water number 
 
 
 def word_roots(word: str, stem_: str, lang: str) -> frozenset:
-    """Root keys of a folded word whose stem in *lang* is *stem_* (Russian and English; empty for other languages)."""
+    """Root keys of a folded word whose stem in *lang* is *stem_* (Russian, English and Estonian; empty for other
+    languages)."""
     if not _ROOTS or not stem_ or is_identifier(word):
         return frozenset()
     if lang == "ru":
         return _ru_roots(word, stem_)
     if lang == "en":
         return _en_roots(word, stem_)
+    if lang == "et":  # the stem without the stem vowel Snowball keeps: "trahvi" / "trahv", "teaduse" / "teadus"
+        ok = _ET_ROOTS and len(stem_) > _ET_MIN_STEM and stem_[-1] in "aeiou"
+        return frozenset({stem_[:-1]}) if ok else frozenset()
     return frozenset()
 
 
@@ -2155,6 +2166,7 @@ def analyze(text: str) -> Analysis:
     # also in "qx-vps'de")
     compounds = determined and _HYPHEN_COMPOUNDS.issuperset(langs)  # every tied language ("de" is es/fr/pt/nl)
     english = determined and "en" in langs  # a tie ("on" is English and French) still includes English
+    estonian = determined and "et" in langs and not english  # roots (word_roots): only in Estonian text
     # Cyrillic is Russian for roots unless the text has letters Russian does not (Ukrainian, Belarusian): the Russian
     # suffix rules would join "головний" (main) with "гол" (goal)
     russian = _NOT_RUSSIAN.search(lowered) is None
@@ -2203,6 +2215,7 @@ def analyze(text: str) -> Analysis:
             keys |= _keys(piece, word_langs, "", determined) if word_langs and _letters_only(piece) else {piece}
         root_lang = "" if is_stop or ident or unsegmented or "-" in word else \
             "en" if script == "latin" and english else \
+            "et" if script == "latin" and estonian else \
             ("ru" if russian else "") if script == "cyrillic" and cyrillic == ("ru",) else \
             cyrillic[0] if script == "cyrillic" and len(cyrillic) == 1 else \
             "am" if script == "ethiopic" and "am" in ethiopic else ""

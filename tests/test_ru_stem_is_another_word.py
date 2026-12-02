@@ -28,7 +28,8 @@ from hermes_plugin_holographic import text
 
 def _strength(question_word: str, fact: str) -> float:
     terms = text.query_terms(question_word)
-    assert terms, question_word
+    if not terms:  # not an AssertionError: the xfail tests below expect only their own assert to fail
+        pytest.fail(f"no query term in {question_word!r}")
     return max(t.match(text.analyze(fact)) for t in terms)
 
 
@@ -47,9 +48,10 @@ def test_another_words_stem_does_not_meet_a_form(asked, written):
     assert _strength(asked, written) == 0.0
 
 
-@pytest.mark.xfail(strict=True, reason="known: two words with one Snowball stem, not a stem spelled like a word. "
-                   "«Китая» -> «кит» (-ая read as an adjective ending), as «кита»; «Николаев» -> «никола» (-ев read as a "
-                   "genitive plural), as «Николай»; «Иванов» -> «иван», the name itself. Left for a decision (2026-12-03)")
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="known, left for a decision (2026-12-03). «Китая» -> "
+                   "«кит» (-ая read as an adjective ending), as «кита»; «Николаев» -> «никола» (-ев read as a genitive "
+                   "plural), as «Николай». «Иванов» -> «иван», «Петров» -> «петр»: the name's own form, which ends in a "
+                   "consonant and stays a key, since it is what joins «режим» / «режиме»")
 @pytest.mark.parametrize("asked, written", [
     ("кита", "Посылка пришла из Китая."),
     ("Николай", "Николаев прислал отчёт."),
@@ -101,7 +103,18 @@ def test_a_form_without_its_own_key_is_still_found_through_its_beginning(asked, 
     assert _strength(asked, written) > 0.0
 
 
-@pytest.mark.xfail(strict=True, reason="known, left for a decision (2026-12-03): «играет» -> «игра» is the same "
+@pytest.mark.parametrize("asked, written", [
+    ("семя", "В упаковке осталось пять семян."),
+    ("семян", "Купили семя укропа."),
+    ("время", "Не хватает времён года для всего."),
+])
+def test_a_neuter_noun_in_mya_meets_its_forms(asked, written):
+    """«семя» -> «сем», «семян» -> «семя»: the first form's own key is the only bridge (review of 534ce5f, Codex):
+    1.0 before it, 0.0 after."""
+    assert _strength(asked, written) == 1.0
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="known, left for a decision (2026-12-03): «играет» -> «игра» is the same "
                    "mechanism as «Китай» -> «кита», and without a list of derivations the two cannot be told apart; "
                    "1.0 before the fix, 0.0 now (as «ужин» / «ужинает» always was)")
 def test_a_short_noun_meets_its_verb():
@@ -149,6 +162,18 @@ def test_a_shed_is_no_mention_of_sara(p):
     probed = _probed(p, "Сара")
     assert about_her in probed
     assert shed not in probed
+
+
+@pytest.mark.parametrize("asked, written", [
+    ("ёлка", "Украсили ёлками сцену."),
+    ("берёза", "Дорога идёт между берёзами."),
+])
+def test_a_word_with_yo_finds_its_forms_in_search(p, asked, written):
+    """The index keeps «ё», the stem is folded to «е» («елк»): the own form «ёлка» was the prefix that found
+    «ёлками». Review of 534ce5f (Codex): found before it, not after."""
+    fact = _add(p, written)
+    found = _call(p, action="search", query=asked)
+    assert fact in {r["fact_id"] for r in found.get("results", [])}, found
 
 
 def test_a_case_form_of_sara_still_links_to_her(p):

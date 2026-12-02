@@ -1216,7 +1216,8 @@ _RU_J_FORM = re.compile("^(.{2,}?[аеоу])(?:й|я|ю|ем|ём|е|и|ям|я�
 # joins its forms, and the same word is still found as written (Term.match: the bag, FTS5: the exact word). Forms
 # ending in a consonant keep it: there it is what joins a first form cut too short («режим» -> «реж», «режиме» ->
 # «режим»; «диван», «визит», «Иванов» / «Иванова»). Nor when the stem is shorter than _MIN_STEM or a function word:
-# plain Russian text drops such a stem (_keys, determined=False), and «Аня» would have no key at all.
+# plain Russian text drops such a stem (_keys, determined=False), and «Аня» would have no key at all. Nor for the
+# neuter nouns in «-мя»: «семя» -> «сем», «семян» -> «семя», only the form joins them (review of 534ce5f, Codex).
 _RU_VOWELS = frozenset("аеёиоуыэюя")
 
 
@@ -1240,7 +1241,7 @@ def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool
             keys.add(possessive)
         if written:
             keys |= _native_keys(written, lang)
-    if "ru" in langs and word[-1] in _RU_VOWELS:  # «кита» is not met by the stem of «Китай» (_RU_VOWELS)
+    if "ru" in langs and word[-1] in _RU_VOWELS and not word.endswith("мя"):  # «кита» / «Китай» (_RU_VOWELS)
         ru = stem(word, "ru")
         if ru != word and len(ru) >= _MIN_STEM and ru not in STOP["ru"] and all(stem(word, lng) != word for lng in langs):
             keys.discard(word)
@@ -3020,6 +3021,9 @@ class Term:
             return "(" + " OR ".join([exact, *native]) + ")"
         prefixes = sorted(k for k in (self.keys or {self.stem}) | ({self.loose} if self.loose else set())
                           if len(k) >= _MIN_STEM and k.translate(FTS_OPERATORS) == k and k.split() == [k])
+        if "ё" in self.word:  # the index keeps «ё» and stems fold it: «ёлк»* finds «ёлками», «елк»* does not
+            plain = self.word.replace("ё", "е")
+            prefixes = sorted(set(prefixes) | {self.word[:len(p)] for p in prefixes if plain.startswith(p)})
         parts = [f'"{p}"*' for p in prefixes] + ([] if self.word in prefixes else [exact])
         # a borrowed word's other spellings (_loan_table): its short forms as whole words ("бота", not every "ботаника")
         parts += sorted({f'"{k[5:]}"' + ("*" if k[3] == "*" else "") for k in self.keys

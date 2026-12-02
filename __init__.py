@@ -38,7 +38,7 @@ from . import recall_check
 from . import rerank
 from .text import (  # they lived here, and tests import _split_tags from the package
     _KW_MARK, _MAX_KEYWORD_CHARS, _MAX_KEYWORDS, _join_tags, _keywords, _split_tags)
-from .history import ORIGINS, ChangedSince, HistoryTooNew, NotFound, NotOwned, parse_day
+from .history import ORIGINS, ChangedSince, DetailsLost, HistoryTooNew, NotFound, NotOwned, parse_day
 from .store import DuplicateContentError, MemoryStore, unusable_names
 from .retrieval import FactRetriever, _warn_once, error_kind
 from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_floor, _fact_problem, _not_a_fact,
@@ -154,6 +154,12 @@ FACT_STORE_SCHEMA = {
             "from": {"type": "array", "items": {"type": "integer"},
                      "description": "'merge': the facts (1-20 ids) that become part of fact_id. 'keywords' with it: "
                                     "the keywords fact_id keeps (without: its own and theirs, its own first)."},
+            "accept_loss": {"type": "boolean",
+                            "description": "'merge', optional: true merges although a copy says a number, version, "
+                                           "host, path or address the kept fact does not, or differs in a negation "
+                                           "(refused without it). Only when the person said to merge anyway, or "
+                                           "the kept fact already says it in other words; the answer lists what "
+                                           "was dropped."},
             "expect": {"type": "object", "additionalProperties": {"type": "integer"},
                        "description": "'merge', optional: {\"<fact_id>\": <version_id>} as 'history' shows them; the "
                                       "merge happens only while each named fact is still at that version."},
@@ -2835,7 +2841,8 @@ class HolographicMemoryProvider(MemoryProvider):
         only = None if self._writable else self._session_id
         try:
             result = self._fact_call(a, lambda fact_id: self._store.merge_facts(
-                fact_id, ids, tags=joined, expect=expect, session_only=only))
+                fact_id, ids, tags=joined, expect=expect, session_only=only,
+                accept_loss=a.get("accept_loss") is True))
         except _UnionRefused as exc:
             return tool_error(f"Not merged: {exc} (the facts' keywords joined). Give 'keywords' for the merged fact. "
                               "Nothing was changed.")
@@ -2843,6 +2850,22 @@ class HolographicMemoryProvider(MemoryProvider):
             return tool_error("Not merged: a scheduled job merges only facts it stored in this session "
                               f"({', '.join(f'#{i}' for i in exc.ids)} were not); the main agent merges the rest. "
                               "Nothing was changed.")
+        except DetailsLost as exc:  # 0.34.0: a merge keeps keep's text, so the copy's own detail would leave the present
+            parts = []
+            for loss in exc.losses:
+                said = []
+                if loss["details"]:
+                    said.append(f"says {', '.join(f'«{d}»' for d in loss['details'])}, which #{keep} does not")
+                if loss["negation"]:
+                    said.append(f"differs from #{keep} in a negation (one of them says not or without)")
+                parts.append(f"#{loss['fact_id']} " + " and ".join(said))
+            return tool_error(
+                "Not merged: " + "; ".join(parts) + f". A merge keeps the text of #{keep} only, so this would drop what "
+                f"is true now. If #{keep} already says it in other words or digits, or the person said to merge "
+                "anyway, merge again with accept_loss: true. If the detail should stay, correct "
+                f"#{keep} so its text says it too (correct {{fact_id, content}}), then merge. If a copy is an older "
+                "state or another claim, it is not a copy: change or end the fact that no longer holds instead. "
+                "Nothing was changed.")
         if isinstance(result, str):  # the error of _fact_call
             return result
         for gone in result["merged"]:
@@ -2857,6 +2880,9 @@ class HolographicMemoryProvider(MemoryProvider):
             result["hint"] = (f"The merged facts are kept under #{keep}: history {{fact_id: {keep}}} shows their "
                               "versions and sources (merged_from), and their text is not added as a new fact again. "
                               "To delete a fact for good, forget it.")
+            if result.get("dropped"):  # accept_loss: say what left the present, so it can be reported
+                result["hint"] += (" 'dropped' lists what the copies said and the kept fact does not: it is no longer "
+                                   f"current, only in history. Tell the person; correct #{keep} if any of it holds.")
         return _dumps(result)
 
     def _remove(self, a: dict) -> str:

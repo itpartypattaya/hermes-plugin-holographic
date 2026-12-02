@@ -287,7 +287,7 @@ A fact that stops being current is not overwritten. The agent says what happened
 | `end {fact_id, valid_to?}` | it no longer holds and nothing replaces it | the fact leaves the current store; its history stays |
 | `correct {fact_id, content?, valid_from?, keywords?}` | it was wrong | the wrong version is never shown as the past; keywords given replace the fact's, otherwise they stay |
 | `revert {fact_id}` | undo the last change, correction or end | the previous version is current again |
-| `merge {fact_id, from, keywords?, expect?}` | two or more facts say the same thing (0.19.0) | the copies leave the present into the keep; each keeps its history under its own id |
+| `merge {fact_id, from, keywords?, expect?, accept_loss?}` | two or more facts say the same thing (0.19.0) | the copies leave the present into the keep; each keeps its history under its own id; refused when a copy says a number, version, host, path or address the keep does not, or only one side says "not" (0.34.0) |
 | `forget {fact_id}` | the user asks to forget it | deleted for good, every version included; only a tombstone without text stays |
 
 - **Ordinary recall sees only the present.** Past versions live in their own table and index; `search` and `list`
@@ -311,7 +311,22 @@ A fact that stops being current is not overwritten. The agent says what happened
   keeps its own text, trust and origin; keywords are joined (or given), the counts added once.
   `expect: {"<id>": <version_id>}` merges only if every named fact is still at that version (`version_id` is in
   `history`), otherwise `changed_since` and nothing is written, so a merge a person approved merges exactly the
-  texts they saw. A scheduled job merges only facts it stored in the same session. There is no unmerge; `forget` of
+  texts they saw. A scheduled job merges only facts it stored in the same session.
+  **A merge does not drop a detail (0.34.0).** Since only the keep's text stays, a merge is refused whole when a copy
+  says a number, a date or time in digits, a version, a host, a path, a URL or an address the keep does not say
+  ("born on 9 May" into "birthday in May"), or when one of the two says "not" / "without" and the other does not
+  (also after "but": "draws with markers, but not pencils"). The answer names each copy and what it would lose. If
+  the keep already says it in other words, or the person said to merge anyway ("merge, I know"), the same call with
+  `accept_loss: true` merges and its answer lists under `dropped` what left the present (it stays in history) — to
+  be told to the person. If the detail should stay, `correct` the keep so it says it too and merge then; if a copy
+  is an older state or another claim, `change` or `end` the one that no longer holds. Numbers are compared after
+  folding: "9:00" = "09:00" = "9", "1.5" = "1,5", "25 000" = "25000", "02.12.2026" = "2026-12-02", "v0.33.4" =
+  "0.33.4"; the order of the digits and a zero inside a number count ("1.5" ≠ "5.1" ≠ "1.05", "0.33.0" ≠ "0.33.4"),
+  and a date with the year last is read day.month.year ("03.04.2026" ≠ "04.03.2026"). Not refused: a retelling, a keep that says more, the same digit in another
+  script, words without digits ("wi-fi"), a number only in a copy's keywords. Not seen: numbers written as words or
+  Han numerals (三点), "5pm" against "17:00", hosts without digits; a negation said by a word of another meaning
+  ("vegetarian" / "does not eat meat") counts as a difference — `accept_loss` is the way through.
+  There is no unmerge; `forget` of
   the keep forgets its copies too. The first merge raises the history schema (see
   [Database and downgrades](#database-and-downgrades)).
 - Older prompts keep working: `add supersedes=X` is `change X` (the id now stays `X`), `update content=` is `correct`,

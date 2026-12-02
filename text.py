@@ -2236,8 +2236,10 @@ _RU_NAME_DROPPED = {"льв": "лев", "павл": "павел", "любв": "�
 # Ukrainian and Belarusian case endings with a letter Russian does not write, so no Russian word has them (0.33.1):
 # «Оксані», «Марії», «Алесі» (dative, locative), «Петрові», «Андрієві», «Андрієм», «Марією». «Петра», «Оксану»,
 # «Оксаною» are read by the Russian endings above.
+# Before «-і» Ukrainian changes г, к, х to з, ц, с (0.35.3): «Ользі», «Наталці», «Луці», «Солосі» of «Ольга», «Наталка»,
+# «Лука», «Солоха». Not the Belarusian «-зе», «-цэ», «-се» («Вользе»): Russian names end so too, «Лизе», «Мусе».
 _UK_BE_NAME_CASES = (("ові", ("", "о")), ("еві", ("", "ь")), ("єві", ("й",)), ("єм", ("й",)), ("єю", ("я",)),
-                     ("ї", ("я",)), ("і", ("а", "я", "")))
+                     ("ї", ("я",)), ("зі", ("га",)), ("ці", ("ка",)), ("сі", ("ха",)), ("і", ("а", "я", "")))
 
 
 @lru_cache(maxsize=65536)

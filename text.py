@@ -1208,6 +1208,17 @@ def _undotted(written: str, langs: tuple[str, ...]) -> frozenset:
 # each time, already one stem for Snowball.
 _RU_J_FORM = re.compile("^(.{2,}?[аеоу])(?:й|я|ю|ем|ём|е|и|ям|ями|ях|ей|ею)$")
 
+# A word keeps its own form among its keys, and Snowball keeps a vowel in the stem of some words: «Китай» -> «кита»,
+# «сарай» -> «сара», «делаю» -> «дела», «менять» -> «меня», «летает» -> «лета». Spelled like a case form of another
+# word, that stem met it at full strength: a question about China a fact about a whale («кита»), a shed the name
+# «Сара», and a fact with «Сарай» was linked to the person (2026-12-03). A Russian form ending in a vowel that
+# Snowball takes off («кита» -> «кит», «сара» -> «сар», «лета» -> «лет») is therefore not a key of its own: its stem
+# joins its forms, and the same word is still found as written (Term.match: the bag, FTS5: the exact word). Forms
+# ending in a consonant keep it: there it is what joins a first form cut too short («режим» -> «реж», «режиме» ->
+# «режим»; «диван», «визит», «Иванов» / «Иванова»). Nor when the stem is shorter than _MIN_STEM or a function word:
+# plain Russian text drops such a stem (_keys, determined=False), and «Аня» would have no key at all.
+_RU_VOWELS = frozenset("аеёиоуыэюя")
+
 
 @lru_cache(maxsize=65536)
 def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool = True) -> frozenset:
@@ -1229,6 +1240,10 @@ def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool
             keys.add(possessive)
         if written:
             keys |= _native_keys(written, lang)
+    if "ru" in langs and word[-1] in _RU_VOWELS:  # «кита» is not met by the stem of «Китай» (_RU_VOWELS)
+        ru = stem(word, "ru")
+        if ru != word and len(ru) >= _MIN_STEM and ru not in STOP["ru"] and all(stem(word, lng) != word for lng in langs):
+            keys.discard(word)
     if written and _KEPT.search(written) and _NATIVE.isdisjoint(langs):
         keys |= _undotted(written, langs)  # a _NATIVE language in langs added these through _native_keys
     if "am" in langs:

@@ -145,6 +145,83 @@ def test_an_address_with_a_query_counts_too(provider):  # Codex, #169: "?", "=" 
     assert "«https://example.com/report?period=week&view=full»" in _refused(provider, keep, copy)
 
 
+# Found by the review of the same guard in holographic-memory (PR #10, Codex and Fable), all silent in 0.34.0.
+@pytest.mark.parametrize("keep_text, copy_text, lost", [
+    ("Созвон в 10:30", "Созвон в 10:00", "10:00"),  # ":00" is a time of its own, not a bare 10 inside 10:30
+    ("Встреча 02.12.2026 в офисе", "Встреча в офисе в 12", "12"),  # a part of a date is not a number said
+    ("Сервер 10.0.0.5", "5 серверов", "5"),  # nor a part of an address
+    ("Running version 2.15", "Running version 15", "15"),  # nor the tail of a version
+    ("Бэкапы на диске", "Бэкапы на /hdd10, хранить 1 копию", "1"),  # "1" is not hidden by the "1" inside /hdd10
+    ("Логи лежат в папке", "Логи лежат в /var/log", "/var/log"),  # a path without digits
+    ("Бэкапы лежат на сервере", "Бэкапы лежат на build.example.org", "build.example.org"),  # a host without digits
+    ("Проект лежит в документах", r"Проект лежит в C:\Users\passo\Documents\mafia", r"c:\users\passo\documents\mafia"),
+    ("Конфиг лежит в документах", r"Конфиг лежит в Documents\Hermes", r"documents\hermes"),  # a Windows path
+    ("会議は3時", "会議は４時", "4"),  # full-width digits
+    ("ราคา 500 บาท", "ราคา ๖๐๐ บาท", "600"),  # Thai digits
+    ("Тест при 5 градусах", "Тест при -5 градусах", "-5"),  # a sign
+    ("Тест при 5 градусах", "Тест при −5 градусах", "-5"),  # the minus sign itself
+])
+def test_details_the_first_guard_let_go(provider, keep_text, copy_text, lost):
+    keep = _add(provider, keep_text)
+    copy = _add(provider, copy_text)
+    assert f"«{lost}»" in _refused(provider, keep, copy)
+
+
+def test_a_traditional_negation_character_counts(provider):
+    keep = _add(provider, "我吃辣")
+    copy = _add(provider, "我沒吃辣")
+    assert "negation" in _refused(provider, keep, copy)
+
+
+def test_a_number_written_as_a_word_is_not_read_so_the_merge_is_refused(provider):
+    """Known limit, intended direction: "seven" is not read as 7, so "at 7 am" is a detail the keep does not say in
+    digits. A refusal, never a silent loss; the refusal names accept_loss for a keep that says it in other words."""
+    keep = _add(provider, "The bakery opens at seven")
+    copy = _add(provider, "The bakery opens at 7 am")
+    assert "«7»" in _refused(provider, keep, copy)
+
+
+def test_a_huge_number_is_a_detail_not_a_crash():
+    """A fact holds at most 1000 characters here, but the check reads any two texts: a run of digits past Python's
+    int() limit for text (4300) is a detail like any other, not a ValueError."""
+    from hermes_plugin_holographic.text import merge_loss
+
+    huge = "1" * 4301
+    assert merge_loss("Номер заказа у поставщика есть", "Номер заказа у поставщика " + huge)["details"] == [huge]
+
+
+def test_the_store_counts_only_true_as_accept_loss(provider):
+    from hermes_plugin_holographic.history import DetailsLost
+
+    keep = _add(provider, "Маша любит острое")
+    copy = _add(provider, "Маша не любит острое")
+    for loose in ("false", "true", 1):
+        with pytest.raises(DetailsLost):
+            provider._store.merge_facts(keep, [copy], accept_loss=loose)
+
+
+def test_the_keyword_join_runs_only_for_a_merge_that_happens(provider):
+    from hermes_plugin_holographic.history import ChangedSince, DetailsLost
+
+    store = provider._store
+    keep = _add(provider, "День рождения Андрея в мае")
+    copy = _add(provider, "Андрей родился 9 мая")
+    calls = []
+
+    def tags(keep_tags, copy_tags):
+        calls.append(copy_tags)
+        return None
+
+    stale = {keep: store._current_version(keep)["version_id"] - 1}
+    with pytest.raises(ChangedSince):
+        store.merge_facts(keep, [copy], tags=tags, expect=stale)
+    with pytest.raises(DetailsLost):
+        store.merge_facts(keep, [copy], tags=tags)
+    assert calls == []
+    store.merge_facts(keep, [copy], tags=tags, accept_loss=True)
+    assert len(calls) == 1
+
+
 # -- merged: no detail leaves the present -----------------------------------------------------------------------------
 
 @pytest.mark.parametrize("keep_text, copy_text", [
@@ -160,6 +237,13 @@ def test_an_address_with_a_query_counts_too(provider):  # Codex, #169: "?", "=" 
     ("Дома есть беспроводной интернет", "Дома wi-fi, т.е. беспроводной интернет"),  # no digits: not a detail
     ("У Лейлы 3 кошки", "У Лейлы ۳ кошки"),  # the same digit in another script
     ("Маша не ест мясо", "Мясо Маша не ест"),  # the same negation on both sides
+    ("Созвон в 10:30", "Созвон в 10"),  # the hour is the first number of the time that stays
+    ("Running version 2.15", "Running version 2"),
+    ("Андрей родился 09.05.1990", "Андрей родился 9 мая"),  # the day is the date's first number
+    ("Отпуск 21–23 мая", "Отпуск 21-23 мая"),  # an en dash and a hyphen are the same range
+    ("Limit is 90 km per hour", "Limit is 90 km/h"),  # a unit with a slash is no path
+    ("Ok, and/or later", "Later, and/or ok"),
+    ("Мерж в 9:00", "Мерж в ９:００"),  # the same time in full-width digits
 ])
 def test_an_honest_merge_still_goes_through(provider, keep_text, copy_text):
     keep = _add(provider, keep_text)

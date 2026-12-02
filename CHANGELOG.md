@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.35.0 — 2026-12-02
 
 ### Changed
 - Before a turn, a keyword alone no longer recalls a fact. When the message meets a fact only in its keywords, not in

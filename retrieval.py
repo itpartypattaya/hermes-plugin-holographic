@@ -18,7 +18,7 @@ from .graph import GRAPH_MAX_ENTITY_DEGREE, GRAPH_NEIGHBOUR_CAP
 from . import text as _text
 from .embeddings import Meaning, VectorIndex
 from .history import CLOSED, error_kind, version_state
-from .text import (CJK_NEGATORS, CLAIM_WORDS, CONTRASTIVE, NEGATORS, UNSEGMENTED, analyze, content_chars,
+from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_chars, contrastive, negators,
                    content_keys, content_stems, gram_coverage, is_chinese, is_greeting, is_sea, name_forms, name_lemmas,
                    query_grams, query_terms, question_parts, run_grams, soft_jaccard, soft_overlap, words,
                    zh_char_text)
@@ -1271,7 +1271,9 @@ class FactRetriever:
         (word and stems); unsegmented text (Chinese, Thai) by its characters, which is what a short claim shares with
         a contradicting one."""
         claim, negated, contrast = [], False, False
-        for word in analyze(text).words:
+        a = analyze(text)
+        negs, contrasts = negators(a), contrastive(a)  # with those of the text's language ("ei", "aga" in Estonian)
+        for word in a.words:
             w = word.text
             if w in entity_words:
                 continue
@@ -1288,9 +1290,9 @@ class FactRetriever:
                         negated = negated or not contrast
                     elif ch.isalnum():
                         claim.append(frozenset({ch}))
-            elif w in CONTRASTIVE:  # "likes cats but not dogs": the negation is another clause's
+            elif w in contrasts:  # "likes cats but not dogs": the negation is another clause's
                 contrast = True
-            elif w in NEGATORS:
+            elif w in negs:
                 negated = negated or not contrast
             elif not word.stop or w in CLAIM_WORDS:  # "with" / "without" sugar is the claim
                 claim.append(word.keys - word.forms if word.forms else word.keys)  # a case-form group: recall only

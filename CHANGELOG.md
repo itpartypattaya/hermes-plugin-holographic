@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Estonian (issue #170): Snowball's Estonian stemmer (snowballstemmer 3.0 or newer; without it Estonian words compare
+  as written), Estonian function words (stopwords-iso, MIT, plus the issue's list), and the language told by them: a
+  word of Estonian's own, or two different ones it shares with other languages while English has fewer (`Ta on
+  kodus`), or `õ` in text of no other language. `kõik`, `nüüd`, `väga`, `või`, `ära` vote only as written (folded,
+  they are Portuguese `vaga`, Turkish `ara`, Italian `voi`); `ka` (too) does not vote, being Somali and Hausa. A stem
+  of fewer than four letters is no key (`Tartu` is not `tar`). Measured on FLORES-200 devtest and UD Estonian-EWT
+  (`tools/et_fi_probe.py`, thresholds committed before any run: `results/2026-12-et-fi/README.md`): Estonian is told
+  alone in 68 % of sentences, among tied languages in 81 % (was 0); no other language moved in more than 1 sentence of
+  1,012, nor in more than 0.2 % of four-word spans. Not covered: a case form does not find the
+  nominative of a fact (`hambaarstiga` / `hambaarst`; Snowball keeps the stem vowel): a key without it was measured
+  and dropped (+1 pp found, +2.2 pp false recall against the committed 5 and 1); compounds are not split.
+
+### Changed
+- Negations that are other words in other languages count only in text told to be in their language: French `ne`
+  (Italian "of it", Turkish "what", Hausa "is") and the Estonian `ei`, `pole` (Polish "field"), `ära`, `mitte`
+  (German "middle"), with the contrasts `aga`, `kuid`, `vaid`. A merge tells the two texts' language together, so
+  `Auto on garaažis` / `Auto pole garaažis` is a negation lost. On FLORES-200 devtest 8 Italian, 8 Turkish and 177 Hausa
+  sentences of 1,012 are no longer read as negated; French is unchanged.
+
 ## 0.35.0 — 2026-12-02
 
 ### Changed

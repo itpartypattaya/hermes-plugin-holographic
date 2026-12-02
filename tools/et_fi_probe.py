@@ -13,7 +13,8 @@ Run (the venv has snowballstemmer and numpy), once on the baseline tree and once
 
 dump:    Analysis.langs (Latin) or Analysis.cyrillic of every FLORES sentence and four-word span of every language,
          of every short phrase (tools/et_fi_short.tsv); the share of et / fi tokens whose stem is shorter than four
-         letters; capitalised tokens not at a sentence start dropped as function words (M1, M1-short, M4).
+         letters; capitalised tokens not at a sentence start (nor after . ! ? :) dropped as function words (M1,
+         M1-short, M4).
 compare: per language, sentences and spans whose languages changed; short phrases of the old languages that gained
          et or fi; fi read as et and et as fi.
 forms:   M2. A store of UD test sentences; a query is four words of a stored sentence with one noun replaced by
@@ -58,7 +59,9 @@ def stems_and_names(t, sents: list[str]) -> dict:
                 short += len(w.stem) < 4
         tokens = s.split()
         dropped = {w.text for w in a.words if w.stop}
-        for tok in tokens[1:]:
+        for before, tok in zip(tokens, tokens[1:]):
+            if before.rstrip("\"'»”)]").endswith((".", "!", "?", ":")):
+                continue  # a second sentence of the line starts here: "See", "Kui" are no names
             tok = tok.strip(ap_punct())
             if tok[:1].isupper() and tok.isalpha():
                 names += 1
@@ -136,6 +139,10 @@ def conllu(path: Path) -> list[list[tuple[str, str, str, str]]]:
 def forms(args) -> dict:
     ap.ROOT = args.root
     t, store_mod, retr_mod = ap.load_plugin()
+    for item in args.set:  # a switch of text.py, e.g. _ET_MIN_STEM=3, to measure one change at a time
+        name, value = item.split("=", 1)
+        setattr(t, name, int(value))
+    n = args.window
     rep = {}
     for lang, repo in UD.items():
         files = sorted(args.ud.glob(f"{repo}__*.conllu"))
@@ -160,8 +167,8 @@ def forms(args) -> dict:
                 nominative = "Case=Nom" in feats and "Number=Sing" in feats
                 pick = sorted(others)[i % len(others)]
                 oblique = "Case=Nom" not in lemma_forms[lemma.lower()][pick]
-                lo = max(0, min(j - 1, len(words) - 4))
-                window = words[lo:lo + 4]
+                lo = max(0, min(j - 1, len(words) - n))
+                window = words[lo:lo + n]
                 window[j - lo] = pick
                 queries.append((i, " ".join(window), "obl->nom" if nominative and oblique else "other"))
                 break  # one query per sentence: the first noun with another form
@@ -185,9 +192,13 @@ def forms(args) -> dict:
                     e["n"] += 1
                     e["r@1"] += bool(got) and got[0] == ids[i]
                     e["r@5"] += ids[i] in got
+                if args.detail:
+                    res.setdefault("queries", []).append([q, direction, got.index(ids[i]) + 1 if ids[i] in got else 0])
             false = sum(bool(r.relevant(q, r.search(q, limit=10, min_trust=0.0))) for _, q, _ in absent_q)
             store.close() if hasattr(store, "close") else None
-        for e in res.values():
+        for key, e in res.items():
+            if key == "queries":
+                continue
             e["r@1"], e["r@5"] = round(e["r@1"] / max(e["n"], 1), 4), round(e["r@5"] / max(e["n"], 1), 4)
         res["false"] = {"n": len(absent_q), "share": round(false / max(len(absent_q), 1), 4)}
         rep[lang] = res
@@ -206,6 +217,9 @@ def main() -> None:
     f.add_argument("--root", type=Path, required=True)
     f.add_argument("--ud", type=Path, required=True)
     f.add_argument("--out", type=Path, required=True)
+    f.add_argument("--set", action="append", default=[], metavar="NAME=INT")
+    f.add_argument("--window", type=int, default=4, help="words in a query (4: the measure of the thresholds)")
+    f.add_argument("--detail", action="store_true", help="also every query with the rank of its sentence (0: missed)")
     c = sub.add_parser("compare")
     c.add_argument("base", type=Path)
     c.add_argument("branch", type=Path)

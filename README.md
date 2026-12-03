@@ -1,5 +1,11 @@
 # Holographic Memory Provider
 
+[![Hermes Agent: Plugin](https://img.shields.io/badge/Hermes%20Agent-Plugin-purple)](https://github.com/NousResearch/hermes-agent)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+[![Hermes: v0.21.7+](https://img.shields.io/badge/Hermes-v0.21.7%2B-green)](#install)
+[![Tests](https://github.com/itpartypattaya/hermes-plugin-holographic/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/itpartypattaya/hermes-plugin-holographic/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/itpartypattaya/hermes-plugin-holographic)](https://github.com/itpartypattaya/hermes-plugin-holographic/releases/latest)
+
 Local memory provider for [Hermes Agent](https://github.com/NousResearch/hermes-agent): a SQLite fact store with
 FTS5 search, trust scoring, entity resolution and HRR (holographic reduced representation) retrieval. By default
 everything stays on your machine: no API key, no network, no model calls. [Search by

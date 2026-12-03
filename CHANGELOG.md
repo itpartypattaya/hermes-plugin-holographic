@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.36.1 — 2026-12-03
 
-The limits 0.36.0 left for Finnish and Estonian, worked on one by one (the code and the README call this 0.36.1).
+The limits 0.36.0 left for Finnish and Estonian, worked on one by one.
 Measured with the tools and thresholds of 0.36.0: `results/2026-12-et-fi/finnish.md`,
 `results/2026-12-et-fi/estonian-limits.md`.
 

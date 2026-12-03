@@ -45,9 +45,21 @@ def _recalled(store, query):
     "Äitini nimi on Liisa.",
     "Minulla on huomenna hammaslääkäri.",
     "Mikä on opettajan nimi?",
+    # 0.36.1: no ä or ö and no function word, told by a word that stays a word ("huomenna", "paljon": _VOTE_ONLY)
+    "Tuletko huomenna?", "Kiitos paljon!", "Soitan sitten kotona.",
+    # ... and two different words Finnish shares with other languages, where none of those has as many
+    "Ei se löydy.", "Se ei ole totta.",
+    # beside a Turkish word ("en", "ne", "sen") ö still counts in a shape Turkish does not write
+    "En syö lihaa.", "Sen työ on tärkeää.",
 ])
 def test_finnish_text_is_finnish(text):
     assert analyze(text).langs == ("fi",)
+
+
+def test_the_words_that_tell_finnish_stay_words():
+    """"huomenna" (tomorrow) tells the language and is still what the question asks about."""
+    a = analyze("Tuletko huomenna?")
+    assert a.langs == ("fi",) and not any(w.stop for w in a.words)
 
 
 @pytest.mark.parametrize("text", [
@@ -64,6 +76,10 @@ def test_finnish_text_is_finnish(text):
     "Televizyon haberleri santralden yükselen beyaz dumanı gösteriyor.",
     "Polisleri, 150 metre ileride bulunan siyah Oldsmobile Intrigue marka arabasına yönlendirdi.",
     "se westelike en noordelike", "te laat en slaag", "touristique en Afrique et", "se réunir en fonction",
+    # 0.36.1: Turkish questions with "ne" (what), "sen" (you), "en" (most) and a word with ö, but none of ı ş ğ ç ü
+    "Ne söyledi?", "Sen ne söyledin?", "Ne önerirsin?", "En önemli konu ne?", "Ne göndereyim?", "Köpek ne yedi?",
+    # German "ja" beside words with ö and ä; a painter's name that is a Finnish word ("monet", many)
+    "Ja, schöne Mädchen", "Claude Monet et Renoir",
 ])
 def test_text_of_another_language_is_not_finnish(text):
     assert "fi" not in analyze(text).langs
@@ -131,13 +147,14 @@ def test_finnish_small_talk_recalls_nothing(store, query):
 # "eivät". "en" and "et" are French and Spanish words, so they count only in Finnish text; "ne" (they) is no negation
 # there, as it is in French.
 
-_SHORT_UNMARKED = ("known limit: a short Finnish text with no ä or ö and no function word of Finnish's own is not told "
-                   "Finnish, so its negation is read by the languages it is told in")
-
-
 @pytest.mark.parametrize("keep, copy", [
-    pytest.param("Juon kahvia aamulla.", "En juo kahvia aamulla.",
-                 marks=pytest.mark.xfail(strict=True, reason=_SHORT_UNMARKED)),
+    # 0.36.1: no ä or ö, no word and no ending that tells Finnish; the verb does ("juon" / "en juo", "juot" / "et juo")
+    ("Juon kahvia aamulla.", "En juo kahvia aamulla."),
+    ("Juon kahvia", "En juo kahvia"),
+    ("En juo kahvia", "Juon kahvia"),
+    ("Juot kahvia.", "Et juo kahvia."),
+    ("Asun Tampereella.", "En asu Tampereella."),
+    ("Luen kirjaa iltaisin.", "En koskaan lue kirjaa iltaisin."),
     ("Pidän kahvista.", "En pidä kahvista."),
     ("Matti juo kahvia.", "Matti ei juo kahvia."),
     ("Liisa asuu Helsingissä.", "Liisa ei asu Helsingissä."),
@@ -154,3 +171,38 @@ def test_a_finnish_negation_is_a_negation(keep, copy):
 def test_finnish_ne_is_no_negation():
     """Finnish by its endings: -vat (they), -ssa (in)."""
     assert not merge_loss("Ne asuvat Oulussa.", "Lapset asuvat Oulussa.")["negation"]
+
+
+@pytest.mark.parametrize("keep, copy", [
+    ("Vivo en Madrid.", "Vivo Madrid."),  # Spanish "en" (in)
+    ("En casa Ana come pizza.", "Los niños comen pizza."),  # "come" / "comen" as "juo" / "juon", in text told Spanish
+    ("Pierre et Marie", "Pierre Marie"),  # French "et" (and)
+    ("Jan en Piet komen morgen.", "Jan en Piet komen."),  # Dutch "en" (and) in both
+])
+def test_en_and_et_of_other_languages_are_no_negation(keep, copy):
+    """Guards of the rule above (they hold without it too): "en" and "et" negate only by the verb's person, and
+    only where the pair without the word is told no language."""
+    assert not merge_loss(keep, copy)["negation"]
+
+
+# -- what Snowball's Finnish gets wrong (0.36.1, text._fi_stems) -------------------------------------------------------
+
+def test_a_child_is_not_lapland(store):
+    """Snowball read "lapsi" (child) as "lap" + "-si" (your): the stem of "Lapissa" (in Lapland)."""
+    store.add_fact("Viime kesänä kävimme Lapissa.")
+    store.add_fact("Mummo sai uuden puhelimen joululahjaksi.")
+    assert _recalled(store, "Milloin lapsi syntyi?") == []
+
+
+@pytest.mark.parametrize("fact, query", [
+    ("Lapsen syntymäpäivä on toukokuussa.", "Milloin lapsi on syntynyt?"),  # "lapsi" was "lap", "lapsen" is "laps"
+    ("Veitsen terä on tylsä.", "Missä veitsi on?"),  # "veitsi" was "veit", "veitsen" is "veits"
+    ("Pankin vieressä on hyvä kahvila.", "Missä pankki on?"),  # "pankin" was "pan" + "-kin" (too)
+    ("Vanhan pyörän myin eilen.", "Onko se vanha?"),  # "vanhan" was "van" + "-han"
+    ("Ihmisten määrä kasvaa täällä.", "Mitä ihmiset tekevät?"),  # "ihmisten" was "ihmist", "ihmiset" is "ihmis"
+])
+def test_a_finnish_form_snowball_misreads_finds_the_fact(store, fact, query):
+    store.add_fact(fact)
+    store.add_fact("Mummo sai uuden puhelimen joululahjaksi.")
+    store.add_fact("Kirjasto on suljettu maanantaisin.")
+    assert _found(store, query)[:1] == [fact]

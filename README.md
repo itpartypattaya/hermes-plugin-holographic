@@ -156,7 +156,7 @@ risk: [docs/two-topics.md](docs/two-topics.md).
 | Tool | Description |
 |------|-------------|
 | `fact_store` | add, search, probe, related, reason, contradict, change, end, correct, revert, merge, forget, history, update, remove, list, stats, export, review, entities, alias, rename, delete_entity, split, rebuild_entities, enrich |
-| `fact_feedback` | Rate a fact helpful or unhelpful (moves its trust score), or record that the person confirmed it (0.15.0) |
+| `fact_feedback` | Rate a fact helpful or unhelpful (moves its trust score and counts the vote: `helpful_count`, `unhelpful_count` since 0.37.0), or record that the person confirmed it (0.15.0) |
 
 - **search**: keyword candidates in any word form (`Маши` finds `Маша`, `deploys` finds `deploy`, `kucingnya` finds
   `kucing`; see [Languages](#languages)), reranked by word overlap and HRR similarity, weighted by trust.
@@ -213,7 +213,8 @@ risk: [docs/two-topics.md](docs/two-topics.md).
   something says, but recall leaves it out too (0.14.3): in the prompt it reads the same as the bare instruction.
 - **stats** (what is stored and how much of it was ever recalled; `recall_error` while recall before a turn fails, so a
   broken store does not pass for one with nothing relevant), **export** (Markdown view), **review**
-  (clean-up candidates: low trust, never recalled for 60 days, near-duplicates), **enrich** (facts without keywords,
+  (clean-up candidates: low trust, never recalled for 60 days, near-duplicates; a low-trust fact's reason names the
+  unhelpful votes counted on it, 0.37.0), **enrich** (facts without keywords,
   most recalled first, to give keywords with `update`).
 - **entities** lists names with their aliases, fact counts and standing (0.16.0): `established` when someone named
   it (`entities=[...]`, `alias`, `rename`) or two or more facts name it, `provisional` when the rules below guessed it
@@ -1469,6 +1470,11 @@ id without the merge-day clip. Releases before 0.15.0 do not check the schema: t
 copy's text they add again is a second fact, not folded back. The schema mark is per file, so with `scope: user`,
 `chat` or `thread` a merge in one file does not lock the others. See
 [docs/history.md](docs/history.md#migration-and-older-versions-on-the-same-file).
+
+0.37.0 adds `facts.unhelpful_count` (default 0), added by a writer's open. Older releases read and write the file as
+before, but do not keep the count: their unhelpful votes are not counted, a merge they make drops the copies' votes,
+and a change of text they make leaves the old text's votes on the new one. A reader of a file no writer of 0.37.0 has
+opened yet reviews it without counts.
 
 ## Development
 

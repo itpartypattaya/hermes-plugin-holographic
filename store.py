@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS facts (
     trust_score     REAL DEFAULT 0.5,
     retrieval_count INTEGER DEFAULT 0,
     helpful_count   INTEGER DEFAULT 0,
+    unhelpful_count INTEGER DEFAULT 0,
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     hrr_vector      BLOB
@@ -268,6 +269,9 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
                 self._conn.execute("ALTER TABLE fact_versions ADD COLUMN src_origin TEXT")
             self._entry.pop("source_columns", None)
             self._conn.execute("DELETE FROM fact_confirmations WHERE fact_id NOT IN (SELECT fact_id FROM fact_versions)")
+            if "unhelpful_count" not in {r[1] for r in self._conn.execute("PRAGMA table_info(facts)")}:
+                # 0.37.0 (#159): unhelpful votes are counted from here on; a 0 means none since then
+                self._conn.execute("ALTER TABLE facts ADD COLUMN unhelpful_count INTEGER DEFAULT 0")
             if "name_key" not in {r[1] for r in self._conn.execute("PRAGMA table_info(entities)")}:
                 self._conn.execute("ALTER TABLE entities ADD COLUMN name_key TEXT")
             # Aliases an older version deleted the entity of, or that point nowhere: drop before anything resolves them.
@@ -464,7 +468,8 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
             changes = {col: val for col, val in {
                 "content": content, "tags": tags, "category": category,
                 "trust_score": _clamp_trust(base + (trust_delta or 0.0)) if trust_delta is not None or new_claim else None,
-                "helpful_count": 0 if new_claim else None, "retrieval_count": 0 if new_claim else None,
+                "helpful_count": 0 if new_claim else None, "unhelpful_count": 0 if new_claim else None,
+                "retrieval_count": 0 if new_claim else None,
             }.items() if val is not None}
             if new_claim:
                 self._drop_confirmations(fact_id)
@@ -528,7 +533,7 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
         sets = ["content = ?", "category = ?", "tags = ?", "updated_at = CURRENT_TIMESTAMP"]
         params: list = [content, category or "general", tags or ""]
         if reset_trust:  # *trust*, when given, is where it starts over (its origin's, 0.15.0)
-            sets += ["trust_score = ?", "helpful_count = 0", "retrieval_count = 0"]
+            sets += ["trust_score = ?", "helpful_count = 0", "unhelpful_count = 0", "retrieval_count = 0"]
             params.append(self.default_trust if trust is None else _clamp_trust(trust))
         elif trust is not None:
             sets.append("trust_score = ?")
@@ -699,21 +704,24 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
                 self._conn.execute(f"PRAGMA busy_timeout = {int(timeout)}")
 
     def record_feedback(self, fact_id: int, helpful: bool) -> dict:
-        """Adjust trust asymmetrically: helpful -> +0.05 and helpful_count += 1; unhelpful -> -0.10.
-        Returns {fact_id, old_trust, new_trust, helpful_count}. Raises KeyError if fact_id is unknown.
+        """Adjust trust asymmetrically: helpful -> +0.05 and helpful_count += 1; unhelpful -> -0.10 and
+        unhelpful_count += 1 (0.37.0, #159: counted since the column was added).
+        Returns {fact_id, old_trust, new_trust, helpful_count, unhelpful_count}. Raises KeyError if fact_id is unknown.
 
         ``updated_at`` stays: a vote on a fact is not a change of it (until 0.22.2 it was stamped, and an old fact
         marked unhelpful came out "younger" for temporal decay and "recently changed")."""
         with self._tx():
-            row = self._one("SELECT fact_id, trust_score, helpful_count FROM facts WHERE fact_id = ?", (fact_id,))
+            row = self._one("SELECT fact_id, trust_score, helpful_count, unhelpful_count FROM facts WHERE fact_id = ?",
+                            (fact_id,))
             if row is None:
                 raise NotFound(f"fact_id {fact_id} not found")
             old_trust: float = row["trust_score"]
             new_trust = _clamp_trust(old_trust + (_HELPFUL_DELTA if helpful else _UNHELPFUL_DELTA))
-            increment = 1 if helpful else 0
-            self._write("UPDATE facts SET trust_score = ?, helpful_count = helpful_count + ? WHERE fact_id = ?",
-                        (new_trust, increment, fact_id))
-            return {"fact_id": fact_id, "old_trust": old_trust, "new_trust": new_trust, "helpful_count": row["helpful_count"] + increment}
+            up, down = (1, 0) if helpful else (0, 1)
+            self._write("UPDATE facts SET trust_score = ?, helpful_count = helpful_count + ?, "
+                        "unhelpful_count = unhelpful_count + ? WHERE fact_id = ?", (new_trust, up, down, fact_id))
+            return {"fact_id": fact_id, "old_trust": old_trust, "new_trust": new_trust,
+                    "helpful_count": row["helpful_count"] + up, "unhelpful_count": (row["unhelpful_count"] or 0) + down}
 
     def entity_rules(self) -> int:
         """The extraction rules the store's entity index was built with (1: before 0.16.0, which recorded none)."""

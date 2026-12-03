@@ -209,7 +209,9 @@ _AS_OF_SOURCE_PLAIN = _AS_OF_TEMPLATE.format(merged="", join="", gone="")
 # else in a row (a column left by another program) is not ours and never reaches a result (_fact_row).
 _AS_OF_EXTRA = ("version_id", "seq", "status", "valid_from", "valid_to", "valid_to_exact", "recorded_on", "merged_at",
                 "merged_into")
-_ROW_KEYS = frozenset([c.strip() for c in _FACT_COLUMNS.split(",")] + ["hrr_vector", "fts_rank_raw", *_AS_OF_EXTRA])
+# unhelpful_count (0.37.0) is ours but not in _FACT_COLUMNS: a reader of a file no 0.37.0 writer migrated has none
+_ROW_KEYS = frozenset([c.strip() for c in _FACT_COLUMNS.split(",")] + ["unhelpful_count", "hrr_vector",
+                                                                        "fts_rank_raw", *_AS_OF_EXTRA])
 
 
 def _shift(sim: float) -> float:
@@ -1419,17 +1421,22 @@ class FactRetriever:
 
         Low trust is below *min_trust*, the floor recall uses (`trust_score >= min_trust`): the provider passes its
         min_trust_threshold, so at that floor the low-trust list is exactly what recall skips (#159; a literal 0.3 left
-        a raised threshold's evictions unlisted). A caller's own *min_trust* moves the line for that call only. "Below the recall floor", not "rated unhelpful": no vote is recorded, and a
-        fact can be stored low."""
+        a raised threshold's evictions unlisted). A caller's own *min_trust* moves the line for that call only. The reason
+        names the unhelpful votes counted on the fact ("3 unhelpful votes", 0.37.0) and no more: a fact can be stored
+        low, a merge adds its copies' votes, and votes before the count existed were never recorded."""
         out, seen = [], set()
         def add(fact, reason):
             if fact["fact_id"] not in seen:
                 seen.add(fact["fact_id"])
                 out.append({"fact_id": fact["fact_id"], "content": fact["content"], "trust_score": fact["trust_score"],
                             "retrieval_count": fact["retrieval_count"], "reason": reason})
-        for fact in self.store.read(f"SELECT {_FACT_COLUMNS} FROM facts WHERE trust_score < ? ORDER BY trust_score LIMIT ?",
-                                    (min_trust, limit)):
-            add(dict(fact), "low trust (below the recall floor)")
+        # A reader of a file an older release wrote, never migrated (a subagent, the memory map), has no vote count
+        counted = "unhelpful_count" in {r[1] for r in self.store.read("PRAGMA table_info(facts)")}
+        for fact in self.store.read(f"SELECT {_FACT_COLUMNS}{', unhelpful_count' if counted else ''} FROM facts "
+                                    "WHERE trust_score < ? ORDER BY trust_score LIMIT ?", (min_trust, limit)):
+            votes = int(fact["unhelpful_count"] or 0) if counted else 0
+            add(dict(fact), f"low trust (below the recall floor; {votes} unhelpful vote{'' if votes == 1 else 's'})"
+                if votes else "low trust (below the recall floor)")
         for fact in self.store.read(
                 f"SELECT {_FACT_COLUMNS} FROM facts WHERE retrieval_count = 0 AND julianday('now') - julianday(created_at) > ? "
                 "ORDER BY created_at LIMIT ?", (stale_days, limit)):

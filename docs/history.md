@@ -87,7 +87,7 @@ undone text named it and the restored one does not.
 `merge {fact_id: <keep>, from: [ids], keywords?, expect?}` is for duplicates, where `forget` was the only tool and
 took the copy's history and the person's confirmations with it. The keep is not touched as a claim: its text, trust,
 origin, category and user tags stay; its keywords are joined with the copies' (or replaced by the list given) and
-the group's `retrieval_count` / `helpful_count` are added once. Each copy keeps its versions, sources and
+the group's `retrieval_count` / `helpful_count` / `unhelpful_count` are added once. Each copy keeps its versions, sources and
 confirmations under its own id; `history {keep}` lists them under `merged_from`, `history {copy}` answers
 `merged_into`. A copy's last text answers `exists` with the keep when it is added, changed into or resumed again
 and auto-extraction skips it — only while the keep is still at the version it had at the merge (`into_version_id`);

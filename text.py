@@ -79,6 +79,9 @@ _DERIV_WEIGHT = 0.6  # a same-root word or a shorter shared beginning counts thi
 _ET_MIN_STEM = 4  # Estonian stems shorter than this are no keys ("Tartu" / "tar", "Narva" / "nar")
 _ET_NE = 1  # Estonian: a stem in "-se" also searches the index for the form in "-ne" (_keys)
 _ET_ROOTS = 1  # Estonian: the stem without its last vowel is a same-root key (word_roots)
+_ET_DETECT = 1  # Estonian: "kas", õ, üü and verb endings beside a function word tell the language (_ET_OWN_LETTERS)
+_ET_FIRST = 1  # Estonian: a case form meets the first form it may belong to, as a whole word (_et_first)
+_FI_STEMS = 1  # Finnish: the stems of the readings Snowball misses are keys too ("pankin" / "pank", _fi_stems)
 
 # -- scripts and folding -----------------------------------------------------------------------------------------
 
@@ -119,7 +122,8 @@ _SCRIPT_LANGS = {"cyrillic": ("ru",), "arabic": ("ar",), "devanagari": ("hi",), 
 # text without one is not stemmed or read in them.
 # Estonian (0.36.0) is told by its function words too (see _ET_SHARED), and a text of no known language that has õ is
 # stemmed in it as well: õ is Estonian's own letter among these languages (Portuguese writes it in "põe", "ações", but
-# Portuguese text is told by its words). Snowball's Estonian needs snowballstemmer 3.0.
+# Portuguese text is told by its words). Snowball's Estonian needs snowballstemmer 3.0. Beside a function word, õ and
+# üü and Estonian's verb endings also tell the language (_ET_OWN_LETTERS, _ET_ENDINGS).
 LATIN = ("en", "es", "fr", "pt", "id", "de", "it", "tr", "pl", "nl", "sw", "ha", "yo", "so", "zu", "af", "et",
          "fi")
 # Latin text of no determined language is stemmed in every language of LATIN but these, which need their own letters
@@ -154,7 +158,9 @@ _AF_ARTICLE = frozenset({"'n", "‘n"})
 # do not vote in text with a Swahili function word, nor in text with an English vote and no Zulu one ("Ukulele tabs
 # and ezines").
 _ZU_PREFIXES = ("uku", "ngo", "nge", "ezi", "izi")
-_SCAN_LATIN = frozenset({"id", "de", "tr", "pl", "nl", "ha"})  # Hausa: hooked letters typed without the hooks
+# Estonian: the weak grade of a stem ("toit" / "toidust", "koht" / "kohas", "vesi" / "vees") hides the case forms from
+# the first form's prefix query; the two meet on the marks of _et_first
+_SCAN_LATIN = frozenset({"id", "de", "tr", "pl", "nl", "ha", "et"})  # Hausa: hooked letters typed without the hooks
 # Languages stemmed as written as well as folded: Snowball reads the letters folding drops (Turkish "çocuğun" is
 # "çocuk", folded "cocugun" stays "cocugu"; Polish "domów" is "dom", "domow" stays), and a word typed without its marks
 # still meets one typed with them through the folded stem.
@@ -497,7 +503,32 @@ _VOTE_ONLY = {"es": _folded("va van vas voy"), "yo": _folded("lo se je fi"), "ha
               "nl": _folded("zich toen tijdens echter terwijl waarbij alleen sinds"),
               "af": _folded("""
     ander slegs sedert dikwels tans behalwe egter altyd sowat almal tydens sonder binne buite sodat alhoewel selfs
-    mekaar verskeie mees eers""")}
+    mekaar verskeie mees eers"""),
+              # Finnish (0.36.1): a short text with no ä or ö and no function word was told no language or another
+              # one ("tuletko huomenna", "kiitos paljon"). By a rule, cleaned by hand: the adverbs, postpositions,
+              # pronoun and auxiliary forms seen ten times or more in UD Finnish-TDT (train and dev), of five letters
+              # or more, without ä or ö, that are no word of FLORES-200 (dev, devtest) in the seventeen other Latin
+              # languages nor of UD Estonian-EWT; names and nouns taken out ("monet" is Monet, "monia" Monia).
+              "fi": _folded("""
+    sitten kuitenkin kaikki hyvin ennen esimerkiksi paljon voidaan erityisesti kuten vuoksi olevan vastaan usein
+    silloin jotain voisi muassa liian mukaisesti aivan samalla kautta koskaan hieman ainakin lopulta jolloin toinen
+    kuitenkaan kerran joskus muiden kiinni voivat sijaan kaiken puolesta oikein takaisin yhden ainoastaan mukana
+    edelleen varmasti varten nopeasti aiemmin kaikkien kukaan saattaa huolimatta silti ensin tahansa pitkin kolmen
+    siten oikeastaan verran takia todella toisaalta samaan kahden uudelleen muutaman paitsi kaikissa oikeasti onkin
+    saakka seuraavasti tosin jossain kaikille melko nykyisin kauan puolestaan kovin viimeksi helposti takana voinut
+    kaikkea jonkin jokin varsin huomattavasti samoin suoraan eilen varsinkin kokonaan harvoin muutama muuten toiseen
+    itselleen jotakin kaikkia jokainen tietenkin kaikista yhteen onneksi kunnes kotona jonkun esille molemmat
+    valitettavasti voitaisiin aikaisemmin ollen kaikkein ilmeisesti kymmenen toiselle paremmin jotenkin esiin
+    tietysti melkein yleisesti voimme mahdollisimman viiden oltava ollaan toistaiseksi jotkut kohtaan kesken
+    kaikkiaan taakse jostain olikin tarpeeksi liikaa hiukan olemaan kunkin lopuksi yksin hiljaa saattoi jokaisen
+    mahdollisesti suhteen ohella voimakkaasti mukanaan ulkopuolelle aluksi tarkemmin toisin tavallisesti varmaan
+    ottamatta lainkaan eteen muihin alkaen ulkopuolella kuulemma tuskin hiljalleen osittain huomenna vihdoin
+    jokaiselle virallisesti jossakin vuosittain olleen muille johdosta joskin joutuu toivottavasti kunnolla ainakaan
+    lailla etenkin aikoo parhaiten voisivat vasten runsaasti kahdeksan muutenkin tuolloin kaikkialla joidenkin
+    muilla hitaasti kaikkiin nojalla kuuden toiset monien kaukana taitaa muutamia muualla tuhansia toista muissa
+    parhaillaan itsekin toisiaan niinku luultavasti tosiaan anteeksi oltiin lienee lyhyesti toisiinsa jatkuvasti
+    eniten monessa nimenomaan mukaansa toistensa olevansa joutuvat kaikesta juurikaan ollenkaan parissa ollessa
+    kahteen asianmukaisesti""")}
 _AM_ONLY, _TI_ONLY = STOP["am"] - STOP["ti"], STOP["ti"] - STOP["am"]
 # Afrikaans words that vote though they are words of Dutch or English too (see _AF_OWN): Dutch function words, and
 # "word", "toe", "sal", "teen" ... They vote, but are no function word where the language is not known.
@@ -528,6 +559,17 @@ _ET_MARKED = frozenset(unicodedata.normalize("NFC", w) for w in "kõik nüüd v�
 # "ka" (too) is a function word of Somali and Hausa, and Zulu "ka-": it votes for none of them as Estonian
 _VOTERS["et"] = _VOTERS["et"] - frozenset(fold(w) for w in _ET_MARKED) - {"ka"}
 _ET_OWN = _VOTERS["et"] - _ET_SHARED
+# Letters only Estonian writes among the languages read here: õ (Portuguese has it before e only: "põe", "ações",
+# "milhões") and üü ("nüüd", "müüa", "üür"). A word with one counts as an Estonian word of its own beside other
+# evidence — a function word (a shared or a weak one too) or a second such word: "kas uks on lukus", "õpetaja nimi on
+# Mari", "võtmed ja sõrmus". One alone is a name as often as not ("Tõnu called", "Jõgeva weather") and decides
+# nothing; the text stays of no known language, stemmed in Estonian among the others (_EVIDENCE).
+_ET_OWN_LETTERS = re.compile("õ(?!e)|üü")
+# The same for a word of six letters or more in an ending only Estonian has: "-nud" and "-vad" of the verb ("lahkunud",
+# "elavad"), "-sid" ("autosid", "ütlesid"), "-takse" ("kasutatakse"), "-jad" ("õpetajad"). FLORES-200, words of five
+# letters or more: 1.6 / 2.4 / 1.7 / 0.7 / 0.3 % of the Estonian ones, at most 0.04 % of another language's. Not "-aks"
+# ("speaks", "breaks"), "-tud" (Spanish "actitud"), "-dega" / "-tega" ("bodega", "Ortega"), "-test" ("latest").
+_ET_ENDINGS = ("nud", "vad", "sid", "takse", "jad")
 # Finnish function words that are function words of languages read before it ("ja", "on", "se", "he", "me", "te",
 # "ne", "en", "et", "kun", "vai", "tuo", "sen") or of Estonian ("ei", "ole"): they vote for Finnish only beside a word
 # of its own, or two different ones together where no language has as many: "en", "se", "te", "et" are French,
@@ -548,6 +590,10 @@ _OPENERS = "([{\"“«"
 _FI_FRONT = re.compile("[äö]")
 _ET_LETTERS = re.compile("[õü]")
 _NOT_FI_LETTERS = re.compile("[õüßışğçñ]")
+_NOT_FI_WORD = re.compile("[bcfqwxz]")  # letters of loanwords only: German "schöne", "Mädchen", Turkish "önce", "söz"
+# ö where Turkish does not write it: after a consonant and y ("syö", "työ", "lyö"), at the end of a word ("tyttö",
+# "lähtö") or doubled ("insinööri"); Turkish has ö in a word's first syllable only ("söyledi", "gördü", "yön")
+_FI_O = re.compile("[^aeiouyäö]yö|ö$|öö")
 _FI_ENDINGS = ("ssa", "sta", "vat")
 _SW_ANY = STOP["sw"]
 # Italian "ve" is weak (Turkish "and"), but before a clitic it is Italian: "ve lo dico", "ve ne andate".
@@ -1319,6 +1365,37 @@ _RU_J_FORM = re.compile("^(.{2,}?[аеоу])(?:й|я|ю|ем|ём|е|и|ям|я�
 _RU_VOWELS = frozenset("аеёиоуыэюя")
 
 
+# Snowball's Finnish takes a word apart by its last letters, and three of its readings are wrong often enough to
+# cost a fact (0.36.1; UD Finnish-TDT, word types that have another form of their lemma in the corpus):
+# - "-si" as "your": "lapsi" (child) is "lap", which is "Lapissa" (in Lapland) and no form of "lapsen", "lapset"
+#   ("laps"). The suffix follows a vowel ("lapsesi", "talosi"), never p or t: such a word is stemmed as its genitive
+#   would be ("lapsi" as "lapsin": "laps", "mopsi": "mops"); after t ("Ruotsi": "ruot", "Ruotsissa": "ruots") that stem
+#   is one more key, since a verb's past keeps the other ("valitsi" / "valita").
+# - the genitive plural "-sten" keeps a t: "naisten" is "naist", "naista" and "naisia" are "nais". The stem without
+#   it is a key too (246 of 297 such types then meet another form of their word; 11 did).
+# - a clitic that is none: "pankin" (of the bank) is "pan" + "-kin" (too), "vanhan" (old) "van" + "-han", "matkaan"
+#   "mat" + "-kaan". Of the tokens Snowball reads so, UD marks a clitic in under half (790 of 1,782, function words
+#   apart). The word read as a genitive or an illative gives a second stem ("pank", "vanh", "matk"); both are keys,
+#   since the ending does not tell which reading is right ("kirjakin", the book too, is "kirj").
+# Numbers: results/2026-12-et-fi/finnish.md.
+_FI_CLITICS = ("kin", "kaan", "han")  # folded: "-kään", "-hän" too
+
+
+def _fi_stems(word: str, stem_: str) -> tuple:
+    """The stems of a folded Finnish word: Snowball's and those of the readings it misses (see above)."""
+    if not _FI_STEMS:
+        return (stem_,)
+    if word.endswith(("psi", "tsi")) and stem_ == word[:-2] and len(word) > 4:
+        genitive = stem(word + "n", "fi")
+        return (genitive,) if word[-3] == "p" else (stem_, genitive)
+    if word.endswith("sten") and stem_.endswith("st") and len(stem_) > 4:  # not "lasten": "las" is "lasi" (glass)
+        return stem_, stem_[:-1]
+    for clitic in _FI_CLITICS:
+        if word.endswith(clitic) and len(word) > len(clitic) + 2 and stem_ == stem(word[:-len(clitic)], "fi"):
+            return stem_, stem(word[:-1], "fi")
+    return (stem_,)
+
+
 @lru_cache(maxsize=65536)
 def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool = True) -> frozenset:
     """The word and its stems in *langs*. *written*: the word before folding, for languages Snowball reads better
@@ -1334,13 +1411,17 @@ def _keys(word: str, langs: tuple[str, ...], written: str = "", determined: bool
             # "tar"): those are no keys. It keeps the stem vowel of the case forms ("hambaarstiga" is "hambaarsti",
             # "koolis" "kooli"), which a nominative ("hambaarst", "kool") lacks; a key without that vowel was measured
             # and dropped (results/2026-12-et-fi: +1 pp found, +2.2 pp false). It is a same-root key instead
-            # (word_roots): counted at _DERIV_WEIGHT, and never what recalls a fact
+            # (word_roots): counted at _DERIV_WEIGHT, and never what recalls a fact. What joins a case form with its
+            # first form is the whole word (_et_first)
             if len(stem_) >= _ET_MIN_STEM and (determined or stem_ not in STOP[lang]):
                 keys.add(stem_)
                 if _ET_NE and stem_.endswith("se") and len(stem_) > _ET_MIN_STEM:
                     # Snowball writes "-ne" as "-se" ("ristimine", "ristimisega": "ristimise"), and no beginning of
                     # that stem finds the first form in the index: it is searched as a word (Term.fts)
                     keys.add("fts=:" + stem_[:-2] + "ne")
+            continue
+        if lang == "fi":
+            keys |= {s for s in _fi_stems(word, stem_) if determined or (len(s) >= _MIN_STEM and s not in STOP[lang])}
             continue
         if lang not in _NATIVE:
             if determined or (len(stem_) >= _MIN_STEM and stem_ not in STOP[lang]):
@@ -1524,6 +1605,151 @@ def _ru_form_table() -> dict:
 def _ru_form_keys(word: str) -> frozenset:
     """The group keys of a case form of a listed Russian noun (_RU_FORMS), or nothing."""
     return _ru_form_table().get(word, frozenset())
+
+
+# -- Estonian: the first form of a case form ---------------------------------------------------------------------------
+# A keyword or a fact mostly names a thing in its first form (the nominative: "hambaarst", "kool", "toit"), a question
+# in a case form built on another stem: the stem vowel is added ("hambaarstiga", "koolis"), the consonants before it
+# weaken ("toit" / "toidust", "koht" / "kohas", "hind" / "hinnaga", "lõpp" / "lõpus") or the stem is another one
+# altogether ("vesi" / "vees", "asi" / "asjad", "laps" / "lastega"). Snowball's stem ("hambaarsti", "toidu") is no
+# beginning of the first form, and the first form is no beginning of the stem. So a word of Estonian text carries a
+# mark of itself among its keys, "et=:<word>", and, among its roots, the marks of the first forms it may be a case
+# form of (guesses by rule: no dictionary says which one is a word).
+# - A guess that is a word of the other text is the word itself (Term._exact): the question's "koolis" and a fact's
+#   "kool", the question's "toit" and a fact's "toidust". A whole word, not a beginning: the key "kool" that 0.36.0
+#   measured and dropped met "koolitus" and "koolera" through the prefix query.
+# - In a fact of another language (the issue's store keeps English facts with Estonian keywords) there are no marks,
+#   and the guess is looked for among the fact's words. A guess made by taking a case ending off ("hambaarstiga":
+#   "hambaarst") is the word itself there too; one made from the bare word ("hambaarsti", but also "olla" / "old",
+#   "vastu" / "vast") only a same-root word, which ranks a fact and never recalls it alone.
+# - Two guesses that meet where neither text has the word ("ainus" and "ainetega" both guess "ain") are a same-root
+#   match too: the root rule of Term.match.
+# The index is searched for every guess as a whole word (Term.fts_extra). A guess that is a function word is none.
+# Measured on UD Estonian-EWT and FLORES-200: results/2026-12-et-fi/estonian-limits.md.
+_ET_VOWELS = "aeiouõäöü"
+# endings of the singular, and "-id" / "-sid" of the plural ("katuseid", "autosid")
+_ET_CASES = ("sse", "sid", "st", "lt", "le", "ga", "ks", "ni", "na", "ta", "id", "s", "l", "d", "t")
+_ET_PLURAL = ("de", "te")  # and what stands before them in the plural: "tulemus-te-st", "kooli-de-s"
+# the weak grade at the end of a stem, and the strong one of the first form: "hinna" / "hind", "silla" / "sild",
+# "korra" / "kord", "toidu" / "toit", "riigi" / "riik"
+_ET_GRADES = (("nn", "nd"), ("ll", "ld"), ("rr", "rd"), ("mm", "mb"), ("b", "p"), ("d", "t"), ("g", "k"))
+# Nouns whose stems no rule joins, the commonest ones: the first form, then its other stems as they are written (the
+# genitive, a partitive or illative of its own). Also at the end of a compound: "magamistoas" / "magamistuba",
+# "lasteaias" / "lasteaed", "ajaloos" / "ajalugu". Written by hand from the declension of these words, no list copied.
+_ET_STEMS = """
+    vesi: vee vett vette vete | käsi: käe kätt kätte käte | mees: mehe mehi | laps: lapse last laste lapsi
+    lugu: loo | tuba: toa tuppa | pidu: peo | sõda: sõja | aeg: aja | pood: poe | uks: ukse ust | õde: õe
+    poeg: poja | tütar: tütre | süda: südame | jõgi: jõe | mägi: mäe | nägu: näo | tegu: teo | viga: vea
+    rida: rea | luba: loa | aed: aia | laud: laua | leib: leiva | rohi: rohu | selg: selja | kodu: koju
+    õlu: õlle | mesi: mee | tõde: tõe | hammas: hamba | kallas: kalda | riie: riide | mõte: mõtte
+    suhe: suhte | näide: näite | tunne: tunde | seeme: seemne | hinne: hinde | liige: liikme | lagi: lae
+    jõud: jõu | pea: pähe | tuli: tuld | meri: merd | veri: verd | uni: und | lumi: lund | lind: linnu
+    silm: silma | surm: surma | päike: päikese | sõber: sõpra sõpru | elu: ellu | abi: appi | rahvas: rahva
+    taevas: taeva | kuningas: kuninga | tase: taseme"""
+_ET_STEM_TABLE: dict | None = None
+
+
+def _et_stem_table() -> dict:
+    """stem as written -> the first forms of _ET_STEMS it belongs to."""
+    global _ET_STEM_TABLE
+    if _ET_STEM_TABLE is None:
+        table: dict = {}
+        for entry in unicodedata.normalize("NFC", _ET_STEMS).replace("\n", "|").split("|"):
+            first, _, stems_ = entry.partition(":")
+            for stem_ in stems_.split():
+                table.setdefault(stem_, set()).add(first.strip())
+        _ET_STEM_TABLE = table
+    return _ET_STEM_TABLE
+
+
+def _et_stems(word: str) -> set:
+    """What may be left of an Estonian word without its case ending: (the rest, the ending). The word itself is
+    among them. A guess: "kass" is no "kas" + s, and nothing comes of it (_et_first_forms)."""
+    out = set()
+    for case in ("", *_ET_CASES):
+        rest = word[:len(word) - len(case)]
+        if word.endswith(case) and len(rest) >= 3:
+            out.add((rest, case))
+            out |= {(rest[:-2], plural + case) for plural in _ET_PLURAL if rest.endswith(plural) and len(rest) >= 5}
+    return out
+
+
+def _et_first_forms(word: str) -> dict:
+    """The first forms an Estonian word, as written, may be a case form of -> whether a case ending was taken off
+    for it (False: guessed from the bare word, as from a genitive)."""
+    out, table = {}, _et_stem_table()
+
+    def add(form: str, case: str) -> None:
+        out[form] = out.get(form, False) or bool(case)
+
+    for rest, case in _et_stems(word):
+        for first in table.get(rest, ()):
+            add(first, case)
+        for n in (3, 4, 5, 6):  # the same at the end of a compound, after three letters or more
+            for first in table.get(rest[-n:], ()) if len(rest) >= n + 3 else ():
+                add(rest[:-n] + first, case)
+        if rest[-1] not in _ET_VOWELS:
+            if case[:2] in _ET_PLURAL and len(rest) >= 4:
+                add(rest, case)  # "tulemustest", "meestega": the plural stands on the first form
+            continue
+        if case:
+            # the first form may end in the vowel: "emaga", "tööle", "elus" (Snowball's stem of three letters is no
+            # key: _ET_MIN_STEM), "õhtul" (its stem is "oh"), "aastaks" ("aas")
+            add(rest, case)
+        base = rest[:-1]
+        if len(base) < 3 or base[-1] in _ET_VOWELS:
+            continue
+        add(base, case)  # "kooli" / "kool", "hambaarsti" / "hambaarst", "teaduse" / "teadus"
+        if base[-1] in "ptks" and base[-2] in _ET_VOWELS:
+            add(base + base[-1], case)  # "lõpu" / "lõpp", "koti" / "kott", "tüki" / "tükk", "poisi" / "poiss"
+        for weak, strong in _ET_GRADES:
+            if base.endswith(weak):
+                add(base[:-len(weak)] + strong, case)
+                break
+        if base[-1] == "h" and base[-2] in _ET_VOWELS:
+            add(base + "t", case)  # "koha" / "koht", "lehe" / "leht"
+        if base[-1] in "lr" and base[-2] in _ET_VOWELS:
+            add(base + "g", case)  # "jala" / "jalg", "turu" / "turg"
+        if rest[-1] == "e":
+            add(base + "i", case)  # "nime" / "nimi", "suve" / "suvi", "mere" / "meri"
+        if base[-1] == "j" and base[-2] not in _ET_VOWELS:
+            add(base[:-1] + "i", case)  # "asja" / "asi", "kirja" / "kiri", "nalja" / "nali"
+        if base[-1] in "rln" and base[-2] not in _ET_VOWELS:
+            add(base[:-1] + "e" + base[-1], case)  # "numbri" / "number", "septembris" / "september", "akna" / "aken"
+    return out
+
+
+def _et_mark(form: str) -> str:
+    """The mark of a word or a first form as written, folded like every key; "" for a function word. A form that
+    folds to a function word of any language and is written with letters of its own keeps them, and meets only the
+    same mark: "töö" (work; "tööle", "tööga") is not English "too"."""
+    folded = fold(form)
+    if len(folded) < 3:
+        return ""
+    if folded not in STOP["et"] and folded not in STOPWORDS:
+        return "et=:" + folded
+    return "et=:" + form if folded != form else ""
+
+
+@lru_cache(maxsize=65536)
+def _et_first(raw: str) -> tuple:
+    """The marks of a word of Estonian text, lower-cased and as written: (its own mark, for its keys; the marks of
+    the first forms it may be a case form of, for its roots: "et=:<form>", and "et+:<form>" as well when a case ending
+    was taken off for it)."""
+    if not _ET_FIRST or is_identifier(raw) or not _letters_only(raw) or fold(raw) in STOP["et"]:
+        return frozenset(), frozenset()
+    written = unicodedata.normalize("NFC", raw)
+    own = _et_mark(written)
+    guesses = set()
+    # a case form of a function word ("sellest", "sellele" of "selle"; "kellega", "nendest") has no first form to meet
+    if not any(case and fold(rest) in STOP["et"] for rest, case in _et_stems(written)):
+        for form, cased in _et_first_forms(written).items():
+            mark = _et_mark(form)
+            if mark and mark != own:
+                guesses.add(mark)
+                if cased and mark[4:].isascii():  # as a word of a fact in another language: folded only
+                    guesses.add("et+:" + mark[4:])
+    return frozenset({own} if own else ()), frozenset(guesses)
 
 
 # Common Ukrainian and Belarusian words spelled with letters Russian has too (і, ї, є, ґ, ў are _NOT_RUSSIAN): one of
@@ -2105,7 +2331,9 @@ class Word:
     identifier: bool
     scan: bool  # matched against the facts' text: the FTS5 index cannot find its other forms
     fts: bool = True  # the FTS5 index can find the word itself (not Arabic or Indic script)
-    roots: frozenset = frozenset()  # same-root keys (word_roots), compared at _DERIV_WEIGHT
+    # same-root keys (word_roots), compared at _DERIV_WEIGHT; Estonian: also the marks of the first forms the word may
+    # be a case form of (_et_first)
+    roots: frozenset = frozenset()
     root_lang: str = ""  # "en" / "ru" when the word's language is determined: roots are built and compared only then
     head: frozenset = frozenset()  # a German compound: keys of its last part (and the runs ending with it)
     mods: frozenset = frozenset()  # ... keys of the parts before it (and their runs)
@@ -2114,7 +2342,7 @@ class Word:
     lemma_of: tuple = ()  # those lemmas, and the word when it is one: a search for it also looks for their forms
     form_lang: str = ""  # "de" / "es" when the word's language is determined: lemma stems are compared only then
     # the keys of its Russian case-form group (_RU_FORMS, an experiment) that are in `keys`: search and recall only, the
-    # write-time checks leave them out (content_keys, FactRetriever._claim)
+    # write-time checks leave them out (content_keys, FactRetriever._claim). Estonian: the word's own mark (_et_first)
     forms: frozenset = frozenset()
 
 
@@ -2178,6 +2406,14 @@ def analyze(text: str) -> Analysis:
         unicodedata.normalize("NFC", g.split("-")[0]) in _ET_MARKED for g, sc in zip(groups, scripts) if sc == "latin")
     shared = sum(w in _ET_SHARED for w in latin)
     two = len(_ET_SHARED.intersection(latin)) >= 2  # two different ones: Yoruba "ise ... ise" is no Estonian
+    if _ET_DETECT:
+        # "kas" opens a yes/no question ("kas uks on lukus"): weak, as "Kas" is a name, it counts as a shared word
+        kas = "kas" in latin
+        shared, two = shared + kas, two or kas and shared > 0
+        lettered = sum(_ET_OWN_LETTERS.search(g) is not None or len(g) >= 6 and g.endswith(_ET_ENDINGS)
+                       for g, sc in zip(groups, scripts) if sc == "latin" and _letters_only(g))
+        if lettered >= 2 or lettered and (own or shared or any(w in _WEAK["et"] for w in latin)):
+            own += lettered  # see _ET_OWN_LETTERS
     votes["et"] = own + shared if own or two and votes["en"] < shared else 0  # see _ET_SHARED
     # Finnish: its own words, its marked words as written, and words only Finnish writes: a word that ends in ä (the
     # partitive, the cases of a front-vowel word: "kahvia" / "hyvää", "talossa" / "kylässä") or has y and ä
@@ -2188,21 +2424,34 @@ def analyze(text: str) -> Analysis:
     # 0.06 % of an old language's, Estonian ≤ 0.5 %), counts only beside a shared word, where no language has as many, in text
     # without letters Finnish does not write (õ, ü, ß, ı, ş, ğ, ç, ñ): "Äitini nimi on Liisa", not "Björn is on time"
     # or Turkish "Ne zaman döneceksin?"
+    # 0.36.1: ö is a Turkish letter too, and "ne", "sen", "en" Turkish words: beside a Turkish vote such a word with ö
+    # and no ä counts only in a shape Turkish does not write (_FI_O: "syö", "työ", "tyttö"), so "Ne söyledi?" and "En
+    # önemli konu ne?" stay Turkish and "En syö lihaa" Finnish. Nor does one with a letter Finnish words do not have
+    # (b c f q w x z): German "Ja, schöne Mädchen".
     written = [unicodedata.normalize("NFC", g.split("-")[0]) for g, sc in zip(groups, scripts) if sc == "latin"]
     front = [w for w in written if w not in _FI_MARKED and _letters_only(w) and _FI_FRONT.search(w) is not None]
-    strong = sum(len(w) >= 4 and "ä" in w and (w.endswith("ä") or "y" in w) for w in front)
+    strong = [w for w in front if len(w) >= 4 and "ä" in w and (w.endswith("ä") or "y" in w)]
     unmarked = [w for w in written if _letters_only(w) and _FI_FRONT.search(w) is None]
-    soft = 0 if _NOT_FI_LETTERS.search(lowered) else len(front) - strong + sum(
+    soft = 0 if _NOT_FI_LETTERS.search(lowered) else sum(
+        w not in strong and _NOT_FI_WORD.search(w) is None
+        and ("ä" in w or not votes["tr"] or _FI_O.search(w) is not None) for w in front) + sum(
         len(w) >= 5 and w.endswith(_FI_ENDINGS) and fold(w) not in STOPWORDS for w in unmarked)
-    own = sum(w in _FI_OWN for w in latin) + sum(w in _FI_MARKED for w in written) + strong
+    own = sum(w in _FI_OWN for w in latin) + sum(w in _FI_MARKED for w in written) + len(strong)
     shared = sum(w in _FI_SHARED for w in latin)
     two = len(_FI_SHARED.intersection(latin)) >= 2
     if _ET_LETTERS.search(lowered):  # õ, ü: Estonian's "ei ole", "on", "ja" are no evidence for Finnish there
         shared = two = soft = 0
     if votes["et"]:  # Estonian writes ä too ("päev", "näitab")
         soft = 0
-    votes["fi"] = (own + shared if own or two and shared > max(votes.values())
-                   else shared + soft if shared and soft and shared + soft > max(votes.values()) else 0)
+    # 0.36.1: against the other languages, not against Finnish's own count of the same words (which made "two
+    # different ones" never enough: "Ei se löydy" was Spanish, French, Portuguese, Italian or Estonian); two shared
+    # words against every function word another language has there, the ones that do not vote too (_WEAK: Turkish
+    # "sen" in "Sen ne söyledin?")
+    others = max(v for lang, v in votes.items() if lang != "fi")
+    two = two and not own and shared > max(sum(w in STOP[lang] or w in _VOTERS[lang] for w in latin)
+                                           for lang in LATIN if lang != "fi")
+    votes["fi"] = (own + shared if own or two
+                   else shared + soft if shared and soft and shared + soft > others else 0)
     opened = [token.lstrip(_OPENERS) for token in lowered.split()]  # "('n motor)", "(w domu)"
     article = sum(token in _AF_ARTICLE for token in opened)
     votes["af"] += article
@@ -2282,6 +2531,8 @@ def analyze(text: str) -> Analysis:
         word_keys = _keys(word, word_langs, written, determined or script == "ethiopic") if word_langs \
             else frozenset({word})
         forms = _ru_form_keys(word) - word_keys if ru_forms and script == "cyrillic" and not ident else frozenset()
+        if "et" in word_langs and not is_stop:  # Estonian text, or text of no known language that has õ
+            forms = _et_first(raw)[0] - word_keys
         if forms:
             word_keys |= forms
         bag.add(word)
@@ -2298,6 +2549,8 @@ def analyze(text: str) -> Analysis:
         word_roots_ = (_amharic_roots(word) if root_lang == "am" else _slavic_roots(word, root_lang)
                        if root_lang in _SLAVIC_STEMS else word_roots(word, stem(word, root_lang), root_lang)) \
             - word_keys if root_lang else frozenset()
+        if root_lang == "et":
+            word_roots_ |= _et_first(raw)[1]  # the first forms it may be a case form of
         if root_lang:
             roots |= {(root_lang, r) for r in word_roots_}
             # with the word itself, which _keys may leave out (_RU_VOWELS): «систему» is cut to «сист», and the form is
@@ -2343,6 +2596,8 @@ def _primary_stem(word: str, lang: str, written: str) -> str:
     if lang == "et":
         stem_ = stem(word, lang)
         return stem_ if len(stem_) >= _ET_MIN_STEM else word  # "Tartu" ranks as itself, not as "tar"
+    if lang == "fi":
+        return _fi_stems(word, stem(word, lang))[0]  # "lapsi" ranks as "laps", not as "lap"
     if lang not in _NATIVE:
         return stem(word, lang)
     native = _native_stems(written, lang) if written else ()
@@ -2525,13 +2780,37 @@ def _merge_negated(text: str, found: list, negs: frozenset) -> bool:
             or any(mark in text or mark in folded for mark in _MERGE_NEGATION_CHARS))
 
 
+# Finnish "en" (I do not) and "et" (you do not) are French, Spanish, Dutch and Turkish words, so they are negations only
+# in text told Finnish (NEGATORS_BY_LANG), and "Juon kahvia" / "En juo kahvia" has no ä or ö, no word and no ending
+# that tells it: the pair is Spanish, French, Turkish or Dutch by "en" (0.36.0 merged it without a negation loss).
+# The verb tells it (0.36.1): after "en" it stands without the ending of its person, and the text without "en" has it
+# with that ending ("juo" / "juon", "tule" / "tulet"). Only where the pair without the word is told no language:
+# Spanish "En casa Ana come pizza" / "Los niños comen pizza" is none. Where nothing else tells the language, a pair of
+# another one is taken for a negation (Dutch "Fruit en groente kopen" / "Groenten kopen", Spanish "En casa come pizza"
+# / "Comen pizza"): a refusal to merge, never a silent loss.
+_FI_PERSON = (("en", "n"), ("et", "t"))
+
+
+def _fi_person_negators(keep_words: tuple, copy_words: tuple) -> frozenset:
+    found = set()
+    for neg, ending in _FI_PERSON:
+        for negated, plain in ((keep_words, copy_words), (copy_words, keep_words)):
+            said, other = [w.text for w in negated], {w.text for w in plain}
+            if neg not in said or neg in other:
+                continue
+            if any(verb + ending in other for verb in said[said.index(neg) + 1:]) and not analyze(
+                    " ".join(w.text for w in (*keep_words, *copy_words) if w.text != neg)).determined:
+                found.add(neg)
+    return frozenset(found)
+
+
 def merge_loss(keep: str, copy: str) -> dict:
     """What merging *copy* into *keep* would drop from the present: {details: the copy's numbers and identifiers
     *keep* does not say, as the copy writes them; negation: one of the two is negated and the other is not}. An empty
     list and False: nothing would be lost. The rules are in the comment above."""
     keep_words, copy_words = analyze(keep).words, analyze(copy).words
     # the two texts are told as one: "Auto on garaažis" / "Auto pole garaažis" is Estonian only together
-    negs = negators(analyze(f"{keep}\n{copy}"))
+    negs = negators(analyze(f"{keep}\n{copy}")) | _fi_person_negators(keep_words, copy_words)
     keep_ids = set(_merge_ids(keep_words))
     lost = [i for i in _merge_ids(copy_words) if i not in keep_ids]
     keep_numbers = _merge_numbers(keep)
@@ -3139,6 +3418,28 @@ class Term:
         forms = dict.fromkeys(f for lemma in self.lemma_of for f in (lemma, *lemmas.get(lemma, ())))
         return tuple(f for f in forms if f != self.word and f.translate(FTS_OPERATORS) == f)[:64]
 
+    @cached_property
+    def _first_marks(self) -> frozenset:
+        """Estonian: the marks of the first forms the word may be a case form of (_et_first)."""
+        return frozenset(k for k in self.roots if k[:4] == "et=:")
+
+    @cached_property
+    def guesses(self) -> frozenset:
+        """... those first forms as words: what the index is searched for, and what a fact of another language may
+        write as a word of its own (a same-root match: "olla" is no English "old")."""
+        return frozenset(k[4:] for k in self._first_marks)
+
+    @cached_property
+    def first_forms(self) -> frozenset:
+        """... and the ones a case ending was taken off for ("hambaarstiga": "hambaarst"): a fact of any language
+        that writes one has the word itself."""
+        return frozenset(k[4:] for k in self.roots if k[:4] == "et+:")
+
+    @cached_property
+    def _own_marks(self) -> tuple:
+        """Estonian: the word's own mark, as a fact's roots hold the first forms of its case forms."""
+        return tuple(("et", k) for k in self.keys if k[:4] == "et=:")
+
     def compound_match(self, fact: Analysis) -> float:
         """A German compound of the question in a fact that writes its parts apart ("Zahnarzttermin": "Termin beim
         Zahnarzt"): 1.0 with the last part and every part before it, _DERIV_WEIGHT with only some of them."""
@@ -3198,6 +3499,9 @@ class Term:
         prefixes = sorted(k for k in self.roots | ({self.short_loose} if self.short_loose else set())
                           if len(k) >= _MIN_STEM and k.translate(FTS_OPERATORS) == k and k.split() == [k])
         parts = [f'"{p}"*' for p in prefixes]
+        # Estonian first forms (_et_first), as whole words: here and not in fts(), where a fact that names the thing
+        # in its first form would score for one more term than a fact with the question's own form
+        parts += [f'"{w}"' for w in sorted(self.guesses) if w.translate(FTS_OPERATORS) == w]
         return "" if not parts else parts[0] if len(parts) == 1 else "(" + " OR ".join(parts) + ")"
 
     @cached_property
@@ -3248,6 +3552,8 @@ class Term:
             strength = self.compound_match(fact)
             if strength:
                 return strength
+        if self.guesses and not self.guesses.isdisjoint(fact.bag):
+            return _DERIV_WEIGHT  # Estonian: a first form guessed from the bare word ("hambaarsti", but "olla" / "old")
         lang = self.root_lang
         if lang and fact.roots | fact.lang_keys:  # only roots and keys of the same, determined language meet
             fact_roots = {r for lng, r in fact.roots if lng == lang}
@@ -3266,6 +3572,10 @@ class Term:
             return True
         if not self.identifier and len(self.tokens) <= 1 and not self.keys.isdisjoint(fact.keys):
             return True
+        if self._first_marks and (not self._first_marks.isdisjoint(fact.keys) or not self.first_forms.isdisjoint(fact.bag)):
+            return True  # Estonian: the fact writes the first form of the question's case form ("koolis" / "kool")
+        if self._own_marks and fact.roots and any(mark in fact.roots for mark in self._own_marks):
+            return True  # ... or the question has the first form of a case form of the fact ("toit" / "toidust")
         if self.loose and self.loose in fact.text and any(w.startswith(self.loose) for w in fact.bag):
             return True
         if self._prefix_keys and any(k in fact.text for k in self._prefix_keys) and \

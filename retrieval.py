@@ -64,7 +64,7 @@ _POLISH_PROBE = '"się" OR "jest" OR "oraz" OR "który" OR "przez" OR "jak"'
 _SCAN_PROBE = " OR ".join((_INDONESIAN_PROBE, _GERMAN_PROBE, _DUTCH_PROBE, _TURKISH_PROBE, _POLISH_PROBE))
 # A question told to be in one of these languages scans whatever the store holds: the probe words above are a sample,
 # and a store of short facts may have none of them ("Kitabı masada bıraktım." asked as "Kitap nerede?")
-_SCAN_LANGUAGES = frozenset({"id", "de", "tr", "pl", "nl", "ha"})
+_SCAN_LANGUAGES = frozenset({"id", "de", "tr", "pl", "nl", "ha", "et"})  # Estonian: "Toit on kapis" asked as "toidust"
 # A store with a fact that writes a Hausa hooked letter (ɓ ɗ ƙ ƴ) scans too: the index keeps those letters, so
 # "kwallon kafa" typed without them cannot reach "ƙwallon ƙafa" by a prefix query, whatever language the store is in.
 # Only words the analysis marks for the scan are scanned: a question in Hausa or of undetermined language, not one told
@@ -302,11 +302,13 @@ class FactRetriever:
         candidates = {f[key]: f for f in self._fts_candidates(query, category, min_trust, limit * 3, corpus)
                       if self._contains_a_term(terms, f, exact=not roots)}
         extra = " OR ".join(e for e in (t.fts_extra() for t in terms if t.fts_ok) if e) if roots else ""
+        first = False  # Estonian: a fact was brought in by the first form of a case form ("koolis" / "kool")
         if extra:  # words of the same root: only what the words' own forms missed, ranked below them
             for fact in self._fts_query(extra, category, min_trust, limit * 3, corpus):
                 if fact[key] not in candidates and self._contains_a_term(terms, fact):
                     fact["fts_rank"] *= _text._DERIV_WEIGHT
                     candidates[fact[key]] = fact
+                    first = first or any(t.guesses for t in terms)
         for fact in [*self._ngram_candidates(query, category, min_trust, limit * 3, corpus),
                      *self._glued_candidates(terms, category, min_trust, limit * 3, corpus)]:
             if fact[key] not in candidates or candidates[fact[key]].get("fts_rank", 0) < fact["fts_rank"]:
@@ -316,14 +318,16 @@ class FactRetriever:
         # BM25 does not see roots: a fact holding "Марина" and "по ночам" ranks with every other fact about Marina for
         # "ночная подработка Марины", and "The walker" matches the prefix "walk"* as fully as a fact with "walk". When
         # any candidate meets any term only through a root (its own or the fact's), all of them are ranked by the
-        # weighted share of the query they hold, which counts the root at _DERIV_WEIGHT (as as_of always is).
+        # weighted share of the query they hold, which counts the root at _DERIV_WEIGHT (as as_of always is). The
+        # same when an Estonian first form brought a fact in: it holds the word itself, and BM25 ranked it for the
+        # other query (above) only.
         # Ranking runs on the TEXT candidates, before any discovery is added: a discovery carries fts_rank 0 by
         # construction, but one that holds part of a query word would otherwise flip the coverage test for the whole
         # set and rewrite every text hit's rank — text order must not depend on the graph.
         if corpus is not self._current:
             self._corpus_rank(query, terms, list(candidates.values()), category, min_trust, corpus)
-        elif roots and any(0.0 < t.match(analyze(_fact_text(f))) < 1.0
-                           for f in candidates.values() for t in terms):
+        elif roots and (first or any(0.0 < t.match(analyze(_fact_text(f))) < 1.0
+                                     for f in candidates.values() for t in terms)):
             self._coverage_rank(query, terms, list(candidates.values()))
         # Graph recall: one hop out of the entities the query resolves to. Only over the current facts, only in
         # the roots=True mode a user's query takes (write_check's exact mode asks a different question), and only

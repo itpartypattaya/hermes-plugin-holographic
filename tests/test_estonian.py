@@ -72,19 +72,71 @@ def test_the_issue_prefetch_recalls_the_homework_fact(store):
 
 
 @needs_estonian
-@pytest.mark.xfail(strict=True, reason="known limit: Snowball's Estonian keeps the stem vowel of a case form; the key "
-                   "without it was measured and dropped (results/2026-12-et-fi)")
 @pytest.mark.parametrize("query, fact", [
     ("Mul on homme hambaarstiga aeg", ("The dentist appointment is next Tuesday at nine.", "dentist, hambaarst")),
     ("kas sa tead, mis koolis juhtus", ("Mari's school is closed on Friday.", "school, kool")),
+    ("mis toidust on puudu", ("The cat food is on the top shelf of the pantry.", "cat food, toit")),  # t / d
+    ("mis selles kohas on", ("The parking spot is number 14, behind the building.", "parking spot, koht")),  # ht / h
+    ("millise hinnaga ma selle ostsin", ("The bike cost 450 euros in May.", "price, hind")),  # nd / nn
+    ("mis vees on", ("The water filter needs a new cartridge in March.", "water, vesi")),  # a stem of its own
+    ("kas lapsega on kõik korras", ("Liis has a cold and stays home this week.", "child, laps")),
+    ("mis magamistoas on", ("The bedroom has blackout curtains.", "bedroom, magamistuba")),  # the end of a compound
+    ("millal me emaga kohtume", ("Mom's flight lands at six on Friday.", "mom, ema")),  # a stem of three letters
 ])
 def test_an_oblique_form_finds_a_nominative_keyword(store, query, fact):
-    """Wanted: the question's case form finds the fact that names the word in the nominative. Snowball's Estonian
-    keeps the stem vowel (hambaarstiga -> hambaarsti, koolis -> kooli), and a prefix query of hambaarsti cannot reach
-    hambaarst. Not met in 0.36.0: the fix tried (option В2-б) missed its committed threshold."""
+    """The question's case form finds the fact that names the word in its first form (the nominative), as a keyword
+    does. Snowball's Estonian keeps the stem vowel (hambaarstiga -> hambaarsti, koolis -> kooli) and knows nothing of
+    the stems that change (toidust / toit, vees / vesi): a prefix query of the stem cannot reach the first form. The
+    first two were the known limit of 0.36.0 (xfail there); the first forms a case form may have are now searched and
+    met as whole words (text._et_first)."""
     store.add_fact(fact[0], tags=fact[1])
     store.add_fact(CAR[0], tags=CAR[1])
     assert _found(store, query)[:1] == [fact[0]]
+
+
+@needs_estonian
+@pytest.mark.parametrize("fact, query", [
+    ("Toit on külmkapi alumisel riiulil.", "mis toidust on puudu"),
+    ("Ostsin eile koerale toidu ära.", "kus on toit"),  # the question has the first form, the fact the weak stem
+    ("Meie koht on teises reas akna all.", "mis meie kohas on"),
+    ("Vanaema juures on vesi kaevust.", "mis vees on"),
+    ("Meie lasteaias on reedel pidu.", "millal on lasteaed kinni"),  # "lasteaias": laste + aed, "aias"
+])
+def test_a_case_form_and_the_first_form_meet_in_estonian_facts(store, fact, query):
+    store.add_fact(fact)
+    store.add_fact("Auto on maa-aluses garaažis.")
+    assert _found(store, query)[:1] == [fact]
+
+
+@needs_estonian
+def test_work_is_found_by_its_case_forms_and_is_not_english_too(store):
+    """"töö" folds to "too": its case forms ("tööle", "tööl", "tööga") meet it as written, not the English word."""
+    store.add_fact("The soup was too salty for the kids.")
+    store.add_fact("Minu töö algab kell üheksa.")
+    assert _found(store, "millal ma tööle lähen") == ["Minu töö algab kell üheksa."]
+
+
+def _marks(text):
+    """The Estonian marks of a text: of its words (keys) and of the first forms they may be case forms of (roots)."""
+    return {k for w in analyze(text).words for k in w.keys | w.roots if k.startswith("et=:")}
+
+
+@needs_estonian
+def test_first_forms_are_marked_in_estonian_text_only():
+    assert {"et=:koolis", "et=:kool", "et=:peoga", "et=:pidu"} <= _marks("kas koolis on homme peoga probleeme")
+    assert _marks("the pasta and the pizza were cold") == set()
+    assert _marks("la pasta era fredda") == set()
+    # a case form of a function word has no first form: "sellest" is "selle" (of this), not a word "sell"
+    assert {k for k in _marks("mis mul sellest kasu on") if k.startswith("et=:sel")} == {"et=:sellest"}
+
+
+@needs_estonian
+def test_a_first_form_guessed_from_the_bare_word_does_not_recall_an_english_fact(store):
+    """"olla" (to be) would be a case form of "old" by the rules, "vastu" (against) of "vast": in a fact of another
+    language such a guess is a same-root word at most, which never recalls a fact alone."""
+    store.add_fact("The old barn is vast and needs a new roof.")
+    assert _recalled(store, "kas see võib nii olla") == []
+    assert _recalled(store, "mis sul selle vastu on") == []
 
 
 # -- the language ----------------------------------------------------------------------------------------------------
@@ -97,13 +149,51 @@ def test_an_estonian_text_is_told_estonian(text):
     assert a.determined and "et" in a.langs
 
 
+@pytest.mark.parametrize("text", [
+    "kas uks on lukus", "kas vesi on soe",  # "kas" opens a question; "on" alone is English, French and Polish too
+    "õpetaja nimi on Mari", "võtmed ja sõrmus", "müüa on vana jalgratas",  # õ, üü beside a shared word or twice
+    "lapsed mängivad ja laulavad", "külalised on lahkunud",  # -vad, -nud
+])
+def test_a_short_estonian_text_is_told_estonian_alone(text):
+    """Short questions had one shared function word ("on", "ja") and were read as English, French and Polish, or as
+    German and Dutch: no Estonian stems, no Estonian function words. Estonian's own letters and verb endings beside
+    such a word tell the language."""
+    a = analyze(text)
+    assert a.determined and a.langs == ("et",)
+
+
 @pytest.mark.parametrize("text", ["see you on Monday", "on Monday", "see meetings", "call me on Sunday",
                                   "toi et moi", "Pierre et Marie", "mis hijos", "veel geld", "nad rzeką",
                                   "voi siete qui", "Kas and Oma went home", "Mina is at school", "ja klar",
                                   "te lo dico", "ma non è vero", "ta książka",
-                                  "Wuxuu ka yimid magaalada ka baxsan", "Waxay ka timid Muqdisho, ma aha?"])
+                                  "Wuxuu ka yimid magaalada ka baxsan", "Waxay ka timid Muqdisho, ma aha?",
+                                  # a name with õ, "Kas" as a name, Portuguese õ, endings other languages have
+                                  "Kas is on leave today",
+                                  "milhões de ações", "as opções são boas", "she speaks on Monday",
+                                  "me gusta la actitud de Ortega", "Rashid said on Monday"])
 def test_old_languages_do_not_turn_estonian(text):
     assert "et" not in analyze(text).langs
+
+
+@pytest.mark.parametrize("text", ["Tõnu called", "Jõgeva weather tomorrow"])
+def test_one_word_with_õ_does_not_decide(text):
+    """A name as often as not: the text stays of no known language (stemmed in English, and in Estonian for the õ)."""
+    a = analyze(text)
+    assert not a.determined and "en" in a.langs
+
+
+@needs_estonian
+@pytest.mark.xfail(strict=True, reason="known limit: a text whose only function word is one other languages have "
+                   "(mis: Spanish; on: English, French, Polish; ja: German, Dutch) and that has no õ, üü or verb "
+                   "ending of Estonian is not told Estonian, and gets no Estonian stems or first forms")
+@pytest.mark.parametrize("query, fact", [
+    ("mis lapsega juhtus", ("Liis has a cold and stays home this week.", "child, laps")),
+    ("millal on lasteaed kinni", ("Lasteaias on reedel pidu.", "")),  # the question is told, the fact is not
+])
+def test_a_text_with_one_shared_function_word_is_not_told_estonian(store, query, fact):
+    store.add_fact(fact[0], tags=fact[1])
+    store.add_fact(CAR[0], tags=CAR[1])
+    assert _found(store, query)[:1] == [fact[0]]
 
 
 def test_a_french_hyphenated_word_stays_a_word():
@@ -191,20 +281,21 @@ def test_a_form_with_the_stem_vowel_meets_the_form_without_it(store, fact, query
 
 
 @needs_estonian
-def test_the_stem_vowel_alone_recalls_nothing(store):
-    """The stem without its vowel is a same-root key: it ranks a fact, and a fact needs a word of the message itself
-    to be recalled."""
+def test_a_case_form_recalls_the_fact_with_the_first_form(store):
+    """In 0.36.0 "trahvi" met "trahv" only as a word of the same root, which ranks a fact and never recalls it (the
+    test here was "the stem vowel alone recalls nothing"). The first form of a case form is the word itself."""
     store.add_fact("See trahv on minu arvates liiga suur.")
-    store.add_fact("Kas ma olen juba trahvi saanud?")
-    assert _recalled(store, "miks ma selle trahvi sain") == ["Kas ma olen juba trahvi saanud?"]
-    assert _found(store, "miks ma selle trahvi sain")[1:] == ["See trahv on minu arvates liiga suur."]
+    store.add_fact(CAR[0], tags=CAR[1])
+    assert _recalled(store, "miks ma selle trahvi sain") == ["See trahv on minu arvates liiga suur."]
 
 
 @needs_estonian
 def test_the_estonian_root_is_built_in_estonian_text_only():
     assert not any(w.roots for w in analyze("the pasta and the pizza were cold").words if w.root_lang == "et")
     assert all(w.root_lang != "et" for w in analyze("la pasta era fredda").words)
-    assert [sorted(w.roots) for w in analyze("kas ma olen trahvi saanud").words if w.text == "trahvi"] == [["trahv"]]
+    # the stem without its vowel, and the mark of the first form "trahvi" may be a case form of
+    assert [sorted(w.roots) for w in analyze("kas ma olen trahvi saanud").words if w.text == "trahvi"] == [
+        ["et=:trahv", "trahv"]]
 
 
 # -- without the stemmer ---------------------------------------------------------------------------------------------

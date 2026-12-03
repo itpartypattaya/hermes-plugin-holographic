@@ -1,5 +1,89 @@
 # Changelog
 
+## Unreleased
+
+The limits 0.36.0 left for Finnish and Estonian, worked on one by one (the code and the README call this 0.36.1).
+Measured with the tools and thresholds of 0.36.0: `results/2026-12-et-fi/finnish.md`,
+`results/2026-12-et-fi/estonian-limits.md`.
+
+### Fixed
+- Finnish `Juon kahvia` / `En juo kahvia` merged without a negation loss: the pair has no ä or ö, no word and no ending
+  that tells Finnish, and `en` (I do not) alone reads as Spanish, French, Turkish or Dutch. In a merge `en` and `et`
+  (you do not) are now a negation where the other text has the verb after it with the ending of that person (`juo` /
+  `juon`, `juo` / `juot`) and the pair without the word is told no language. All ten pairs of the committed set keep
+  their negation (nine did). In the old languages nothing moved: every FLORES sentence and span with `en` or `et`
+  merged with itself without the word (Spanish 654, French 819, Dutch 650, Afrikaans 671, Turkish 92) answers as
+  before. Where nothing else tells the language, a pair of another one is taken for a negation (Dutch `Fruit en
+  groente kopen` / `Groenten kopen`, Spanish `En casa come pizza` / `Comen pizza`): a refusal to merge. Not covered:
+  a text read alone (`En juo kahvia` by itself is still not told Finnish), the past tense (`En juonut`).
+- Turkish questions with `ne`, `sen` or `en` and a word with `ö` but none of `ı ş ğ ç ü` were read as Finnish (`Ne
+  söyledi?`, `En önemli konu ne?`): beside a Turkish word a word with `ö` and no `ä` now counts for Finnish only in a
+  shape Turkish does not write (a consonant and `yö`, a final `ö`, `öö`: `syö`, `työ`, `tyttö`), so `En syö lihaa`
+  stays Finnish. German `Ja, schöne Mädchen` was Finnish too: a word with ä or ö and a letter Finnish words do not
+  have (`b c f q w x z`) is no evidence. (`Ja, später` and `Malmö en Göteborg` still read as Finnish.)
+- "Two different words Finnish shares with other languages, where none of them has as many" never fired: the count
+  was compared with Finnish's own count of the same words. `Ei se löydy`, `Se ei ole totta` were Spanish, French or
+  Estonian and are Finnish; the comparison takes the other languages' words that do not vote too (Turkish `sen` in
+  `Sen ne söyledin?`).
+- Three readings of Snowball's Finnish stemmer. `lapsi` (child) was `lap` + `-si` (your), the stem of `Lapissa`:
+  `Milloin lapsi syntyi?` recalled `Viime kesänä kävimme Lapissa`, and `lapsi` did not meet `lapsen`, `lapset`
+  (`laps`). The suffix never follows `p` or `t`: such a word gets the stem of its other forms (`veitsi`, `Ruotsi`
+  too). The genitive plural `-sten` kept a `t` (`ihmisten`: `ihmist`, `ihmiset`: `ihmis`): the stem without it is a
+  key too (of 297 such word types in UD Finnish-TDT 246 now meet another form of their word; 11 did). A word that
+  only ends like a clitic (`pankin`, of the bank: `pan` + `-kin`; `vanhan`: `van` + `-han`; `matkaan`: `mat` +
+  `-kaan`) also has the stem of its reading as a case form (`pank`, `vanh`, `matk`); UD marks a real clitic in under
+  half of the tokens Snowball reads so.
+
+- Estonian: a case form in the question did not find the fact that names the thing in its first form (`hambaarstiga`
+  / `hambaarst`, `koolis` / `kool`, the known limit of 0.36.0), nor did stems that change inside meet (`toit` /
+  `toidust`, `koht` / `kohas`, `vesi` / `vees`, `laps` / `lastega`). A word of Estonian text now carries the first
+  forms it may be a case form of, guessed by rule (the stem vowel taken off, the weak grade made strong: `toidu` /
+  `toit`, `hinna` / `hind`, `lõpu` / `lõpp`) and from a hand-written table of the commonest nouns whose stems no rule
+  joins (`vesi: vee vett`, `laps: lapse last`, also at the end of a compound: `magamistoas` / `magamistuba`). A guess
+  is met as a whole word, not as a beginning (the key `kool` measured in 0.36.0 met `koolitus` through the prefix
+  query): a fact of Estonian text that writes the first form has the word itself; a fact of another language (English
+  facts with Estonian keywords, the issue's store) has it when a case ending was taken off for the guess, and only as a
+  same-root word when the guess is the bare word (`olla` is no English `old`). Estonian questions scan the store as
+  Turkish and Polish ones do: a weak-grade form cannot reach the first form by a prefix query. UD Estonian-EWT, a case
+  form finding the nominative's sentence: first 85.4 % (0.36.0: 83.5 %, 0.35.0: 86.4 %), among five 97.1 % (95.1 %,
+  96.1 %), false recall 36.7 % (35.7 %, 43.0 %). Search on FLORES: every old language the same; Estonian span first 98.3 %
+  (97.4 %); the cost: a question about a fact the store does not hold recalls one in 39.3 % of Estonian questions
+  (35.3 %). `_ET_FIRST = 0` turns the first forms off.
+- Estonian short questions were told no language (`kas uks on lukus`, `kas sa tuled homme`): `kas` (a yes/no question)
+  counts as a shared word, and beside a function word `õ` (not before `e`: Portuguese `põe`), `üü` and the endings
+  only Estonian has (`-nud`, `-vad`, `-sid`, `-takse`, `-jad`, words of six letters or more) count as Estonian's own.
+  One such word alone decides nothing (`Tõnu called`). FLORES-200: Estonian told alone in 88.2 % of sentences (68.2 %),
+  among tied languages 93.0 % (80.3 %); four-word spans 44.7 % (25.7 %); 16 Estonian sentences get Finnish among their
+  languages (34). Every sentence and span of the other languages is told as in 0.36.0.
+
+### Added
+- 236 Finnish words that tell the language and stay words (`huomenna`, `paljon`, `sitten`, `kotona`), as Turkish and
+  Polish have: a Finnish text with no ä or ö and no function word was told no language (`Tuletko huomenna?`, `Kiitos
+  paljon!`). Chosen by a rule: adverbs, postpositions and pronoun or auxiliary forms seen ten times or more in UD
+  Finnish-TDT, five letters or more, without ä or ö, no word of FLORES-200 in the seventeen other Latin languages nor
+  of UD Estonian-EWT; names taken out by hand (`monet`).
+- Measured (FLORES-200 devtest, UD Finnish-TDT): Finnish told alone in 97.2 % of sentences (0.36.0: 94.4 %) and 76.0 %
+  of four-word spans (68.1 %), 17 of 22 short phrases (15); 5 Finnish sentences read as Estonian (14). Every sentence
+  and span of the nineteen other Latin and Cyrillic languages is analysed exactly as in 0.36.0 (languages, function
+  words, keys), Estonian keeps 68.2 %; no short phrase of another language gained Finnish. Case forms: first place
+  88.7 %, among five 95.2 %, both as before; false recall 25.0 % (24.0 %: 7 more questions of 741, at least 9 of the
+  10 new ones by the fact's own word in a form 0.36.0 did not join). Search on FLORES: Finnish the same, false recall
+  on a fact the store does not hold 39.7 % (41.7 %).
+
+### Notes
+- Measured and not taken. Consonant gradation (`katu` / `kadulla`): a same-root key (the stem without its last vowel,
+  and that in its other grade) gave the oblique form among five +0.0 pp where the committed rule asks 5, and false
+  recall +1.5 pp where it allows 1 (first place +1.8 pp): dropped, gradation stays not covered. A word with ä or ö
+  and a word in `-ssa`, `-sta`, `-vat` telling Finnish without a shared word: +1.4 pp of spans, and Estonian `tööks
+  2017. aasta` read as Finnish. A stem of at least three letters: no gain.
+- Still not covered for Estonian: compounds are not split beyond the nouns of the table (`nutikodus` alone does not
+  find `kodu`); a text whose only function word is one other languages have and that has none of Estonian's letters or
+  endings is not told Estonian (`mis lapsega juhtus`, `millal on lasteaed kinni`), and gets no first forms; `me läheme
+  koju` reads as Finnish.
+- Still not covered for Finnish: stems that change inside (`lapsi` / `lasten`, `vesi` / `veden`); names in a case
+  form (`Matin` does not mention the entity `Matti`: a Latin name matches as written, the same for Polish and
+  Estonian); a short text with one shared word and nothing else (`me menemme kotiin`, `koiran nimi on Musti`).
+
 ## 0.36.0 — 2026-12-03
 
 ### Added

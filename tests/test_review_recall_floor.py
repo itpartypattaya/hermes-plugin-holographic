@@ -102,7 +102,8 @@ def test_a_helpful_vote_answers_as_before(tmp_path):
     try:
         fact = _add(p, GRAFANA)
         answer = _call(p, "fact_feedback", action="helpful", fact_id=fact)
-        assert set(answer) == {"fact_id", "old_trust", "new_trust", "helpful_count"}, answer
+        # no hint; both vote counts since 0.37.0 (#159, point 1)
+        assert set(answer) == {"fact_id", "old_trust", "new_trust", "helpful_count", "unhelpful_count"}, answer
     finally:
         p.shutdown()
 

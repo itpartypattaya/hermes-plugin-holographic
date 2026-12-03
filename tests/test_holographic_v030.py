@@ -199,7 +199,7 @@ def test_stats_export_and_review(tmp_path):
     export = _call(provider, action="export")
     assert f"#{keep} " in export["markdown"] and "alice smith" in export["markdown"].lower()
     review = _call(provider, action="review")["candidates"]
-    assert [(c["fact_id"], c["reason"]) for c in review] == [(low, "low trust (below the recall floor)")]
+    assert [(c["fact_id"], c["reason"]) for c in review] == [(low, "low trust (below the recall floor; 5 unhelpful votes)")]
     provider.shutdown()
 
 

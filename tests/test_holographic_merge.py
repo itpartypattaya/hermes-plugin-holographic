@@ -184,18 +184,20 @@ def test_counts_add_up_once_trust_stays_the_keeps_and_the_same_merge_again_chang
     keep, copy = _pair(provider)
     store = provider._store
     store.record_retrievals([keep, copy, copy]) and None
-    store._write("UPDATE facts SET retrieval_count = 3, helpful_count = 2 WHERE fact_id = ?", (copy,))
-    store._write("UPDATE facts SET retrieval_count = 1, helpful_count = 0, trust_score = 0.4 WHERE fact_id = ?", (keep,))
+    store._write("UPDATE facts SET retrieval_count = 3, helpful_count = 2, unhelpful_count = 4 WHERE fact_id = ?", (copy,))
+    store._write("UPDATE facts SET retrieval_count = 1, helpful_count = 0, unhelpful_count = 1, trust_score = 0.4 "
+                 "WHERE fact_id = ?", (keep,))
     store._write("UPDATE facts SET trust_score = 0.9 WHERE fact_id = ?", (copy,))
     result = _call(provider, action="merge", fact_id=keep, **{"from": [copy]})
-    assert result["counts_added"] == {"retrieval": 3, "helpful": 2}
-    row = store.read("SELECT retrieval_count, helpful_count, trust_score FROM facts WHERE fact_id = ?", (keep,))[0]
-    assert tuple(row) == (4, 2, 0.4)  # the group's past added, the keep's own trust (not the copy's 0.9)
+    assert result["counts_added"] == {"retrieval": 3, "helpful": 2, "unhelpful": 4}
+    row = store.read("SELECT retrieval_count, helpful_count, unhelpful_count, trust_score FROM facts WHERE fact_id = ?",
+                     (keep,))[0]
+    assert tuple(row) == (4, 2, 5, 0.4)  # the group's past added, the keep's own trust (not the copy's 0.9)
     again = _call(provider, action="merge", fact_id=keep, **{"from": [copy]})
     assert again["merged"] == [] and again["already"] == [copy] and "error" not in again
-    assert again["counts_added"] == {"retrieval": 0, "helpful": 0}
-    row = store.read("SELECT retrieval_count, helpful_count FROM facts WHERE fact_id = ?", (keep,))[0]
-    assert tuple(row) == (4, 2)
+    assert again["counts_added"] == {"retrieval": 0, "helpful": 0, "unhelpful": 0}
+    row = store.read("SELECT retrieval_count, helpful_count, unhelpful_count FROM facts WHERE fact_id = ?", (keep,))[0]
+    assert tuple(row) == (4, 2, 5)
     assert store.read("SELECT COUNT(*) FROM fact_merges")[0][0] == 1
 
 

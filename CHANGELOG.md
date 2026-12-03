@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.37.0 — 2026-12-04
+
+Point (1) of issue #159 (reported by magicbluesmoke): an unhelpful vote leaves a count, as a helpful one does.
+
+### Added
+- **`facts.unhelpful_count`.** Every `fact_feedback unhelpful` adds one; a helpful vote leaves it, an unhelpful one
+  leaves `helpful_count`. The answer to either vote carries both: `{fact_id, old_trust, new_trust, helpful_count,
+  unhelpful_count}` (and the eviction `hint` of 0.33.3 when the vote takes the fact below the recall floor).
+- **`review` names the votes** of a fact below the recall floor: `low trust (below the recall floor; 3 unhelpful
+  votes)`. A fact stored low without votes keeps `low trust (below the recall floor)`. The wording says what was
+  counted on the fact and no more: a merge adds its copies' votes, and trust can fall for other reasons.
+- **A merge adds the copies' votes** to the fact it keeps, once, as it does `helpful_count`; `counts_added` has
+  `unhelpful`.
+- `search` results show `unhelpful_count` beside `helpful_count` (so do `probe` and `related` when they fall back to
+  search); `list`, `export` and the recall block before a turn do not.
+
+### Changed
+- A new text is a new claim: `change` or `correct` to another text, `update` with new content, and a `revert` to an
+  earlier text start the count over — the votes were against the wording taken away. `update {trust_delta}` keeps it.
+  A revert keeps `helpful_count` as before.
+
+### Notes
+- Counted from the upgrade on, and against the current text: a 0 means no unhelpful vote on this wording since a
+  writer of 0.37.0 first opened the file. Facts voted down before keep the plain reason, and so does a text a revert
+  brings back, though its trust comes back with it. A fact ended and resumed, or whose end is reverted, starts again at 0
+  (its row is made anew).
+- A reader that opens a file no 0.37.0 writer has migrated (a subagent, the memory map) reviews it as before, without
+  counts. The memory map does not show the count: it keeps the `low_trust` mark only.
+- Older releases on the same file do not keep the count: their votes are not counted, their merges drop the copies'
+  votes, and their text changes leave the old text's votes on the new one (README, Database and downgrades).
+- The schema change is one column with a default; `schema_version` stays 2. `screen.py` is unchanged, so
+  hermes-dreaming's copy stays current.
+
 ## 0.36.1 — 2026-12-03
 
 The limits 0.36.0 left for Finnish and Estonian, worked on one by one.

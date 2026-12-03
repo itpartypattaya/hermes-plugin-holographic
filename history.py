@@ -707,6 +707,8 @@ class HistoryMixin:
             # the undone text gave go with it (_relink_fact)
             self._rewrite_fact(fact_id, prev["content"], prev["category"], prev["tags"], old_category=fact["category"],
                                trust=trust, restore=self._take_version_names(prev["version_id"], cur["version_id"]))
+            if prev["content"] != cur["content"]:  # the votes were against the text taken away (#159, 0.37.0)
+                self._write("UPDATE facts SET unhelpful_count = 0 WHERE fact_id = ?", (fact_id,))
             return {"fact_id": fact_id, "status": "reverted", "current_version": int(prev["seq"])}
 
     @staticmethod
@@ -870,7 +872,7 @@ class HistoryMixin:
                 if any(current[f] != seen[f] for f in seen):
                     raise ChangedSince({f: current[f] for f in seen if current[f] != seen[f]})
             if not copies:
-                return {"merged": [], "into": keep, "already": done, "counts_added": {"retrieval": 0, "helpful": 0},
+                return {"merged": [], "into": keep, "already": done, "counts_added": {"retrieval": 0, "helpful": 0, "unhelpful": 0},
                         "merged_confirmations": self._merged_confirmations(keep)}
             losses = []  # the texts read here, in the transaction: what would really be merged (0.34.0)
             for row in copies:
@@ -893,7 +895,7 @@ class HistoryMixin:
                         f"({','.join('?' * len(heads))}) THEN ? ELSE into_version_id END "
                         f"WHERE into_fact_id IN ({marks})",
                         (keep, *heads, int(versions[keep]["version_id"]), *[r["fact_id"] for r in copies]))
-            retrieval = helpful = 0
+            retrieval = helpful = unhelpful = 0
             moved: list[int] = []  # the copies' names, to be keep's
             for row in copies:
                 fact_id = int(row["fact_id"])
@@ -907,6 +909,7 @@ class HistoryMixin:
                     "SELECT entity_id FROM fact_entities WHERE fact_id = ?", (fact_id,)).fetchall()]
                 retrieval += int(row["retrieval_count"] or 0)
                 helpful += int(row["helpful_count"] or 0)
+                unhelpful += int(row["unhelpful_count"] or 0)
                 # The row leaves the current projection (as _delete_fact_row does, the orphan sweep apart)
                 if self._entry.get("migrated"):
                     self._write("DELETE FROM fact_embeddings WHERE fact_id = ?", (fact_id,))
@@ -921,8 +924,9 @@ class HistoryMixin:
                 self._write("INSERT OR IGNORE INTO fact_entities (fact_id, entity_id) SELECT ?, entity_id FROM "
                             "entities WHERE entity_id = ?", (keep, entity_id))
             self._drop_orphan_entities()
-            sets = ["retrieval_count = retrieval_count + ?", "helpful_count = helpful_count + ?"]
-            params: list = [retrieval, helpful]
+            sets = ["retrieval_count = retrieval_count + ?", "helpful_count = helpful_count + ?",
+                    "unhelpful_count = unhelpful_count + ?"]
+            params: list = [retrieval, helpful, unhelpful]
             if tags is not None:
                 sets.append("tags = ?")
                 params.append(tags)
@@ -936,7 +940,7 @@ class HistoryMixin:
             if not (found and found.strip().isdigit() and int(found) >= HISTORY_SCHEMA_VERSION):
                 self._set_meta("history_schema", str(HISTORY_SCHEMA_VERSION))
             result = {"merged": [int(r["fact_id"]) for r in copies], "into": keep, "already": done,
-                      "counts_added": {"retrieval": retrieval, "helpful": helpful},
+                      "counts_added": {"retrieval": retrieval, "helpful": helpful, "unhelpful": unhelpful},
                       "merged_confirmations": self._merged_confirmations(keep)}
             if losses:  # merged with accept_loss: what left the present, for the caller's report
                 result["dropped"] = losses

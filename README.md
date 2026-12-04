@@ -1123,6 +1123,7 @@ server only. Other keys: `embedding_dimensions` (shorter vectors — only for a 
 OpenAI's `text-embedding-3-*`; leave it unset otherwise: a server may answer 400 to the field rather than ignore it,
 as bge-m3 behind an aggregator does, and the plugin's status then says so), `embedding_timeout`
 (3 s, at most 6: the core gives a provider's recall 8 s), `embedding_min_score` (an absolute floor of similarity; off),
+`embedding_floor_admits` (off: on, the floor alone admits a fact — below),
 `embedding_prefetch_facts` (1), `embedding_weight` (0.3), `embedding_space` (a label of your own: vectors are kept
 per address, model, dimension and this label, so when a server starts serving another model under the same address
 and name, change it and every vector is made again), `embedding_catch_up_seconds` (8, from 2 to 60: how long the
@@ -1164,7 +1165,12 @@ it — unless an index or trigger of the old deployment uses the column: drop th
   and may add **one** fact that shares none (`embedding_prefetch_facts`), after the words' facts and marked
   `(by meaning)`, when it stands far out: its similarity is at least `sqrt(2 ln N) + 1` standard deviations above this
   message's mean over the N facts with a vector (the closest of N unrelated facts reaches about `sqrt(2 ln N)` by
-  chance, so the bar rises with the store; it needs 20 vectors, below that only `embedding_min_score` admits a fact),
+  chance, so the bar rises with the store; it needs 20 vectors, below that only `embedding_min_score` admits a fact;
+  with `embedding_floor_admits` on and a floor set, a fact at or above the floor is offered without that test — a model
+  can leave it no room: e5-large put one message 0.74–0.85 from every fact of a store about one subject, so the fact
+  asked for, the closest of 378 at 0.85, sat 3.2 standard deviations up where the bar was 3.95, and nothing came by
+  meaning until the floor alone was asked; 2026-12-04, with the floor at 0.82: six asked-for facts at 0.829–0.88, six
+  unrelated messages at 0.73–0.785),
   and it mentions whoever the message names — by a heuristic: every capitalized word inside a sentence and every
   known entity the message mentions. In meaning "When is Peter's birthday?" is as close to "Lena's birthday is on
   June 3" as a paraphrase is to its fact; only the name tells them apart. The heuristic is off in German (every noun

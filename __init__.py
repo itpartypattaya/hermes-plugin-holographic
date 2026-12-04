@@ -5,7 +5,7 @@ auto_extract (false), default_trust (0.5), min_trust_threshold (0.3), temporal_d
 hrr_dim (1024), hrr_weight (0.3), mirror_memory_writes (false), prefetch_min_coverage (0.3),
 prefetch_repeat_turns (6), prefetch_presence_gate (false), graph_expansion (false), recall_indicator (true), recall_source (off | short), cron_writes (true), scope (profile |
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
-embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score,
+embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score, embedding_floor_admits,
 embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds (embeddings.py, README).
 Rescoring by a cross-encoder (rerank.py, off by default; one mode — the pool is reordered, admission stays
 with coverage): rerank (off | on), rerank_url, rerank_model, rerank_top_k, rerank_weight, rerank_window,
@@ -1817,7 +1817,8 @@ class HolographicMemoryProvider(MemoryProvider):
             if not self._retriever.vector_index(tag).ready() or not self._embedder.usable():  # no vector, no numpy
                 return None
             vector = self._embedder.query(query)
-            return self._retriever.meaning(vector, tag, self._embedding.weight) if vector is not None else None
+            return self._retriever.meaning(vector, tag, self._embedding.weight, self._embedding.floor_admits) \
+                if vector is not None else None
         except Exception as exc:  # noqa: BLE001 - never takes recall down; the endpoint's own failures are said by the Embedder
             _warn_once("search by meaning skipped", exc)
             return None

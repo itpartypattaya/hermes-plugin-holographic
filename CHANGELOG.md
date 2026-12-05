@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **`auto_extract` names whose preference it stores in a chat with several people.** The sentence it keeps is first
+  person («Мне нравится Vim.», "I prefer green tea") and recall shows the text alone, so in a store several people
+  write to — a profile store behind group chats and DMs, a chat store — one person's preference was recalled to
+  another as theirs. The fact now opens with its author's display name («Антон: Мне нравится Vim.»), when the
+  platform gives a plain one (letters first, not a role word such as "System", nothing the recall screen refuses).
+  In a shared conversation without such a name nothing is stored: a transcript passed at session end or before
+  compression has no authors (each turn is stored by its own sync, with its author; in a group the person the
+  session started with is not taken for the author of its transcript), and an author with an emoji
+  or no name cannot be told apart. A conversation with no author info at all (the CLI) stores the sentence as
+  before, and so does `scope: user`: the store is the author's own.
+- **A preference said in a shared session is seen.** The gateway sends «[Антон] Мне нравится Vim.» there, and the
+  patterns, which want the sentence to open with the preference, never matched it; the author's own label now
+  comes off first. A message labelled as someone else's — the Telegram adapter's «[Name|id]» for a group message
+  it only observes (4,000 a month in one install), a turn quoting another person's label — is not the author's
+  and is not stored; before, an observed message in a transcript was stored with nobody's name on it.
+- A sentence forgotten or changed before names went in still stays out: the checks run on the bare text and on
+  the named one.
+
 ## 0.39.0 — 2026-12-06
 
 Russian preferences in `auto_extract` (#158 by il-freewind, after #157), and forgotten facts an older writer left in

@@ -323,8 +323,10 @@ _ES_EXTRACT = _ES_PREFERENCES + _ES_DECISIONS
 _RU_LEAD = r'(?:[-–—•*]\s*)?(?:да,?\s+|а\s+|ну\s+|кстати,?\s+)?'  # a list marker, «да,» too (round 3)
 # What makes a reply's object a thing named, not a smiley: a word of two letters or more that is not «xD» / «хд»
 # («Мне нравится ^_^», «Мне нравится xD» name nothing — round 3 of #158, instead of a list of smileys that grows).
-# KNOWN LIMIT: a one-letter name («Мне нравится C», «1С») is not stored. The spaces before it are matched possessively
-# (\s++, Python 3.11): with \s+, «мне нравится» + 80,000 spaces + «!» took 308 s (Fable's review of round 3).
+# KNOWN LIMIT: a one-letter name («Мне нравится C», «1С») is not stored. The spaces before it are followed by
+# (?=\S): a shorter run of them fails at once instead of trying the lookahead again — with a bare \s+, «мне
+# нравится» + 80,000 spaces + «!» took 308 s (Fable's review of round 3). Not \s+: hermes-dreaming runs a copy of
+# the screen on Python 3.9, and test_holographic_v0172 keeps possessive quantifiers out of every pattern here.
 _RU_NAMED = r'(?=[^.!?]*?(?<![^\W\d_])(?!(?:x+d+|х+д+)(?![^\W\d_]))[^\W\d_]{2,})'
 # The verbs people give the assistant, as imperative stems: + «й / и / ь», «-те» for the plural («сократи», «дай»,
 # «поменяйте»). A list, not a guess from the ending: an ending in -и / -ь / -й also fits infinitives («гулять,
@@ -359,22 +361,22 @@ _RU_NOT_ASKED = r'(?![^.!?]*?(?<![^\W\d_])(?:ли|или|как\s+(?:думае�
 # excluded in the pattern itself (_RU_REQUEST). «Мне нравится, как работает Vim.» is not stored either: after the
 # comma only «когда» opens a preference, and «как …» is as often the assistant's way of doing something.
 _RU_MNE_EXTRACT = (
-    re.compile(r'^' + _RU_LEAD + r'мне\s++(?:не\s++(?:очень\s++)?|очень\s++|больше\s++|тоже\s++)?'
+    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:не\s+(?:очень\s+)?|очень\s+|больше\s+|тоже\s+)?'
                r'нрав(?:ится|ятся|иться)' + _RU_NOT_ASKED + r'(?![^?!]*?' + _RU_REQUEST + r')'
-               r'(?:\s++' + _RU_NAMED + r'\S|\s*+,\s*+когда\s++\S)', re.IGNORECASE),
+               r'(?:\s+(?=\S)' + _RU_NAMED + r'\S|\s*,\s*когда\s+\S)', re.IGNORECASE),
     # «мне удобнее / удобней …»: a comparative preference about the person («Мне удобнее работать утром.», «Мне так
     # удобнее работать»). It names what is more convenient: a bare «Мне удобнее.» answers the assistant's question,
     # and «Мне так удобнее.» points at the assistant's turn — neither is a fact to keep (round 3; the PR stored the
     # second). A time word («Мне удобнее завтра в 15:00.») may make it a one-off scheduling — filtering by it would
     # lose «Мне удобнее работать утром.», an accepted risk (review of #158). «Мне удобнее этот вариант.» is a reply,
     # taken out by the Russian branch of _RE_REACTION; a request after the object is not a preference, as above.
-    re.compile(r'^' + _RU_LEAD + r'мне\s++(?:так\s++|ведь\s++|тоже\s++)?удобн(?:ее|ей)' + _RU_NOT_ASKED +
-               r'(?![^?!]*?' + _RU_REQUEST + r')(?:\s++' + _RU_NAMED + r'\S|\s*+,\s*+когда\s++\S)', re.IGNORECASE),
+    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:так\s+|ведь\s+|тоже\s+)?удобн(?:ее|ей)' + _RU_NOT_ASKED +
+               r'(?![^?!]*?' + _RU_REQUEST + r')(?:\s+(?=\S)' + _RU_NAMED + r'\S|\s*,\s*когда\s+\S)', re.IGNORECASE),
     # «мне лучше …» is mostly «I'd better» / «I feel better», not a preference (review of #158): «Мне лучше уйти.»,
     # «Мне лучше подождать.», «Мне лучше в пятницу.» are one-offs, and «Мне так лучше.» names nothing (round 3), so
     # only «мне лучше всего …» stays; a choice among the assistant's options or a day after it («Мне лучше всего этот.»,
     # «… завтра после обеда») is a reply, in _RE_REACTION.
-    re.compile(r'^' + _RU_LEAD + r'мне\s++лучше\s++всего\s++' + _RU_NAMED + r'\S', re.IGNORECASE),
+    re.compile(r'^' + _RU_LEAD + r'мне\s+лучше\s+всего\s+' + _RU_NAMED + r'\S', re.IGNORECASE),
 )
 
 _EXTRACT_CATEGORIES = (

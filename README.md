@@ -1228,7 +1228,10 @@ search another text's closeness, silently (a user saw one fact by meaning carry 
 issue #3; the plugin's own side is covered by a test). A local server keeps
 everything on the machine; plain `http` is accepted only to localhost, a private or link-local address, a host name
 without a dot or one ending in `.local`, `.lan`, `.internal` or `.home.arpa` (judged by the name; the address it
-resolves to is not checked), and needs no key. A redirect is refused. With `scope: user`, `chat` or `thread` every
+resolves to is not checked), and needs no key, and a loopback address is reached directly, never through a proxy:
+urllib's proxy handler reads the system proxy once, when the process starts, and would send `127.0.0.1` there too —
+for the life of a gateway that outlives that proxy (a Windows machine whose local proxy was switched off: every
+request refused, 2026-12-04). A redirect is refused. With `scope: user`, `chat` or `thread` every
 database has its own vectors. `embeddings: off` again: the next writable session deletes every stored vector.
 
 **Cost.** One request per turn for the message, one per 32 facts written; at OpenAI's price for

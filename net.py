@@ -39,6 +39,7 @@ debug level: every branch of theirs is an expected race).
 from __future__ import annotations
 
 import http.client
+import ipaddress
 import logging
 import socket
 import threading
@@ -128,11 +129,44 @@ class _HTTPS(urllib.request.HTTPSHandler):
         return self.do_open(_TLSConn, req, context=self._context, holder=getattr(req, "holder", None))
 
 
+def loopback(host: str) -> bool:
+    """Whether a request's host — as urllib gives it: with its port, maybe with a user name before an ``@`` — is this
+    machine: 127.0.0.0/8, ``::1``, ``localhost``."""
+    host = (host or "").rsplit("@", 1)[-1].lower()
+    if host.startswith("["):  # [::1]:8127
+        host = host[1:].split("]", 1)[0]
+    elif host.count(":") == 1:  # 127.0.0.1:8127; a bare IPv6 address comes bracketed
+        host = host.split(":", 1)[0]
+    host = host.rstrip(".")
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:  # a name, an empty host
+        return False
+
+
+class _ProxyHandler(urllib.request.ProxyHandler):
+    """urllib's ProxyHandler, minus the proxy for an address on this machine. The proxies are read once, when the
+    opener is built — on Windows the system proxy among them — and kept for its life: a process that started while
+    a proxy was on and outlived it sends every request there, to 127.0.0.1 included, and once the proxy is off all
+    of them are refused (``cannot reach the endpoint (ConnectionRefusedError)`` while a direct connection works). A
+    loopback address never needs a proxy, so it is not sent to one; every other host keeps urllib's behaviour, and
+    the opener stays the one place the tools and the tests wrap."""
+    handler_order = 100  # in front of the HTTP handlers, as urllib's own
+
+    def proxy_open(self, req, proxy, type):
+        if loopback(req.host):
+            return None  # not this handler's request: the HTTP handler connects itself
+        return super().proxy_open(req, proxy, type)
+
+
 def opener(*handlers):
     """The one opener the network stages use: their handlers plus the two above. Everything else stays urllib's —
-    the proxy environment (``HTTPS_PROXY`` / ``NO_PROXY``), cookies, the error pages — because ``build_opener``
+    cookies, the error pages — and the proxies are urllib's too (``HTTPS_PROXY`` / ``NO_PROXY``, the system proxy on
+    Windows), read through :class:`_ProxyHandler`: as urllib reads them, minus a loopback address. ``build_opener``
     only replaces the defaults a passed handler is an instance of."""
-    return urllib.request.build_opener(_HTTP(), _HTTPS(), *handlers)
+    return urllib.request.build_opener(_ProxyHandler(), _HTTP(), _HTTPS(), *handlers)
 
 
 def wire(request: urllib.request.Request) -> dict:

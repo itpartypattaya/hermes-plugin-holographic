@@ -8,19 +8,24 @@ is `URLError(BrokenPipeError(10058))`. Where the shutdown lands and which OS it 
 read ENDS with the caller's deadline is the property. Both tests therefore wait for the server to have the whole
 request and cut from the read phase only — not because production always cuts after the send (the maintainer's
 note: the deadline can arrive during a slow send or a handshake; the category above covers that case too), but
-because a cut mid-send measures a different signal than the header read these tests are about. The last three
-tests are the two gaps of the review: cancellation that arrives before the socket, the CONNECT read inside
-super().connect(), and the fd moving into the SSLSocket at the wrap.
+because a cut mid-send measures a different signal than the header read these tests are about. The last six tests are two sets: the gaps of the review — cancellation that arrives before the socket, the CONNECT read inside
+super().connect(), and the fd moving into the SSLSocket at the wrap — and the proxy gap (a Windows
+gateway, 2026-12-04): the opener urllib builds reads the proxies once and keeps them for its life, so a loopback
+address was sent to a proxy that has since been switched off; the stages' opener leaves it out, and every other
+host keeps the proxy.
 """
 
 from __future__ import annotations
 
 import http.client
+import json
 import socket
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from hermes_plugin_holographic import net
@@ -412,3 +417,126 @@ def test_after_the_handshake_the_cut_reaches_the_wrapped_socket():
         assert box.get("ok") or isinstance(box.get("error"), _BROKEN), f"unexpected outcome: box={box!r}; {state}"
     finally:
         server.close()
+
+
+def _closed_port() -> int:
+    """A loopback port nobody listens on: bound to reserve it, released at once."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+def _dead_proxies(monkeypatch) -> None:
+    """What urllib's ProxyHandler reads when it is built after this: a proxy that is down, and no address the
+    registry lets through — read through the two functions the handler calls, as the gateway read them when it
+    started. An opener built BEFORE this keeps whatever it read then: that is the gateway's own case."""
+    dead = f"http://127.0.0.1:{_closed_port()}"
+    monkeypatch.setattr(urllib.request, "getproxies", lambda: {"http": dead, "https": dead})
+    monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: False)
+
+
+def test_a_loopback_address_is_not_sent_to_the_proxy_the_opener_read(monkeypatch):
+    """urllib's ProxyHandler reads the proxies once, when its opener is built — on Windows the system proxy among
+    them — and keeps them for the opener's life. A gateway that started while such a proxy was on and outlived it
+    (reported 2026-12-04: a local proxy on 127.0.0.1:10809, switched off in the afternoon) then fails every request
+    to its own loopback embeddings server with ``cannot reach the endpoint (ConnectionRefusedError)`` while a
+    direct connection works — and the probes that show it working all ran in fresh processes, which read no proxy.
+    urllib's own opener, built under that proxy, is refused; the stages' opener, built the same way, reaches the
+    local server: a loopback address is not sent to a proxy at all."""
+    server = _Server("answer")
+    try:
+        _dead_proxies(monkeypatch)
+        url = f"http://127.0.0.1:{server.port}/v1/embeddings"
+        try:
+            urllib.request.build_opener().open(url, timeout=5)
+            raised = None
+        except urllib.error.URLError as exc:
+            raised = exc
+        assert raised is not None and isinstance(raised.reason, ConnectionRefusedError), (
+            f"urllib's opener must go through the proxy it read — the failure being modelled — got {raised!r}")
+        assert not server.received.is_set(), "that request went to the dead proxy, not to the local server"
+        with net.opener().open(url, timeout=5) as response:
+            assert response.status == 200 and response.read().startswith(b'{"results"')
+        assert server.received.is_set(), "the stages' opener reached the local server"
+    finally:
+        server.close()
+
+
+def test_every_other_host_is_still_sent_to_the_proxy(monkeypatch):
+    """The proxies are read and kept as urllib keeps them, for every host but a loopback one. The proxy here is a
+    listener on this machine, and the address asked for is in the documentation range (192.0.2.1: never routed): a
+    request sent through a proxy connects to the proxy, not to its address — the listener sees the request line."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    proxy = f"http://127.0.0.1:{listener.getsockname()[1]}"
+    outcome = {}
+
+    def fetch():
+        try:  # the listener answers nothing and closes: however the request ends is not the point
+            net.opener().open("http://192.0.2.1:9/", timeout=5)
+            outcome["answered"] = True
+        except (urllib.error.URLError, http.client.HTTPException) as exc:
+            outcome["error"] = exc
+
+    try:
+        monkeypatch.setattr(urllib.request, "getproxies", lambda: {"http": proxy, "https": proxy})
+        monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: False)
+        thread = threading.Thread(target=fetch, daemon=True)
+        thread.start()
+        listener.settimeout(5)
+        connection, _ = listener.accept()  # only a request sent to the proxy arrives here
+        line = connection.recv(256)
+        connection.close()
+        thread.join(5)
+        assert line.startswith(b"GET http://192.0.2.1:9/ HTTP/1."), f"the proxy was dialled, with what came: {line!r}"
+    finally:
+        listener.close()
+
+
+class _Vectors(BaseHTTPRequestHandler):
+    """An embeddings endpoint in the OpenAI shape: one unit vector per text."""
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        out = json.dumps({"object": "list", "model": body["model"],
+                          "data": [{"object": "embedding", "index": i, "embedding": [1.0, 0.0, 0.0]}
+                                   for i, _ in enumerate(body["input"])]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *a):
+        pass
+
+
+def test_the_stages_reach_a_loopback_endpoint_under_the_proxy_the_opener_read(monkeypatch):
+    """embeddings and rerank send through ``net.opener()`` — the tools and the tests wrap that one object, so there
+    is no second opener to keep in step; the proxy is left out inside it. Their openers are replaced here by the
+    same opener built under the dead proxy, as the gateway's own was: the loopback endpoints are reached all the
+    same. The rerank server's cut-off answer is no ranking, but it is an answer, and it landed."""
+    from hermes_plugin_holographic import embeddings, rerank
+
+    ranker = _Server("answer")  # the rerank shape of an answer, {"results": []}
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Vectors)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        _dead_proxies(monkeypatch)
+        for stage in (embeddings, rerank):
+            monkeypatch.setattr(stage, "_OPENER", net.opener(stage._NoRedirect))
+        working = embeddings.Embedder(embeddings.Settings(
+            {"embedding_url": f"http://127.0.0.1:{server.server_address[1]}/v1", "embedding_model": "small",
+             "embedding_timeout": 5}))
+        assert working._local, "a loopback address is a local endpoint"
+        vectors = working.embed(["a text", "another one"])
+        assert vectors and len(vectors) == 2, f"the loopback endpoint must be reached without the proxy: {working.unavailable()}"
+        rescorer = rerank.Rescorer(rerank.settings_from(
+            {"rerank": "on", "rerank_url": f"http://127.0.0.1:{ranker.port}/v1/rerank", "rerank_model": "fake-reranker"}))
+        assert rescorer.scores("a query", ["a first document", "a second one"]) is None
+        assert ranker.received.is_set(), "the rerank request reached the local server"
+    finally:
+        server.shutdown()
+        server.server_close()
+        ranker.close()

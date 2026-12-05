@@ -1,0 +1,287 @@
+"""prefetch_max_hints: at most N wiki pointers in one recall block, so page stubs stop crowding out claims.
+
+A recall block holds five lines (seven with the entity stream) and a `[WIKI HINT]` fact is a page stub, not a claim;
+on a store that has seen a lot of wiki ingest the stubs can take most of the block. The cap is applied while the
+layouts fill the five, before the cut: a pointer past the count is skipped and the next fact that passed the coverage
+gate takes its slot, so the block still holds five and a claim is never dropped. It runs BEFORE the token budget: the
+budget is greedy in rank order, so a pointer ranked above a claim would otherwise take the claim's tokens and be
+capped away afterwards, losing a fact that would have fit. `0` keeps today's block byte for byte.
+
+A pointer is a fact whose own text starts the pointer line (entities.is_wiki_pointer, the shape _wiki_page_entities
+links) — never a substring, and never the rendered line: the plugin's own tests store facts that quote the marker as
+ordinary facts.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import types
+
+import pytest
+
+pytest.importorskip("numpy")
+
+from hermes_plugin_holographic import HolographicMemoryProvider, approx_tokens
+from hermes_plugin_holographic.entities import is_wiki_pointer
+
+HINT_A = "[WIKI HINT - consult when relevant] Wiki page: ai-agents/entities/llama-cpp.md | type: entity"
+HINT_B = "[WIKI HINT - consult when relevant] Wiki page: ai-agents/concepts/graph.md | type: concept"
+CLAIM = "The plugin caps wiki pointers per recall block"
+# The delivered-block tests query "zebracorn": every pointer has to share that word, or the coverage gate leaves it
+# out before the cap ever sees it.
+POINTERS = [HINT_A + " | zebracorn note one", HINT_B + " | zebracorn note two",
+            "[WIKI HINT - consult when relevant] Wiki page: beta/three.md | zebracorn note three"]
+
+
+def _capped(cap: int, facts: list[dict]) -> list[dict]:
+    return HolographicMemoryProvider._capped_hints(types.SimpleNamespace(_max_hints=cap), facts)
+
+
+def test_zero_is_off_and_keeps_the_list_exactly():
+    facts = [{"fact_id": 1, "content": HINT_A}, {"fact_id": 2, "content": HINT_B}]
+    assert _capped(0, facts) is facts
+
+
+def test_past_the_cap_the_lowest_ranked_pointers_go_and_ranking_order_is_kept():
+    facts = [{"fact_id": 1, "content": HINT_A}, {"fact_id": 2, "content": CLAIM},
+             {"fact_id": 3, "content": HINT_B}]
+    assert [f["fact_id"] for f in _capped(1, facts)] == [1, 2]
+    assert [f["fact_id"] for f in _capped(2, facts)] == [1, 2, 3]
+
+
+def test_a_claim_is_never_dropped_to_make_room():
+    facts = [{"fact_id": 1, "content": HINT_A}, {"fact_id": 2, "content": HINT_B},
+             {"fact_id": 3, "content": CLAIM}]
+    assert [f["fact_id"] for f in _capped(1, facts)] == [1, 3]
+
+
+def test_only_a_fact_whose_first_line_is_the_pointer_counts():
+    """A fact quoting or showing the marker is a claim: counting it would drop a claim to make room for nothing."""
+    quoted = "Example: `[WIKI HINT] Wiki page: gaming/openmw.md` marks a page"
+    fenced = "```\n[WIKI HINT] Wiki page: gaming/morrowind.md\n```"
+    prose = "Only a line starting with [WIKI HINT before Wiki page: is read as a pointer"
+    later_line = "How pointers look:\n[WIKI HINT] Wiki page: gaming/morrowind.md"
+    url = "[WIKI HINT] Wiki page: //example.com/wiki/foo.md | type: entity"
+
+    assert is_wiki_pointer(HINT_A) and is_wiki_pointer(HINT_B)
+    for text in (quoted, fenced, prose, later_line, url, CLAIM):
+        assert not is_wiki_pointer(text), text
+
+    facts = [{"fact_id": 1, "content": quoted}, {"fact_id": 2, "content": later_line}]
+    assert _capped(1, facts) is facts, "a fact quoting the marker is no pointer: nothing to cap"
+
+
+def test_the_cap_counts_exactly_what_the_linker_links(tmp_path):
+    """One definition: the cap counts a pointer exactly when _wiki_page_entities links a page from it.
+
+    A single-segment path ("page.md") is the wiki's shape, and a page whose namespace and slug are both structural
+    names nothing, so the linker makes no entity. With cap 1 such a line ranked above a real page pointer used to take
+    the one slot the real pointer had.
+    """
+    single = "[WIKI HINT - consult when relevant] Wiki page: llama-cpp.md | type: entity"
+    nameless = "[WIKI HINT - consult when relevant] Wiki page: index/index.md | type: entity"
+    url = "[WIKI HINT - consult when relevant] Wiki page: //example.com/wiki/foo.md | type: entity"
+    # A backticked path is code, and the linker blanks code: it is documentation, so it is not counted either — both
+    # sides read the text the same way, or such a line takes a capped slot from a real page pointer (review).
+    backticked = "[WIKI HINT - consult when relevant] Wiki page: `ai-agents/llama-cpp.md` | type: entity"
+    second_line = f"Pointers look like this:\n{HINT_A}"
+
+    provider = HolographicMemoryProvider({"db_path": str(tmp_path / "link.db")})
+    provider.initialize(session_id="link")
+    try:
+        for text in (HINT_A, HINT_B, single, nameless, url, backticked, CLAIM):
+            linked = provider._store._wiki_page_entities(text)
+            assert is_wiki_pointer(text) is bool(linked), (text, linked)
+        # The one intended difference, and the README says so: the linker reads the whole text, the cap only its
+        # first line, so a pointer that opens a second line is linked as a page but is not capped.
+        assert provider._store._wiki_page_entities(second_line) and not is_wiki_pointer(second_line)
+    finally:
+        provider.shutdown()
+
+    assert not is_wiki_pointer(single) and not is_wiki_pointer(nameless) and not is_wiki_pointer(backticked)
+    facts = [{"fact_id": 1, "content": backticked}, {"fact_id": 2, "content": single},
+             {"fact_id": 3, "content": nameless}, {"fact_id": 4, "content": HINT_A}]
+    assert [f["fact_id"] for f in _capped(1, facts)] == [1, 2, 3, 4], \
+        "a line that links no page was counted and took the cap from a real pointer"
+    assert [f["fact_id"] for f in _capped(1, [{"fact_id": 4, "content": HINT_A}])] == [4]
+
+
+def test_a_fraction_a_negative_or_a_bool_is_refused_not_truncated(tmp_path):
+    """`0.5` must not become `0` (cap off), `1.5` must not become `1`, and `true` must not become `1` (a bool is an
+    int): prefetch_max_tokens above it refuses a fraction the same way."""
+    for value in (0.5, 1.5, -1, True, False):
+        provider = HolographicMemoryProvider({"db_path": str(tmp_path / f"refused-{value}.db"),
+                                              "prefetch_max_hints": value})
+        try:
+            assert provider._max_hints == 0, value
+            assert any("prefetch_max_hints" in problem for problem in provider._config_problems), \
+                provider._config_problems
+        finally:
+            provider.shutdown()
+    # A whole number written as a float is not a fraction: it is taken, and named in nothing.
+    provider = HolographicMemoryProvider({"db_path": str(tmp_path / "whole.db"), "prefetch_max_hints": 2.0})
+    try:
+        assert provider._max_hints == 2 and not provider._config_problems, provider._config_problems
+    finally:
+        provider.shutdown()
+
+
+def _block(tmp_path, cap: int, max_tokens: int = 0) -> str:
+    provider = HolographicMemoryProvider({
+        "db_path": str(tmp_path / f"facts-{cap}-{max_tokens}.db"), "prefetch_max_hints": cap,
+        "prefetch_max_tokens": max_tokens, "prefetch_min_coverage": 0, "prefetch_repeat_turns": 0,
+    })
+    provider.initialize(session_id="cap")
+    try:
+        for text in POINTERS:
+            provider._store.add_fact_status(text, category="wiki", trust=0.9)
+        provider._store.add_fact_status("zebracorn is a test animal", category="general", trust=0.3)
+        return provider.prefetch("zebracorn", session_id="cap")
+    finally:
+        provider.shutdown()
+
+
+def _lines(block: str) -> list[str]:
+    return [line for line in block.splitlines() if line.startswith("- #")]
+
+
+def test_a_capped_pointer_leaves_its_slot_to_the_claims(tmp_path):
+    """Review of #168, item 1: the cap makes room, it does not leave a hole.
+
+    Five pointers at trust 0.9 and three claims at 0.5, all matching the query, default coverage. With cap 1 the
+    first turn must carry one pointer AND the three claims: the slots the cap frees go to the next facts that passed
+    the gate. Without the cap the same store fills the block with five pointers, and the claims only arrive on a later
+    turn (the repeat window then holds the pointers back).
+    """
+    def block(cap: int) -> str:
+        provider = HolographicMemoryProvider({
+            "db_path": str(tmp_path / f"slots-{cap}.db"), "prefetch_max_hints": cap,
+            "prefetch_min_coverage": 0.3, "prefetch_repeat_turns": 6,
+        })
+        provider.initialize(session_id="slots")
+        try:
+            for i in range(5):
+                provider._store.add_fact_status(
+                    f"[WIKI HINT - consult when relevant] Wiki page: beta/page{i}.md | zebracorn note {i}",
+                    category="wiki", trust=0.9)
+            for i in range(3):
+                provider._store.add_fact_status(f"zebracorn claim {i}", category="general", trust=0.5)
+            return provider.prefetch("zebracorn", session_id="slots")
+        finally:
+            provider.shutdown()
+
+    capped = block(1)
+    lines = _lines(capped)
+    assert sum("Wiki page:" in line for line in lines) == 1, capped
+    assert all(f"zebracorn claim {i}" in capped for i in range(3)), f"a claim was left out:\n{capped}"
+    assert len(lines) == 4, f"the cap left a slot empty:\n{capped}"
+
+    uncapped = block(0)
+    assert sum("Wiki page:" in line for line in _lines(uncapped)) == 5, uncapped
+
+
+def test_the_cap_is_wired_into_a_delivered_block(tmp_path):
+    """Not only the helper: the block prefetch hands the model is capped. A cap exercised only through the helper can
+    be dead wiring — the call site is one line inside a long branch."""
+    uncapped, capped = _block(tmp_path, 0), _block(tmp_path, 1)
+
+    assert sum("Wiki page:" in line for line in _lines(uncapped)) == 3
+    assert sum("Wiki page:" in line for line in _lines(capped)) == 1, "the delivered block ignored the cap"
+    assert len(_lines(capped)) == 2 and "zebracorn is a test animal" in capped, "a claim was dropped for a pointer"
+
+
+def test_the_cap_runs_before_the_token_budget(tmp_path):
+    """A pointer ranked above a claim must not spend the claim's tokens on its way to being capped away.
+
+    The pointers carry the higher trust, so every pointer outranks the claim; the budget holds exactly the two
+    highest-ranked pointer lines. With the cap after the budget, those two pointers fit and the claim is left out for
+    lack of room — then the cap drops the second pointer, and a short claim that would have fitted is lost. Capping
+    first leaves the top pointer and the claim, and both fit."""
+    probe = HolographicMemoryProvider({
+        "db_path": str(tmp_path / "probe.db"), "prefetch_min_coverage": 0, "prefetch_repeat_turns": 0,
+    })
+    probe.initialize(session_id="probe")
+    try:
+        for text in POINTERS:
+            probe._store.add_fact_status(text, category="wiki", trust=0.9)
+        probe._store.add_fact_status("zebracorn is a test animal", category="general", trust=0.3)
+        full = probe.prefetch("zebracorn", session_id="probe")
+        ordered = [line for line in _lines(full)]
+        assert len(ordered) >= 3 and "Wiki page:" in ordered[0], "the pointer was expected to rank first"
+        assert len(ordered) >= 4 and sum("Wiki page:" in line for line in ordered[:2]) == 2
+        tight = (approx_tokens(full.splitlines()[0]) + approx_tokens("\n" + ordered[0])
+                 + approx_tokens("\n" + ordered[1]) + 2)
+    finally:
+        probe.shutdown()
+
+    block = _block(tmp_path, 1, max_tokens=tight)
+    assert "zebracorn is a test animal" in block, "the budget spent a capped pointer's tokens and lost the claim"
+    assert sum("Wiki page:" in line for line in _lines(block)) == 1
+    assert len(_lines(block)) == 2
+
+
+def _repeat_block(tmp_path, cap: int) -> tuple[str, str]:
+    """One prefetch on a fresh store with a repeat window of three turns, so _remember leaves a mark."""
+    provider = HolographicMemoryProvider({
+        "db_path": str(tmp_path / f"facts-repeat-{cap}.db"), "prefetch_max_hints": cap,
+        "prefetch_min_coverage": 0, "prefetch_repeat_turns": 3,
+    })
+    provider.initialize(session_id="repeat")
+    try:
+        for text in POINTERS:
+            provider._store.add_fact_status(text, category="wiki", trust=0.9)
+        provider._store.add_fact_status("zebracorn is a test animal", category="general", trust=0.3)
+        first = provider.prefetch("zebracorn", session_id="repeat")
+        second = provider.prefetch("zebracorn", session_id="repeat")
+        return first, second
+    finally:
+        provider.shutdown()
+
+
+def test_a_capped_pointer_is_not_remembered(tmp_path):
+    """A pointer the cap left out was never shown, so the repeat window must not hold it: it is new on the next turn.
+
+    Every other block test sets prefetch_repeat_turns to 0, where moving the cap after _remember leaves no mark. With
+    a window, a cap that ran after _remember would make the capped pointers vanish for three turns.
+    """
+    first, second = _repeat_block(tmp_path, 1)
+
+    shown = [line for line in _lines(first) if "Wiki page:" in line]
+    assert len(shown) == 1, first
+    assert "Wiki page:" in second, f"a capped pointer was remembered as if it had been shown:\n{second}"
+    assert shown[0] not in second, "the pointer that WAS shown was not remembered"
+
+
+def test_the_trace_names_what_the_cap_removed(tmp_path):
+    """With experience_trace on, the capped pointers are named: without a stage they vanish between the candidate
+    stages and the delivered block, and the journal cannot say the cap did it."""
+    provider = HolographicMemoryProvider({
+        "db_path": str(tmp_path / "facts-trace.db"), "prefetch_max_hints": 1, "prefetch_min_coverage": 0,
+        "prefetch_repeat_turns": 0, "experience": "on", "experience_trace": "on",
+    })
+    provider.initialize(session_id="trace")
+    try:
+        hints = {provider._store.add_fact_status(text, category="wiki", trust=0.9)[0] for text in POINTERS}
+        provider._store.add_fact_status("zebracorn is a test animal", category="general", trust=0.3)
+        block = provider.prefetch("zebracorn", session_id="trace")
+        assert "Memory attempt:" in block, block
+        aid = block.rsplit("Memory attempt: ", 1)[1].strip()
+        report = json.loads(provider.handle_tool_call("fact_experience",
+                                                      {"action": "explain", "attempt_id": aid}))
+    finally:
+        provider.shutdown()
+
+    assert report["status"] == "ok", report
+    # A `rejected_` name, so the reason survives into each fact's decision; hint_capped read as
+    # "not_emitted_reason_not_recorded" (review).
+    stages = [s for s in report["stages"] if s["stage"] == "rejected_hint_cap"]
+    assert len(stages) == 1, report["stages"]
+    capped = {ref["fact_id"] for ref in stages[0]["facts"]}
+    delivered = {int(m) for m in re.findall(r"(?m)^- #(\d+) ", block)}
+    assert len(capped) == 2 and capped <= hints, (capped, hints)
+    assert not capped & delivered, "a capped pointer was also delivered"
+    assert capped | (delivered & hints) == hints, "the trace and the block do not account for every pointer"
+    decisions = {d["fact_id"]: d["decision"] for d in report["decisions"]}
+    assert decisions and all(decisions.get(fid) == "rejected_hint_cap" for fid in capped), decisions
+    assert all(decisions.get(fid) == "emitted" for fid in delivered & hints), decisions

@@ -46,6 +46,23 @@ one `setup` entity.
 - A page **renamed or moved** gets a new pointer text, so it is stored as a new fact and the old fact keeps its old
   links. A writer that keeps a page → fact id map can `change` or `end` the old fact on a rename.
 
+## The cap (`prefetch_max_hints`)
+
+A recall block holds five lines, and a pointer is a page stub, not a claim: on a store that has seen a lot of wiki
+ingest the stubs can take most of the block. `prefetch_max_hints` (default `0` = no cap) limits how many pointer lines
+one block may hold.
+
+- The cap is applied **while the block is filled, before the cut to five**: a pointer past the cap is skipped and the
+  next fact that passed the coverage gate takes the slot, so the block still holds five. A lower cap means fewer
+  stubs, not fewer facts; a claim is never dropped.
+- A capped pointer was not shown, so the repeat window does not hold it: a later turn that shares its words delivers
+  it. The setting is per block, not per session.
+- The cap runs **before** `prefetch_max_tokens`, so a pointer that would be capped away never spends the budget's
+  tokens (see [docs/context-budget.md](context-budget.md)).
+- The cap counts a pointer by the same definition the linker uses (`entities.is_wiki_pointer`): the path checks
+  above apply, code is blanked out, and only the first line is read. A fact that quotes the marker, or shows it as
+  code, is a claim.
+
 ## What is not a pointer
 
 The line is read only in this shape, so an ordinary note cannot turn words into pages:

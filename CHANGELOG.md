@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.39.0 — 2026-12-06
+
+Russian preferences in `auto_extract` (#158 by il-freewind, after #157), and forgotten facts an older writer left in
+the file beside their tombstones (reported in hermes-dreaming#54). No default or schema change; `screen.py` is
+unchanged, so hermes-dreaming's copy stays current.
 
 ### Added
 - **Russian preferences in `auto_extract`** (#158 by il-freewind, after #157; finished here after two review rounds):

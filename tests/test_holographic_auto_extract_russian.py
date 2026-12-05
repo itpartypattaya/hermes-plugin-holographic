@@ -25,8 +25,6 @@ def provider(tmp_path):
     ("Мне нравиться работать в Vim.", "user_pref"),  # the common misspelling
     ("Мне удобнее отвечать короткими сообщениями.", "user_pref"),
     ("Мне удобнее, когда сообщения короткие.", "user_pref"),
-    ("Мне так удобнее.", "user_pref"),
-    ("Мне так лучше.", "user_pref"),
     ("Мне лучше всего работается утром.", "user_pref"),
     ("Мне нравится, когда тесты зелёные.", "user_pref"),
     ("Мне не нравится, когда интерфейс шумит.", "user_pref"),
@@ -46,6 +44,22 @@ def provider(tmp_path):
     ("Мне нравится кофе, крепкий и горячий.", "user_pref"),
     ("Мне тоже удобнее Vim.", "user_pref"),
     ("Мне нравится Python, особенно его типы.", "user_pref"),
+    # Round 3, after Fable's review of it: a request is one of the verbs people give the assistant, not any word that
+    # ends like an imperative — so lists of infinitives, plural nouns, -ой / -ей words and particles after a comma
+    # keep the preference, and so does a second «когда» clause; «тво… / ваш…» is the possessive only («творог»,
+    # «Вашингтон» are things); «всё, что …» names something.
+    ("Мне нравится гулять, читать и готовить.", "user_pref"),
+    ("Мне нравятся кошки, собаки и попугаи.", "user_pref"),
+    ("Мне нравится январь, февраль уже нет.", "user_pref"),
+    ("Мне нравится, когда код чистый, есть тесты и CI.", "user_pref"),
+    ("Мне нравится тёмная тема, кстати.", "user_pref"),
+    ("Мне нравится чай, ведь он полезный.", "user_pref"),
+    ("Мне нравится гулять, зимой особенно.", "user_pref"),
+    ("Мне нравится кофе, густой и крепкий.", "user_pref"),
+    ("Мне нравится творог.", "user_pref"),
+    ("Мне нравится творческая работа.", "user_pref"),
+    ("Мне нравится всё, что связано с космосом.", "user_pref"),
+    ("Мне удобнее работать утром, днём я занят.", "user_pref"),
 ])
 def test_russian_sentence_is_stored_verbatim_with_its_category(provider, sentence, category):
     provider.on_session_end([{"role": "user", "content": sentence}])
@@ -144,6 +158,57 @@ def test_russian_sentence_is_stored_verbatim_with_its_category(provider, sentenc
     "Мне не нравится результат, попробуй ещё раз.",
     "Мне нравится минимализм, убери лишние иконки.",
     "Мне не нравится цвет, сделайте темнее.",
+    # «так» points at the assistant's turn: «Мне так удобнее.» / «Мне так лучше.» name nothing to remember (changed
+    # requirement, Fable's review of round 3 — the PR stored them).
+    "Мне так удобнее.",
+    "Мне так лучше.",
+    # Replies without punctuation, and more pointers: «такой», a digit or a letter for an option, «все варианты»,
+    # two ordinals, «идея с …», a possessive with two words, a pointer followed by a comparison.
+    "Мне нравится спасибо",
+    "Мне нравится супер",
+    "Мне нравится он",
+    "Мне нравится продолжай",
+    "Мне нравится такой вариант.",
+    "Мне нравится 2 вариант.",
+    "Мне нравится 2-й вариант.",
+    "Мне нравится вариант Б.",
+    "Мне нравятся все варианты.",
+    "Мне нравится первая и третья.",
+    "Мне нравится идея с кнопкой.",
+    "Мне нравится ваш последний текст.",
+    "Мне нравится второй вариант, но первый тоже норм.",
+    "Мне нравится этот вариант больше чем первый.",
+    # Requests after a dash, a colon, a semicolon or a bracket, a short verb, a word before the verb, «надо / нужен»,
+    # and after «удобнее».
+    "Мне не нравится заголовок - сократи его.",
+    "Мне не нравится заголовок: поменяй.",
+    "Мне не нравится заголовок; поменяй.",
+    "Мне не нравится этот цвет, дай другой.",
+    "Мне не нравится заголовок, пожалуйста поменяй.",
+    "Мне не нравится цвет, а поменяй на синий.",
+    "Мне не нравится заголовок, надо короче.",
+    "Мне удобнее таблицей, переделай в таблицу.",
+    # «лучше всего» + a pointer or a day is a choice or a one-off; a question without «?».
+    "Мне лучше всего подходит второй вариант.",
+    "Мне лучше всего этот.",
+    "Мне лучше всего завтра после обеда.",
+    "Мне нравится ли это",
+    "Мне нравится тёмная тема или светлая, как думаешь",
+    # More of the same kinds, found by Fable on round 3's code: a request word that is not a verb from the list
+    # («давай», «хочу», «можешь», «плиз»), a request joined by «и», a reply word with a word after it, a position
+    # in the list («нижний», «во втором»), «в целом», «вот так».
+    "Мне не нравится заголовок, давай короче.",
+    "Мне не нравится цвет, хочу синий.",
+    "Мне не нравится цвет, плиз поменяй.",
+    "Мне не нравится шрифт и убери рамку.",
+    "Мне нравится спасибо большое",
+    "Мне нравится оставляем",
+    "Мне нравится погнали дальше",
+    "Мне нравится в целом",
+    "Мне нравится в целом, но поправь заголовок.",
+    "Мне нравится нижний вариант.",
+    "Мне удобнее во втором варианте.",
+    "Мне удобнее вот так.",
 ])
 def test_russian_question_reaction_or_other_subject_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])

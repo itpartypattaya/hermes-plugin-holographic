@@ -323,16 +323,31 @@ _ES_EXTRACT = _ES_PREFERENCES + _ES_DECISIONS
 _RU_LEAD = r'(?:[-–—•*]\s*)?(?:да,?\s+|а\s+|ну\s+|кстати,?\s+)?'  # a list marker, «да,» too (round 3)
 # What makes a reply's object a thing named, not a smiley: a word of two letters or more that is not «xD» / «хд»
 # («Мне нравится ^_^», «Мне нравится xD» name nothing — round 3 of #158, instead of a list of smileys that grows).
+# KNOWN LIMIT: a one-letter name («Мне нравится C», «1С») is not stored. The spaces before it are matched possessively
+# (\s++, Python 3.11): with \s+, «мне нравится» + 80,000 spaces + «!» took 308 s (Fable's review of round 3).
 _RU_NAMED = r'(?=[^.!?]*?(?<![^\W\d_])(?!(?:x+d+|х+д+)(?![^\W\d_]))[^\W\d_]{2,})'
-# A request to the assistant after the comma: the first word is an imperative («переделай», «сократи его»,
-# «попробуй ещё раз», «сделайте темнее») — four letters or more ending in -и / -ь / a vowel + -й, «-те» allowed. An
-# adjective in -ый / -ий does not end that way; the common -ой / -ей pronouns and adjectives and the adverbs in -ь /
-# -и are listed out («Мне нравится кофе, крепкий и горячий.», «…, очень крепкий», «…, если он свежий» stay). A noun
-# in -и / -ь opening the clause («Мне нравится лето, осень меньше.») is taken for a request: a missed preference costs
-# less than a task stored as one (round 3, after the eight verbs of round 2).
-_RU_REQUEST = (r',\s*(?!(?:какой|такой|любой|другой|простой|большой|плохой|родной|никакой|одной|самой|нашей|вашей'
-               r'|своей|твоей|очень|теперь|опять|здесь|чуть|весь|почти|если)(?![^\W\d_]))'
-               r'[^\W\d_]{3,}(?:и|ь|[аяеуюо]й)(?:те)?(?![^\W\d_])')
+# The verbs people give the assistant, as imperative stems: + «й / и / ь», «-те» for the plural («сократи», «дай»,
+# «поменяйте»). A list, not a guess from the ending: an ending in -и / -ь / -й also fits infinitives («гулять,
+# читать»), plural nouns («кошки, собаки»), -ой words («зимой», «густой») and particles («кстати», «ведь»), and those
+# keep a person's preference (Fable's review of round 3).
+_RU_REQUEST_VERB = (r'(?:передела|поменя|исправ|замен|убер|удал|добав|перепиш|подкрут|сократ|укорот|упрост|сдела'
+                    r'|попробу|остав|верн|покаж|напиш|придума|перевед|объясн|расскаж|предлож|увелич|уменьш|расшир'
+                    r'|перефразиру|переформулиру|подправ|поправ|доработа|улучш|измен|перенес|перестав|сдвин|выдел'
+                    r'|выбер|включ|выключ|отключ|провер|найд|пришл|отправ|сохран|встав|подстав|продолжа|продолж'
+                    r'|сгенериру|нарису|возьм|использу|жм|нажм|да)(?:й|и|ь)(?:те)?(?![^\W\d_])')
+# A request to the assistant after the object: one of those verbs after a comma, a semicolon, a colon, a dash or a
+# bracket, or joined by «и / а / но», a softener or two allowed before it («Мне не нравится заголовок, пожалуйста
+# поменяй.», «…, а поменяй на синий», «… - сократи его», «… и убери рамку»), or «надо / нужно / нужен / давай /
+# хочу / можешь …» («…, надо короче», «…, хочу синий»). KNOWN LIMIT: a request with no mark before it («Мне не
+# нравится заголовок сократи его») or an infinitive one («…, убрать») is not seen.
+_RU_REQUEST = (r'(?:[,;:(]|\s[-–—]|\s(?:и|а|но)(?=\s))\s*'
+               r'(?:(?:пожалуйста|плиз|ну|а|но|и|только|просто|лучше|сейчас|теперь|давай|так\s+что)[,\s]+){0,2}'
+               r'(?:' + _RU_REQUEST_VERB + r'|(?:надо|нужн[оаы]?|нужен|давай(?:те)?|хочу|можешь|можете|сделаем)'
+               r'(?![^\W\d_]))')
+# A question without «?»: «ли», «или», «как думаешь / считаешь» in the clause («Мне нравится ли это», «Мне нравится
+# тёмная тема или светлая, как думаешь»). KNOWN LIMIT: a real choice between two («Мне нравится чай или кофе.») is
+# not stored either.
+_RU_NOT_ASKED = r'(?![^.!?]*?(?<![^\W\d_])(?:ли|или|как\s+(?:думаешь|считаешь))(?![^\W\d_]))'
 # The Russian «мне …» preferences (after the per-language precedent of French #92): first person only — «ему / ей /
 # тебе нравится» is somebody else's, and a bare «нравится» has no owner. «мне не нравится» is a lasting dislike, as
 # «не ем» is. What follows has to be named: an object, or a «когда»-clause with something in it («Мне нравится,
@@ -340,26 +355,26 @@ _RU_REQUEST = (r',\s*(?!(?:какой|такой|любой|другой|про�
 # reply, taken out by the Russian branch of _RE_REACTION, as the French and Spanish replies are. «не очень», «тоже»
 # and the misspelling «нравиться» count too. KNOWN LIMIT: «мне (не) нравится + noun» often judges the assistant's
 # output rather than a lasting preference («Мне нравится результат.») — it stays stored, as a noun list would lose
-# «Мне нравится тёмная тема» with it; a request after the comma («Мне не нравится заголовок, сократи его.») is
+# «Мне нравится тёмная тема» with it; a request after the object («Мне не нравится заголовок, сократи его.») is
 # excluded in the pattern itself (_RU_REQUEST). «Мне нравится, как работает Vim.» is not stored either: after the
 # comma only «когда» opens a preference, and «как …» is as often the assistant's way of doing something.
 _RU_MNE_EXTRACT = (
-    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:не\s+(?:очень\s+)?|очень\s+|больше\s+|тоже\s+)?'
-               r'нрав(?:ится|ятся|иться)(?![^?!]*?' + _RU_REQUEST + r')'
-               r'(?:\s+' + _RU_NAMED + r'\S|\s*,\s*когда\s+\S)', re.IGNORECASE),
-    # «мне удобнее / удобней …»: a comparative preference about the person («Мне так удобнее.», «Мне удобнее
-    # работать утром.»). It ends the sentence only after «так» / «ведь»: a bare «Мне удобнее.» answers the
-    # assistant's question (round 3). A time word («Мне удобнее завтра в 15:00.») may make it a one-off scheduling —
-    # filtering by it would lose «Мне удобнее работать утром.», an accepted risk (review of #158). «Мне удобнее этот
-    # вариант.» is a reply, taken out by the Russian branch of _RE_REACTION.
-    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:(?:так\s+|ведь\s+|тоже\s+)?удобн(?:ее|ей)'
-               r'(?:\s+' + _RU_NAMED + r'\S|\s*,\s*когда\s+\S)'
-               r'|(?:так|ведь)\s+удобн(?:ее|ей)\s*[.!?…]*\s*$)', re.IGNORECASE),
+    re.compile(r'^' + _RU_LEAD + r'мне\s++(?:не\s++(?:очень\s++)?|очень\s++|больше\s++|тоже\s++)?'
+               r'нрав(?:ится|ятся|иться)' + _RU_NOT_ASKED + r'(?![^?!]*?' + _RU_REQUEST + r')'
+               r'(?:\s++' + _RU_NAMED + r'\S|\s*+,\s*+когда\s++\S)', re.IGNORECASE),
+    # «мне удобнее / удобней …»: a comparative preference about the person («Мне удобнее работать утром.», «Мне так
+    # удобнее работать»). It names what is more convenient: a bare «Мне удобнее.» answers the assistant's question,
+    # and «Мне так удобнее.» points at the assistant's turn — neither is a fact to keep (round 3; the PR stored the
+    # second). A time word («Мне удобнее завтра в 15:00.») may make it a one-off scheduling — filtering by it would
+    # lose «Мне удобнее работать утром.», an accepted risk (review of #158). «Мне удобнее этот вариант.» is a reply,
+    # taken out by the Russian branch of _RE_REACTION; a request after the object is not a preference, as above.
+    re.compile(r'^' + _RU_LEAD + r'мне\s++(?:так\s++|ведь\s++|тоже\s++)?удобн(?:ее|ей)' + _RU_NOT_ASKED +
+               r'(?![^?!]*?' + _RU_REQUEST + r')(?:\s++' + _RU_NAMED + r'\S|\s*+,\s*+когда\s++\S)', re.IGNORECASE),
     # «мне лучше …» is mostly «I'd better» / «I feel better», not a preference (review of #158): «Мне лучше уйти.»,
-    # «Мне лучше подождать.», «Мне лучше в пятницу.» are one-offs, so only «Мне так лучше.» and «мне лучше всего …»
-    # stay; a choice among the assistant's options («Мне лучше этот вариант.») is a reply, in _RE_REACTION.
-    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:(?:так\s+|ведь\s+)лучше\s*[.!?…]*\s*$|лучше\s+всего\s+\S)',
-               re.IGNORECASE),
+    # «Мне лучше подождать.», «Мне лучше в пятницу.» are one-offs, and «Мне так лучше.» names nothing (round 3), so
+    # only «мне лучше всего …» stays; a choice among the assistant's options or a day after it («Мне лучше всего этот.»,
+    # «… завтра после обеда») is a reply, in _RE_REACTION.
+    re.compile(r'^' + _RU_LEAD + r'мне\s++лучше\s++всего\s++' + _RU_NAMED + r'\S', re.IGNORECASE),
 )
 
 _EXTRACT_CATEGORIES = (
@@ -415,23 +430,42 @@ _REACTION_END = (r'(?:\s+(?:better|more|most|best|too|a\s+lot|very\s+much|so\s+m
 # Russian degree words close a reaction clause as "better"/"more" do in English — the English _REACTION_END's list
 # missed them (review of #158), so «Мне нравится этот вариант больше.» slipped through — and a text smiley closes it
 # as an emoji does.
-_RU_REACTION_END = (r'(?:\s+(?:больше|очень|слишком|гораздо|намного))*\s*'
+_RU_REACTION_END = (r'(?:\s+(?:больше|очень|слишком|гораздо|намного))*'
+                    # a comparison or a «но» after the choice is still the reply («Мне нравится этот вариант больше
+                    # чем первый.», «…, но первый тоже норм») — round 3
+                    r'(?:\s*,?\s+(?:но|чем)\s+[^.!?]*?)?\s*'
                     r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$'
                     r"|[:;=8]['\"`^~\-–—]*[)(\[\]|/\\dDpPoO])")
 # What the Russian reply points at (review of #158, after the Spanish `tu/su`-noun and `la idea` of #120): a
-# demonstrative with or without its noun («этот», «этот формат», «вот это»), «так», the assistant's «идея», an
-# ordinal («второй вариант»), a possessive of the assistant's turn («твой ответ», «твоя идея» — «стиль» is NOT among
-# them: «Мне нравится твой стиль.» is a lasting preference and stays), or a «то что …» / «как …» clause without a
-# comma («Мне нравится как получилось.»; with a comma the reply ends at it, as «спасибо» does). Round 3: ordinals
-# and possessives by stem and ending rather than by form — any gender and case, «е» for «ё», «последний», a bare
-# ordinal («Мне нравится второй.»), «ваш» and the plural («твои идеи»); a noun that only starts like an ordinal
-# («пятница») is not one. And whole-reply words: «всё», «оба», «вариант 2». KNOWN LIMIT: «Мне нравится первый снег.»
-# reads as a choice among options and is not stored.
-_RU_POINTER = (r'(?:это|то|такое|так|вот\s+это|идея|вс[её]|(?:оба|обе)(?:\s+[^\W\d_]+)?|(?:вариант|верси[яю]|номер)\s*№?\s*\d+'
-               r'|(?:этот|эта|это|эти|этого|тот|та|те)(?:\s+[^\W\d_]+)?'
-               r'|(?:перв|втор|трет|четв[её]рт|пят|шест|последн|предыдущ)'
-               r'(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ую|юю|ого|его|ья|ье|ьи|ью|ьего)(?![^\W\d_])(?:\s+[^\W\d_]+)?'
-               r'|(?:тво|ваш)[^\W\d_]*(?:\s+(?!стил)[^\W\d_]+)?'
+# demonstrative with or without its noun («этот», «этот формат», «вот это», «такой вариант»), «так», the assistant's
+# «идея» («идея с кнопкой»), an ordinal («второй вариант»), a possessive of the assistant's turn («твой ответ»,
+# «ваш последний текст» — «стиль» is NOT among them: «Мне нравится твой стиль.» is a lasting preference and stays),
+# or a «то что …» / «как …» clause without a comma («Мне нравится как получилось.»; with a comma the reply ends at
+# it, as «спасибо» does). Round 3: ordinals by stem and ending (any gender and case, «е» for «ё», «последний», a bare
+# ordinal, two of them: «первая и третья»), and a noun that only starts like one («пятница») is not one; the
+# possessive by its forms («твое», «твои», «ваш», «вашего») — a word that only starts like one («творог»,
+# «Вашингтон») is a thing; an option by number or letter («вариант 2», «2-й вариант», «вариант Б»); «всё» (but «всё,
+# что …» names something), «все варианты», «оба»; a reply word without punctuation («спасибо», «супер», «он»);
+# a request verb right after the verb («Мне нравится продолжай»); a place in the list («нижний вариант», «во втором
+# варианте»), «в целом», «вот так», «оставляем». KNOWN LIMIT: «Мне нравится первый снег.» reads as a choice among
+# options and is not stored; «новый вариант», «исправленный текст», «концовка» judge the assistant's output and are
+# stored, as «результат» is.
+_RU_ORDINAL = (r'(?:во?\s+)?(?:перв|втор|трет|четв[её]рт|пят|шест|последн|предыдущ|нижн|верхн|средн)'
+               r'(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ую|юю|ого|его|ом|ем|ым|им|ья|ье|ьи|ью|ьего|ьем)(?![^\W\d_])')
+_RU_POSSESSIVE = r'(?:тво(?:й|я|[её]|и|ю|его|ей|ем|им|ими|их)|ваш(?:а|е|и|у|его|ей|ем|им|ими|их)?)(?![^\W\d_])'
+_RU_POINTER = (r'(?:вс[её]\s+(?:варианты|версии|идеи|три|два|четыре)|(?:вариант|верси[яю]|номер)\s*№?\s*'
+               r'(?:\d+|[^\W\d_]|один|два|три|четыре|пять)(?![^\W\d_])'
+               r'|\d+(?:-?(?:й|я|е|ой|ый|ая|ое))?\s+(?:вариант|верси|пункт)[^\W\d_]*'
+               r'|это|то|так|вот\s+это|идея(?:\s+с\s+[^\W\d_]+)?|вс[её](?!\s*,\s*что)|(?:оба|обе)(?:\s+[^\W\d_]+)?'
+               r'|(?:спасибо|супер|норм|нормально|класс|отлично|круто|лол|ахах[^\W\d_]*|ок|окей|он|она|оно|они)'
+               r'(?![^\W\d_])(?:\s+[^\W\d_]+)?'
+               r'|оставляем|погнали(?:\s+[^\W\d_]+)*|в\s+(?:целом|принципе)|тут\s+вс[её]|и\s+то\s+и\s+другое'
+               r'|что\s+получилось|вот\s+так'
+               r'|(?:' + _RU_REQUEST_VERB + r'|давай)(?:\s+[^\W\d_]+)*'
+               r'|(?:этот|эта|это|эти|этого|тот|та|те|такой|такая|такое|такие|такую|данн(?:ый|ая|ое|ые|ую))'
+               r'(?:\s+[^\W\d_]+)?'
+               r'|' + _RU_ORDINAL + r'(?:\s+и\s+' + _RU_ORDINAL + r')?(?:\s+[^\W\d_]+)?'
+               r'|' + _RU_POSSESSIVE + r'(?:\s+(?!стил)[^\W\d_]+){0,2}'
                r'|(?:то\s+что|как)\s+[^\W\d_]+(?:\s+[^\W\d_]+)*)')
 _RE_REACTION = re.compile(
     r'\bI\s+(?:really\s+|also\s+|just\s+|totally\s+|do\s+)?(?:prefer|like|love|use)\s+'
@@ -447,7 +481,11 @@ _RE_REACTION = re.compile(
     r'|^' + _RU_LEAD + r'мне\s+'
     r'(?:(?:не\s+(?:очень\s+)?|очень\s+|больше\s+|тоже\s+)?нрав(?:ится|ятся|иться)(?!\s*,\s*когда\b)'
     r'(?:\s+' + _RU_POINTER + r')?'
-    r'|(?:так\s+|ведь\s+|тоже\s+)?(?:удобн(?:ее|ей)|лучше)\s+' + _RU_POINTER + r')'
+    r'|(?:так\s+|ведь\s+|тоже\s+)?(?:удобн(?:ее|ей)|лучше)\s+' + _RU_POINTER +
+    # «лучше всего» + a choice or a day: «Мне лучше всего подходит второй вариант.», «… завтра после обеда» (round 3)
+    r'|лучше\s+всего\s+(?:подходит\s+)?' + _RU_POINTER +
+    r'|лучше\s+всего\s+(?:завтра|сегодня|послезавтра|в\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу'
+    r'|воскресенье))(?:\s+[^\W\d_]+)*)'
     + _RU_REACTION_END +
     # French: any run of adverbs ("je n'aime pas du tout ça", "j'aime aussi cette proposition"), then "ça / cela /
     # ceci", "ce / cet / cette / ces" and at most one word, or nothing ("J'aime bien, merci"), up to the end of the
@@ -519,7 +557,7 @@ def _person_speech(content: str) -> str:
     return "" if text.lstrip().startswith(_INTERNAL_MESSAGE_PREFIXES) else text
 
 
-_REACTION_PASSES = 8  # replies taken out one after another in one sentence (_reaction)
+_REACTION_PASSES = 64  # replies taken out one after another in one sentence (_reaction)
 
 
 def _reaction(sentence: str) -> bool:
@@ -533,8 +571,8 @@ def _reaction(sentence: str) -> bool:
     rest = _RE_REACTION.sub(" ", sentence)
     # A reply that opens a sentence is matched at its start (the Russian branch), so a second one after the first
     # («Мне нравится это, мне удобнее этот вариант.») is taken out only once the first is gone (round 3 of #158).
-    # A few passes cover a sentence a person writes; a bound keeps a pasted run of thousands of replies linear
-    # (each pass reads the whole rest: unbounded, 3,000 of them took 9 s).
+    # A sentence reaches here only under the length gate of on_session_end, so 64 passes cover it; the bound keeps
+    # a direct call on a pasted run of thousands of replies linear (each pass reads the whole rest).
     for _ in range(_REACTION_PASSES):
         again = _RE_REACTION.sub(" ", rest.lstrip())
         if again == rest.lstrip():

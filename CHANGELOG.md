@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Russian preferences in `auto_extract`** (#158 by il-freewind, after #157; finished here after two review rounds):
+  «мне (не) нравится …», «мне нравится, когда …», «мне (так) удобнее …», «мне так лучше» and «мне лучше всего …» are
+  stored as `user_pref`, first person only and only when the sentence opens with them (a short lead-in — «а», «ну»,
+  «кстати», «да,», a list marker — is allowed), so indirect questions and conditions («Подскажи, как мне лучше …»,
+  «Если мне нравится …») are not. A reply to the assistant is not a preference, as in French and Spanish: a
+  demonstrative, an ordinal or a possessive of the assistant's turn in any form («вторая версия», «последний»,
+  «твое предложение», «ваш ответ»), «всё», «оба», «вариант 2», a smiley with no word, a bare «Мне удобнее.», two such
+  replies in one sentence, and a request after the comma (any imperative: «сократи его», «попробуй ещё раз»). «давай +
+  we-verb» is not a decision (a task for the assistant, as «хочу» was in 0.17.6). Known limits: «Мне нравится
+  результат.» stays stored; «Мне нравится первый снег.» and «Мне нравится, как работает Vim.» are not; a noun in
+  -и / -ь right after a comma («…, осень меньше») is taken for a request.
+
 ## 0.38.0 — 2026-12-05
 
 Two pull requests by mirviktor: a local endpoint reached past a system proxy (#182), and a switch that lets the

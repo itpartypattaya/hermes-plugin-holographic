@@ -9,7 +9,8 @@
   another as theirs. The fact now opens with its author's display name («Антон: Мне нравится Vim.»), when the
   platform gives a plain one (letters first, not a role word such as "System", nothing the recall screen refuses).
   In a shared conversation without such a name nothing is stored: a transcript passed at session end or before
-  compression has no authors (each turn is stored by its own sync, with its author), and an author with an emoji
+  compression has no authors (each turn is stored by its own sync, with its author; in a group the person the
+  session started with is not taken for the author of its transcript), and an author with an emoji
   or no name cannot be told apart. A conversation with no author info at all (the CLI) stores the sentence as
   before, and so does `scope: user`: the store is the author's own.
 - **A preference said in a shared session is seen.** The gateway sends «[Антон] Мне нравится Vim.» there, and the

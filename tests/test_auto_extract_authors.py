@@ -103,6 +103,17 @@ def test_the_cli_without_author_info_stores_the_sentence_as_before(tmp_path):
     provider.shutdown()
 
 
+def test_a_group_session_name_is_not_the_author_of_its_transcript(tmp_path):
+    """A group session started with a person's name (Codex review): a transcript before any turn with an author is
+    still nobody's — anyone in the group may have said its sentences."""
+    provider = _provider(tmp_path, platform="telegram", chat_type="group", chat_id="-1001", user_id="111",
+                         user_name="Антон")
+    provider.on_pre_compress([{"role": "user", "content": "Мне нравится рисовать котиков."}])
+    provider.on_session_end([{"role": "user", "content": "I prefer green tea in the morning."}])
+    assert _texts(provider) == []
+    provider.shutdown()
+
+
 def test_a_dm_names_its_person_from_the_session(tmp_path):
     provider = _provider(tmp_path, platform="telegram", chat_type="dm", chat_id="111", user_id="111",
                          user_name="Антон")

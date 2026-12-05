@@ -3413,13 +3413,15 @@ class HolographicMemoryProvider(MemoryProvider):
         # recalled to another as theirs. The author is the turn's, or the session's person in a conversation that
         # never had authors (a DM, the CLI); the platform lets anyone pick a display name, so only a plain one goes in.
         source = self._source("auto_extract", author, origin="said")
-        speaker = source["user_name"]
+        group = self._ident.get("chat_type") not in ("", "dm")
+        turn_author = author if author is not None else self._author
+        # in a group only the turn's author: the person a group session started with did not say all of it (Codex)
+        speaker = source["user_name"] if not group or (turn_author or {}).get("id") not in (None, "") else ""
         name = _one_line(speaker, 40)
         if self._scope == "user" or (name and (not _RE_DISPLAY_NAME.fullmatch(name) or _recall_problem(name)
                                                or name.lower() in _ROLE_NAMES)):
             name = ""  # scope: user — the store is the author's own, the file says whose it is
-        shared = self._scope != "user" and (
-            self._authors_seen or bool(author) or self._ident.get("chat_type") not in ("", "dm"))
+        shared = self._scope != "user" and (self._authors_seen or bool(author) or group)
         if shared and not name:
             return  # nobody can say whose it is: a transcript of a shared chat, or an author without a plain name
         for msg in messages:

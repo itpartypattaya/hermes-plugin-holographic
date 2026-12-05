@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.39.1 — 2026-12-06
+
+`auto_extract` in a store several people write to: whose preference it is, and whose message it is not (#191).
+No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
 
 ### Fixed
 - **`auto_extract` names whose preference it stores in a chat with several people.** The sentence it keeps is first

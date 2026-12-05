@@ -385,6 +385,10 @@ class HistoryMixin:
                 beside.append(r["fact_id"])
         for fact_id in beside:
             self._erase([fact_id, *self._merge_group(fact_id)])
+        if beside:  # the first writer's open runs this before it counts as migrated, when _erase leaves vectors to the
+            # orphan sweep, which already ran while the row was there; the table exists by now (_migrate created it)
+            marks = ",".join("?" * len(beside))
+            self._write(f"DELETE FROM fact_embeddings WHERE fact_id IN ({marks})", beside)
         # Always, not only when nothing above was gone: both kinds of deletion can wait for the same open (review 2)
         cascaded = self._reconcile_merges()
         if gone or beside or cascaded:

@@ -140,3 +140,19 @@ def test_a_row_left_beside_a_tombstone_that_does_not_know_it_is_reported_on_open
         again = MemoryStore(path)
     assert any("beside" in r.getMessage() and "1" in r.getMessage() for r in caplog.records)
     again.close()
+
+
+def test_the_vector_of_a_row_erased_on_open_goes_with_it(tmp_path):
+    """The first writer's open reconciles before it counts as migrated, when _erase still leaves vectors to the
+    orphan sweep — which ran before, while the row was there (Codex review of #188)."""
+    path = tmp_path / "m.db"
+    store = MemoryStore(path)
+    gone = _left_beside_tombstone(store, "Anna drinks green tea every morning")
+    store._conn.execute("INSERT INTO fact_embeddings (fact_id, model, text_hash, vector) VALUES (?, 'm', 'h', x'00')",
+                        (gone,))
+    store._conn.commit()
+    store.close()
+    again = MemoryStore(path)
+    assert _row(again, gone) is None
+    assert again._conn.execute("SELECT COUNT(*) FROM fact_embeddings WHERE fact_id = ?", (gone,)).fetchone()[0] == 0
+    again.close()

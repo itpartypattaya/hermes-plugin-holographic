@@ -6,7 +6,7 @@
 - **A forgotten fact an older writer left in the file is erased, and its forget time stays** (reported in
   hermes-dreaming#54 by magicbluesmoke). One store held 99 rows beside their tombstones: some writer in mid-November
   put the tombstone in and kept the row, and a cron session later wrote a new version to one of them. A writer now
-  erases such a row, with its versions, as a forget would have, when the tombstone knows the row's text or the text
+  erases such a row, with its versions and its vector, as a forget would have, when the tombstone knows the row's text or the text
   of any of its versions; the erase is kept by the writer's open and by any write that goes through (a `change` or
   `merge` refused for that id rolls back with its own answer, and the next open does it). A row whose texts the
   tombstone does not know (an id taken again after the file was rebuilt, or another writer's tombstone) is another

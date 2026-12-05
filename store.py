@@ -438,12 +438,14 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
             if not content:
                 raise ValueError("content must not be empty")
         with self._tx():
-            row = self._one("SELECT fact_id, trust_score, category, content, tags FROM facts WHERE fact_id = ?", (fact_id,))
-            if row is None:
-                return False
+            # Reconcile before the row is read: it may erase this very row (a forgotten fact an older writer left
+            # beside its tombstone, hermes-dreaming#54), and then there is nothing to update.
             history = self.history_ready()
             if history:
                 self._reconcile_history()
+            row = self._one("SELECT fact_id, trust_score, category, content, tags FROM facts WHERE fact_id = ?", (fact_id,))
+            if row is None:
+                return False
             # A new text is a new claim (as correct_fact): it starts at its origin's trust, without the helpful marks,
             # recalls and confirmations the old text earned; trust_delta, when given, moves that start
             new_claim = content is not None and content != row["content"]

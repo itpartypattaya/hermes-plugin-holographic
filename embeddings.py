@@ -165,11 +165,17 @@ def _number(config: dict, key: str, default, low, high, kind=float):
     return clamped
 
 
+def _on(config: dict, key: str) -> bool:
+    """config[key] read as on / off, as ``embeddings`` is: True, or on, true, yes, 1 — anything else is off."""
+    value = config.get(key)
+    return value is True or str(value).strip().lower() in {"on", "true", "yes", "1"}
+
+
 class Settings:
     """The plugin config's embedding_* keys, validated (see README, "Search by meaning")."""
 
     __slots__ = ("url", "model", "key_env", "dimensions", "timeout", "min_score", "recall_facts", "weight", "space",
-                 "catch_up")
+                 "catch_up", "floor_admits")
 
     def __init__(self, config: dict):
         self.url = str(config.get("embedding_url") or "https://api.openai.com/v1").strip()
@@ -187,6 +193,10 @@ class Settings:
         # seconds the fact vectors after a turn may take (None: the plugin's 8). No reply waits for them, but the core
         # runs every provider's after-turn work on one worker in turn: more here delays the next turn's extraction
         self.catch_up = _number(config, "embedding_catch_up_seconds", None, 2.0, 60.0)
+        # off: a fact must also stand out from the store (z_bar, Meaning.standout). On: with embedding_min_score set,
+        # a fact at or above the floor is offered on meaning alone and the z bar is not asked — for a model whose
+        # similarities all sit high and close, where that bar is above even the fact asked for
+        self.floor_admits = _on(config, "embedding_floor_admits")
 
     @property
     def tag(self) -> str:
@@ -775,9 +785,9 @@ class Meaning:
     """How close each current fact is to one message (cosine of unit vectors), and how unusual that closeness is for
     this message over the whole store."""
 
-    __slots__ = ("sims", "neutral", "mean", "std", "weight", "hashes")
+    __slots__ = ("sims", "neutral", "mean", "std", "weight", "hashes", "floor_admits")
 
-    def __init__(self, ids: list[int], sims, weight: float, hashes: list[str] | None = None):
+    def __init__(self, ids: list[int], sims, weight: float, hashes: list[str] | None = None, floor_admits: bool = False):
         self.sims = {fact_id: float(s) for fact_id, s in zip(ids, sims)}
         # The text hash each vector was made from: a fact read again later (another writer may have changed it
         # meanwhile) keeps its score only while its text is still that one (fits).
@@ -787,6 +797,7 @@ class Meaning:
         self.mean = float(np.mean(sims)) if len(ids) else 0.0
         self.std = float(np.std(sims)) if len(ids) else 0.0
         self.weight = weight
+        self.floor_admits = floor_admits  # embedding_floor_admits: the floor alone admits (standout)
 
     def cos(self, fact_id: int) -> float:
         return self.sims.get(fact_id, self.neutral)
@@ -801,11 +812,17 @@ class Meaning:
         return (s - self.mean) / self.std if s is not None and self.std > 1e-9 else 0.0
 
     def standout(self, fact_id: int, margin: float, min_score: float | None) -> bool:
-        """Close enough to be offered on meaning alone: above embedding_min_score when it is set, and, with enough
-        vectors to judge, above z_bar(count, margin)."""
+        """Close enough to be offered on meaning alone: above embedding_min_score when it is set — and with
+        embedding_floor_admits on, that is the whole test — and, with enough vectors to judge, above z_bar(count,
+        margin)."""
         s = self.sims.get(fact_id)
         if s is None or (min_score is not None and s < min_score):
             return False
+        if min_score is not None and self.floor_admits:
+            # The floor is the operator's judgement of "close", and a model can leave the z test no room: e5-large
+            # puts a message 0.74-0.85 from every fact of a store about one subject, so the fact asked for (the
+            # closest of 378, at 0.85) sat 3.2 std above the mean where z_bar wanted 3.95.
+            return True
         if len(self.sims) >= MIN_VECTORS_FOR_Z:
             return self.z(fact_id) >= z_bar(len(self.sims), margin)
         return min_score is not None

@@ -702,11 +702,11 @@ class FactRetriever:
             self._vectors = VectorIndex(self.store, tag)
         return self._vectors
 
-    def meaning(self, vector, tag: str, weight: float) -> Meaning | None:
+    def meaning(self, vector, tag: str, weight: float, floor_admits: bool = False) -> Meaning | None:
         """Closeness of every current fact with a vector of *tag* to a message whose vector is *vector*; None when no
         fact has one of that size yet."""
         ids, matrix, hashes = self.vector_index(tag).matrix_with_hashes(int(vector.shape[0]))
-        return Meaning(ids, matrix @ vector, weight, hashes) if ids else None
+        return Meaning(ids, matrix @ vector, weight, hashes, floor_admits) if ids else None
 
     @staticmethod
     def matched_words(query: str, content: str) -> list[str]:

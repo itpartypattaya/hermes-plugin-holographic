@@ -919,6 +919,11 @@ def _own_words(message: str, author: str = "") -> str:
 
 
 _RE_DISPLAY_NAME = re.compile(r"[^\W\d_][\w .'’-]{0,39}")
+# A transcript's role words: "System: I prefer …" stored as a fact reads as a line of a prompt, not a person's words.
+_ROLE_NAMES = frozenset({"system", "user", "assistant", "human", "ai", "bot", "developer", "tool", "model"})
+# Who spoke, in front of a message of a shared chat: the gateway's "[Name] text" (gateway/session.py
+# label_shared_sender) and the Telegram adapter's "[Name|id]\ntext" for a group message it only observes.
+_RE_SENDER_LABEL = re.compile(r"\[([^\[\]\n]{1,80})\](?: |\n)")
 
 
 def _one_line(text: str, limit: int = _PREFETCH_LINE_CHARS) -> str:
@@ -3403,6 +3408,20 @@ class HolographicMemoryProvider(MemoryProvider):
                 extract_user_instruction_from_skill_message = None
         extracted, failed, why = 0, 0, ""
         extract_trust = max(0.0, self._default_trust - 0.1)  # unconfirmed: below hand-added facts
+        # Whose words: the fact is first person («Мне нравится Vim.») and recall shows the text alone, so in a store
+        # several people write to it names its author («Антон: Мне нравится Vim.»), or one person's preference is
+        # recalled to another as theirs. The author is the turn's, or the session's person in a conversation that
+        # never had authors (a DM, the CLI); the platform lets anyone pick a display name, so only a plain one goes in.
+        source = self._source("auto_extract", author, origin="said")
+        speaker = source["user_name"]
+        name = _one_line(speaker, 40)
+        if self._scope == "user" or (name and (not _RE_DISPLAY_NAME.fullmatch(name) or _recall_problem(name)
+                                               or name.lower() in _ROLE_NAMES)):
+            name = ""  # scope: user — the store is the author's own, the file says whose it is
+        shared = self._scope != "user" and (
+            self._authors_seen or bool(author) or self._ident.get("chat_type") not in ("", "dm"))
+        if shared and not name:
+            return  # nobody can say whose it is: a transcript of a shared chat, or an author without a plain name
         for msg in messages:
             content = msg.get("content", "") if msg.get("role") == "user" else None
             pre = content.split(_MERGED_SUMMARY_DELIMITER, 1)[0].removeprefix(_MERGED_PRIOR_CONTEXT_HEADER).strip() \
@@ -3419,21 +3438,28 @@ class HolographicMemoryProvider(MemoryProvider):
             content = _person_speech(content)
             if not content or _role_prompt(content):
                 continue  # an envelope, not the person; or a prompt pasted behind a quote, judged once the quote is off
+            label = _RE_SENDER_LABEL.match(content)
+            if label:  # the author's own label comes off; anyone else's message (an observed one) is not theirs
+                if not speaker or not content.startswith(f"[{speaker}] "):
+                    continue
+                content = content[label.end():]
             for sentence in (m.group(0).strip() for m in _RE_SENTENCE.finditer(content)):
                 if len(sentence) < _extract_floor(sentence) or len(sentence) > _EXTRACT_MAX_CHARS \
                         or _write_problem(sentence, person=True) or _RE_QUESTION.search(sentence) or _reaction(sentence):
                     continue
                 for patterns, category in _EXTRACT_CATEGORIES:
                     if any(p.search(sentence) for p in patterns):
+                        text = f"{name}: {sentence}" if name else sentence
                         try:
-                            if store.forgotten_match(sentence) or store.past_version(
-                                    sentence, statuses=("changed", "ended", "corrected")) \
-                                    or store.merged_match(sentence):  # a merged copy's text: the keep says it
+                            # the bare sentence too: a fact stored or forgotten before names went in (0.39.1)
+                            if any(store.forgotten_match(said) or store.past_version(
+                                    said, statuses=("changed", "ended", "corrected"))
+                                    or store.merged_match(said)  # a merged copy's text: the keep says it
+                                    for said in dict.fromkeys((text, sentence))):
                                 break
-                            if retriever is not None and retriever.near_duplicate(sentence) is not None:
+                            if retriever is not None and retriever.near_duplicate(text) is not None:
                                 break
-                            if store.add_fact_status(sentence, category=category, trust=extract_trust,
-                                                     source=self._source("auto_extract", author, origin="said"))[1]:
+                            if store.add_fact_status(text, category=category, trust=extract_trust, source=source)[1]:
                                 extracted += 1
                         except Exception as exc:  # noqa: BLE001 - the next sentence may still go in; how many did not is said below
                             failed, why = failed + 1, error_kind(exc)

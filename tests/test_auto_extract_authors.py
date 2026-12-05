@@ -111,13 +111,14 @@ def test_a_dm_names_its_person_from_the_session(tmp_path):
     provider.shutdown()
 
 
-def test_user_scope_keeps_an_unnamed_author_in_their_own_store(tmp_path):
-    """A store per person: whose it is, is the file. A name still goes in when there is one."""
+def test_user_scope_stores_the_sentence_in_its_authors_own_store(tmp_path):
+    """A store per person: whose it is, is the file, so the text stays as said, with a name or without one; the
+    author's own label still comes off."""
     provider = _provider(tmp_path, scope="user", platform="telegram", chat_type="group", chat_id="-1001")
     _turn(provider, {"id": "444", "name": "🦊", "is_bot": False}, "I prefer green tea in the morning.")
     assert _texts(provider) == ["I prefer green tea in the morning."]
-    _turn(provider, ANTON, "Мне нравится Vim.")
-    assert _texts(provider) == ["Антон: Мне нравится Vim."]
+    _turn(provider, ANTON, "[Антон] Мне нравится Vim.")
+    assert _texts(provider) == ["Мне нравится Vim."]
     provider.shutdown()
 
 

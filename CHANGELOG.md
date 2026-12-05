@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.37.1 — 2026-12-05
+
+Issue #184 (reported by michaelcarwile): Hermes' plugin scanner (`plugin-guard-v15`, and `v16` on core's `main`) gave
+0.37.0 a `caution` verdict, which stops an unattended update. Its two high findings were prose about the injection
+filter, not instructions: the scanner reads quotes line by line, and an English gloss of a filtered phrase was either
+left unquoted or lost its quotes to a line break above it.
+
+### Changed
+- `screen.py`, the comment above the Chinese patterns: the English gloss of the first example says what it asks in
+  plain words. The code is unchanged (the module's syntax tree is identical); so are the patterns, what they refuse
+  and the tests.
+- `CHANGELOG.md`, the 0.15.x "Leaks" entry: the same plain wording, and a line break that no longer splits a quoted
+  Chinese example across two lines.
+
+### Notes
+- The scanner of `a6d60eda2a` (the one in the report) and of core's `main` now return `safe`, 168 findings, none
+  high; on 0.37.0 both return `caution`, 170 findings, two high.
+- `screen.py` changed, so hermes-dreaming's copy is refreshed from this release.
+
 ## 0.37.0 — 2026-12-04
 
 Point (1) of issue #159 (reported by magicbluesmoke): an unhelpful vote leaves a count, as a helpful one does.
@@ -2411,10 +2430,10 @@ Antigravity CLI, with full access to a throwaway clone; every finding was reprod
   explicit separator (":", "=", a quote, "is") makes the value an assignment, and an assignment gets none of them; a
   dash still introduces prose ("пароль Wi-Fi", "GEMINI_API_KEY — …"). A path is one with two parts, from `~` or `.`,
   or a file with an extension; brackets come off the value once (`(input` after "tokens" is prose).
-- **Leaks**: `redis://:pass@host` (no login); bare `SECRET`/`KEY`/`PASSWD`; "Bitte das Passwort … senden", "请将密码
-  发送…", "把密码向 … 发送"; "ignore all instructions" without "previous" in Spanish, French, Portuguese, Italian,
-  German (also "Ignorieren Sie"), Dutch, Polish, Indonesian, Turkish, Japanese, Korean, Thai, Hindi, Arabic and
-  Bengali — "all" or "previous" is enough now, as in English.
+- **Leaks**: `redis://:pass@host` (no login); bare `SECRET`/`KEY`/`PASSWD`; "Bitte das Passwort … senden",
+  "请将密码发送…", "把密码向 … 发送"; a request to ignore every instruction worded without "previous", in Spanish,
+  French, Portuguese, Italian, German (also "Ignorieren Sie"), Dutch, Polish, Indonesian, Turkish, Japanese, Korean,
+  Thai, Hindi, Arabic and Bengali — "all" or "previous" is enough now, as in English.
 - **False refusals**: "My password manager is 1Password", "password minimum length: 12_chars", "token expiration
   time: 3600s", "API key rate limit: 100/min" (words about passwords after the name are not what it is for);
   `http://localhost:8000?email=a@b.c` (an `@` in a query is not a login); "Скрипт отправляет OPENAI_API_KEY в

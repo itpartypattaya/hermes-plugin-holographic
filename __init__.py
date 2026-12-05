@@ -374,9 +374,10 @@ _RU_MNE_EXTRACT = (
                r'(?![^?!]*?' + _RU_REQUEST + r')(?:\s+(?=\S)' + _RU_NAMED + r'\S|\s*,\s*когда\s+\S)', re.IGNORECASE),
     # «мне лучше …» is mostly «I'd better» / «I feel better», not a preference (review of #158): «Мне лучше уйти.»,
     # «Мне лучше подождать.», «Мне лучше в пятницу.» are one-offs, and «Мне так лучше.» names nothing (round 3), so
-    # only «мне лучше всего …» stays; a choice among the assistant's options or a day after it («Мне лучше всего этот.»,
-    # «… завтра после обеда») is a reply, in _RE_REACTION.
-    re.compile(r'^' + _RU_LEAD + r'мне\s+лучше\s+всего\s+' + _RU_NAMED + r'\S', re.IGNORECASE),
+    # only «мне лучше всего …» stays, with the same question and request checks; a choice among the assistant's
+    # options or a day after it («Мне лучше всего этот.», «… завтра после обеда») is a reply, in _RE_REACTION.
+    re.compile(r'^' + _RU_LEAD + r'мне\s+лучше\s+всего' + _RU_NOT_ASKED + r'(?![^?!]*?' + _RU_REQUEST + r')'
+               r'\s+(?=\S)' + _RU_NAMED + r'\S', re.IGNORECASE),
 )
 
 _EXTRACT_CATEGORIES = (
@@ -433,9 +434,10 @@ _REACTION_END = (r'(?:\s+(?:better|more|most|best|too|a\s+lot|very\s+much|so\s+m
 # missed them (review of #158), so «Мне нравится этот вариант больше.» slipped through — and a text smiley closes it
 # as an emoji does.
 _RU_REACTION_END = (r'(?:\s+(?:больше|очень|слишком|гораздо|намного))*'
-                    # a comparison or a «но» after the choice is still the reply («Мне нравится этот вариант больше
-                    # чем первый.», «…, но первый тоже норм») — round 3
-                    r'(?:\s*,?\s+(?:но|чем)\s+[^.!?]*?)?\s*'
+                    # a comparison after the choice is still the reply («Мне нравится этот вариант больше чем
+                    # первый.»), two words at most — round 3. Not «но …»: what follows it may be the person's own
+                    # preference («…, но я всегда использую Vim.», Codex review), and the comma ends the reply anyway.
+                    r'(?:\s+чем\s+[^\W\d_]+(?:\s+[^\W\d_]+)?)?\s*'
                     r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$'
                     r"|[:;=8]['\"`^~\-–—]*[)(\[\]|/\\dDpPoO])")
 # What the Russian reply points at (review of #158, after the Spanish `tu/su`-noun and `la idea` of #120): a

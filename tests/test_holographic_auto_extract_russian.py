@@ -60,6 +60,9 @@ def provider(tmp_path):
     ("Мне нравится творческая работа.", "user_pref"),
     ("Мне нравится всё, что связано с космосом.", "user_pref"),
     ("Мне удобнее работать утром, днём я занят.", "user_pref"),
+    # A reply, then a preference of its own after «но»: the reply ends at the comma, the rest is the person's
+    # (Codex review of #189).
+    ("Мне нравится этот вариант, но я всегда использую Vim.", "user_pref"),
 ])
 def test_russian_sentence_is_stored_verbatim_with_its_category(provider, sentence, category):
     provider.on_session_end([{"role": "user", "content": sentence}])
@@ -209,6 +212,9 @@ def test_russian_sentence_is_stored_verbatim_with_its_category(provider, sentenc
     "Мне нравится нижний вариант.",
     "Мне удобнее во втором варианте.",
     "Мне удобнее вот так.",
+    # «лучше всего» asked, or followed by a request (Codex review of #189).
+    "Мне лучше всего писать на Python или на Java, как думаешь",
+    "Мне лучше всего пишется утром, переделай расписание.",
 ])
 def test_russian_question_reaction_or_other_subject_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])

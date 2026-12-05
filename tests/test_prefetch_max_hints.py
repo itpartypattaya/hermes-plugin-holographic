@@ -1,10 +1,11 @@
 """prefetch_max_hints: at most N wiki pointers in one recall block, so page stubs stop crowding out claims.
 
 A recall block holds five lines (seven with the entity stream) and a `[WIKI HINT]` fact is a page stub, not a claim;
-on a store that has seen a lot of wiki ingest the stubs can take most of the block. The cap drops the lowest-ranked
-pointers past the count, never a claim, and runs BEFORE the token budget: the budget is greedy in rank order, so a
-pointer ranked above a claim would otherwise take the claim's tokens and be capped away afterwards, losing a fact
-that would have fit. `0` keeps today's block byte for byte.
+on a store that has seen a lot of wiki ingest the stubs can take most of the block. The cap is applied while the
+layouts fill the five, before the cut: a pointer past the count is skipped and the next fact that passed the coverage
+gate takes its slot, so the block still holds five and a claim is never dropped. It runs BEFORE the token budget: the
+budget is greedy in rank order, so a pointer ranked above a claim would otherwise take the claim's tokens and be
+capped away afterwards, losing a fact that would have fit. `0` keeps today's block byte for byte.
 
 A pointer is a fact whose own text starts the pointer line (entities.is_wiki_pointer, the shape _wiki_page_entities
 links) — never a substring, and never the rendered line: the plugin's own tests store facts that quote the marker as
@@ -106,9 +107,10 @@ def test_the_cap_counts_exactly_what_the_linker_links(tmp_path):
     assert [f["fact_id"] for f in _capped(1, [{"fact_id": 4, "content": HINT_A}])] == [4]
 
 
-def test_a_fraction_or_a_negative_is_refused_not_truncated(tmp_path):
-    """`0.5` must not become `0` (cap off) and `1.5` must not become `1`: prefetch_max_tokens above it refuses both."""
-    for value in (0.5, 1.5, -1):
+def test_a_fraction_a_negative_or_a_bool_is_refused_not_truncated(tmp_path):
+    """`0.5` must not become `0` (cap off), `1.5` must not become `1`, and `true` must not become `1` (a bool is an
+    int): prefetch_max_tokens above it refuses a fraction the same way."""
+    for value in (0.5, 1.5, -1, True, False):
         provider = HolographicMemoryProvider({"db_path": str(tmp_path / f"refused-{value}.db"),
                                               "prefetch_max_hints": value})
         try:
@@ -142,6 +144,41 @@ def _block(tmp_path, cap: int, max_tokens: int = 0) -> str:
 
 def _lines(block: str) -> list[str]:
     return [line for line in block.splitlines() if line.startswith("- #")]
+
+
+def test_a_capped_pointer_leaves_its_slot_to_the_claims(tmp_path):
+    """Review of #168, item 1: the cap makes room, it does not leave a hole.
+
+    Five pointers at trust 0.9 and three claims at 0.5, all matching the query, default coverage. With cap 1 the
+    first turn must carry one pointer AND the three claims: the slots the cap frees go to the next facts that passed
+    the gate. Without the cap the same store fills the block with five pointers, and the claims only arrive on a later
+    turn (the repeat window then holds the pointers back).
+    """
+    def block(cap: int) -> str:
+        provider = HolographicMemoryProvider({
+            "db_path": str(tmp_path / f"slots-{cap}.db"), "prefetch_max_hints": cap,
+            "prefetch_min_coverage": 0.3, "prefetch_repeat_turns": 6,
+        })
+        provider.initialize(session_id="slots")
+        try:
+            for i in range(5):
+                provider._store.add_fact_status(
+                    f"[WIKI HINT - consult when relevant] Wiki page: beta/page{i}.md | zebracorn note {i}",
+                    category="wiki", trust=0.9)
+            for i in range(3):
+                provider._store.add_fact_status(f"zebracorn claim {i}", category="general", trust=0.5)
+            return provider.prefetch("zebracorn", session_id="slots")
+        finally:
+            provider.shutdown()
+
+    capped = block(1)
+    lines = _lines(capped)
+    assert sum("Wiki page:" in line for line in lines) == 1, capped
+    assert all(f"zebracorn claim {i}" in capped for i in range(3)), f"a claim was left out:\n{capped}"
+    assert len(lines) == 4, f"the cap left a slot empty:\n{capped}"
+
+    uncapped = block(0)
+    assert sum("Wiki page:" in line for line in _lines(uncapped)) == 5, uncapped
 
 
 def test_the_cap_is_wired_into_a_delivered_block(tmp_path):

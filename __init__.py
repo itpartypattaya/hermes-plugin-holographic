@@ -1198,11 +1198,11 @@ class HolographicMemoryProvider(MemoryProvider):
             return default
 
     def _whole(self, key: str, default: int) -> int:
-        """_number(key, default, int), but a fraction is refused instead of truncated: int() would make 0.5 a 0 (no
-        limit) and 60.9 a 60 without a word. -1 means refused for both a fraction and a value under zero; the caller
-        names the key in _config_problems and falls back to its default."""
+        """_number(key, default, int), but a fraction or a bool is refused instead of truncated: int() would make 0.5
+        a 0 (no limit), 60.9 a 60 and ``true`` a 1, without a word. -1 means refused for a fraction, a bool and a value
+        under zero; the caller names the key in _config_problems and falls back to its default."""
         raw = self._config.get(key, default)
-        if isinstance(raw, float) and not raw.is_integer():
+        if isinstance(raw, bool) or isinstance(raw, float) and not raw.is_integer():
             return -1
         return int(self._number(key, default, int))
 
@@ -1272,7 +1272,7 @@ class HolographicMemoryProvider(MemoryProvider):
              "itself never cuts a line (the 300-character line cap still applies)", "default": current("prefetch_max_tokens", "0")},
             {"key": "prefetch_max_hints", "description": "How many wiki pointers ([WIKI HINT] page stubs) one recall "
              "block may hold; 0 = no cap (a pointer ranks like any other fact and fills the block). Lower = fewer page "
-             "stubs, not more facts: a slot the cap frees stays empty",
+             "stubs: past the cap the next fact below takes the slot, so the block still holds five",
              "default": current("prefetch_max_hints", "0")},
             {"key": "prefetch_presence_gate", "description": "Do not inject a fact this session already injected "
              "while it is still visible - its exact line inside a <memory-context> block, or its (fact_id, content) "
@@ -1631,7 +1631,9 @@ class HolographicMemoryProvider(MemoryProvider):
             else:
                 fresh, by_meaning = self._off_layout(query, meaning, key, turn, candidates)
             if self._max_hints:  # BEFORE the budget: the budget is greedy in rank order, so a pointer ranked above a
-                # claim would take the claim's tokens and then be capped away, losing a fact that would have fit
+                # claim would take the claim's tokens and then be capped away, losing a fact that would have fit.
+                # The layouts already fill the five with the next gate facts past a capped pointer (_cap_slots);
+                # this is the final trim over the extra streams (meaning, entity), which are added on top of them.
                 kept = self._capped_hints(fresh)
                 if len(kept) < len(fresh):  # the journal says what the cap removed, not only what the candidates saw
                     stayed = {id(f) for f in kept}
@@ -1692,13 +1694,39 @@ class HolographicMemoryProvider(MemoryProvider):
             self._recall_failed(e)
             return ""
 
+    def _cap_slots(self, facts: list[dict], places: int, cap: int) -> tuple[list[dict], list[dict]]:
+        """The first *places* facts in rank order, holding at most *cap* wiki pointers; *cap* 0 = off.
+
+        A pointer past the cap is skipped while a slot is still open, so the slot goes to the next fact that passed
+        the gate instead of staying empty (review of #168: the cap used to run after the cut to five, where a capped
+        pointer could only leave a hole). Returned apart are the pointers left out this way, for the journal's
+        rejected_hint_cap stage; a fact behind the last open slot is not examined, so it is not reported as capped.
+        """
+        if cap <= 0:
+            return facts[:places], []
+        kept: list[dict] = []
+        skipped: list[dict] = []
+        hints = 0
+        for fact in facts:
+            if len(kept) >= places:
+                break
+            if is_wiki_pointer(fact.get("content") or ""):
+                if hints >= cap:
+                    skipped.append(fact)
+                    continue
+                hints += 1
+            kept.append(fact)
+        return kept, skipped
+
     def _capped_hints(self, facts: list[dict]) -> list[dict]:
-        """At most prefetch_max_hints wiki pointers in one block. Ranking order is kept, so the pointers left out are
-        the lowest-ranked ones; their slots stay empty rather than being refilled — the pool was already cut (five
-        lexical facts, plus the meaning and entity ones in the off layout, entity extras last), and reaching past it
-        would admit a fact the coverage gate rejected. A pointer is recognised by its content
-        (entities.is_wiki_pointer), so only a line the linker would link counts, and only a fact whose first line is
-        the pointer: a claim is never dropped, whatever its text quotes."""
+        """At most prefetch_max_hints wiki pointers in one block: the final trim over the assembled lines.
+
+        The five slots are filled inside the layouts (_cap_slots), where a pointer past the cap is skipped and the
+        slot goes to the next fact that passed the gate. What can still push the count over here are the extra
+        streams (meaning, entity), which are added on top of the five; the lowest-ranked of those are left out.
+        A pointer is recognised by its content (entities.is_wiki_pointer), so only a line the linker would link
+        counts, and only a fact whose first line is the pointer: a claim is never dropped, whatever its text quotes.
+        """
         cap: int = self._max_hints
         if cap <= 0:  # 0 = off, also when called directly
             return facts
@@ -1939,7 +1967,12 @@ class HolographicMemoryProvider(MemoryProvider):
                     fresh = ([union[i] for i in keep] if keep else []) + union[len(ranked):]
                 self._observe("rerank_window_admitted", fresh)
                 self._observe("rerank", [], outcome)
-                picked = _free_places(fresh, rescued | keyword_only)[:_PREFETCH_FACTS]
+                picked = _free_places(fresh, rescued | keyword_only)
+                # The cap fills the five in rank order BEFORE the cut: a pointer past it is skipped and the next
+                # fact of the pool takes the slot (review of #168) — not carried and dropped after the cut.
+                picked, capped = self._cap_slots(picked, _PREFETCH_FACTS, self._max_hints)
+                if capped:
+                    self._observe("rejected_hint_cap", capped)
                 # a fact met only in its keywords weighs less: after the others, whatever the reranker said of its text
                 return ([f for f in picked if f["fact_id"] not in keyword_only]
                         + [f for f in picked if f["fact_id"] in keyword_only]), by_meaning
@@ -1971,12 +2004,17 @@ class HolographicMemoryProvider(MemoryProvider):
             self._observe("fallback_candidates", candidates)
         gate = self._retriever.relevant(query, candidates, self._min_coverage)
         self._observe("coverage_admitted", gate)
-        fresh = [f for f in gate
-                 if self._not_recent(key, f, turn) and self._recallable(f)][:_PREFETCH_FACTS]
+        admissible = [f for f in gate if self._not_recent(key, f, turn) and self._recallable(f)]
+        # The cap fills the five in rank order BEFORE the cut: a pointer past it is skipped and the next fact the
+        # gate admitted takes the slot (review of #168), instead of the slot staying empty after a cut to five.
+        fresh, capped = self._cap_slots(admissible, _PREFETCH_FACTS, self._max_hints)
+        if capped:
+            self._observe("rejected_hint_cap", capped)
         # Streams 2 and 3 with the same function as the _unified_stream fallback (point 4(1)): here
-        # have = only the five stored lexical facts.
+        # have = the five stored lexical facts, and the pointers the cap skipped (they must not re-enter
+        # through a stream the cap does not fill).
         meaning_facts, entity_facts, by_meaning = self._stream_extras(
-            query, meaning, {f["fact_id"] for f in fresh}, key, turn)
+            query, meaning, {f["fact_id"] for f in fresh + capped}, key, turn)
         return fresh + meaning_facts + entity_facts, by_meaning
 
     def _recall_failed(self, exc: Exception) -> None:

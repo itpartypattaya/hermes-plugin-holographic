@@ -327,6 +327,13 @@ class HistoryMixin:
                                 f"version knows {HISTORY_SCHEMA_VERSION}): update the plugin; not opened for writing")
         self._tombstone_key()
         self._reconcile_history()
+        # A row beside a tombstone that knows none of its texts stays (another fact under a reused id, or a tombstone
+        # some other writer made); said once per open, so it is not silent (Fable's review of #54).
+        left = self._one("SELECT COUNT(*) AS n FROM facts f WHERE EXISTS (SELECT 1 FROM forgotten t WHERE t.fact_id = "
+                         "f.fact_id)")["n"]
+        if left:
+            logger.warning("holographic: %d fact(s) beside a tombstone that does not know their text were kept "
+                           "(an id taken again, or another writer's tombstone); forget them to remove them", left)
         # The mark says what the file holds, not who opened it: a file without merges keeps 1 (an older release
         # still writes it; a downgrade costs nothing), one a merge raised to 2 keeps 2 (merge_facts stamps it).
         if found is None or not found.strip().isdigit() or int(found) < _HISTORY_SCHEMA_BASE:
@@ -365,9 +372,17 @@ class HistoryMixin:
         # #54: 99 rows on one store, and a cron session later wrote a new version to one of them). The user asked to
         # forget it, so it goes as a forget would have taken it. Only when the tombstone knows the row's text: a row
         # it does not know holds an id taken again after the file was rebuilt, and is somebody else's fact.
-        beside = [r["fact_id"] for r in self._conn.execute(
-            "SELECT f.fact_id, f.content, t.digests FROM facts f JOIN forgotten t ON t.fact_id = f.fact_id")
-            if self.digest(r["content"]) in set(json.loads(r["digests"] or "[]"))]
+        # The row's text or the text of any of its versions: a writer that kept the row may also have changed it, and
+        # the text the user asked to forget then lives on in a version (Fable's review). A forget erases every version,
+        # so an id taken again cannot carry the forgotten texts.
+        beside = []
+        for r in self._conn.execute(
+                "SELECT f.fact_id, f.content, t.digests FROM facts f JOIN forgotten t ON t.fact_id = f.fact_id").fetchall():
+            known = set(json.loads(r["digests"] or "[]"))
+            texts = [r["content"], *(v[0] for v in self._conn.execute(
+                "SELECT content FROM fact_versions WHERE fact_id = ?", (r["fact_id"],)))]
+            if any(self.digest(text) in known for text in texts):
+                beside.append(r["fact_id"])
         for fact_id in beside:
             self._erase([fact_id, *self._merge_group(fact_id)])
         # Always, not only when nothing above was gone: both kinds of deletion can wait for the same open (review 2)
@@ -800,16 +815,18 @@ class HistoryMixin:
                         [*ids, *ids])
         now = self._now()
         for fact_id in ids:
-            digests = sorted({self.digest(t) for t in texts[fact_id]})
-            old = self._one("SELECT digests FROM forgotten WHERE fact_id = ?", (fact_id,))
-            if old is not None:
-                digests = sorted(set(digests) | set(json.loads(old["digests"] or "[]")))
-            # A tombstone that is already there keeps its time: it says when the user asked to forget, and a later
-            # erase of a row left beside it (an older writer's, _reconcile_history) or a cascade is not that moment
-            # (hermes-dreaming#54: a repair moved 99 forget times to the day of the repair). Its digests add up.
+            digests = {self.digest(t) for t in texts[fact_id]}
+            old = self._one("SELECT forgotten_at, digests FROM forgotten WHERE fact_id = ?", (fact_id,))
+            known = set(json.loads(old["digests"] or "[]")) if old is not None else set()
+            # A tombstone of this same fact keeps its time: it says when the user asked to forget, and a later erase
+            # of a row left beside it (an older writer's, _reconcile_history) or a cascade is not that moment
+            # (hermes-dreaming#54: a repair moved 99 forget times to the day of the repair). The tombstone of another
+            # fact under the same id (taken again after a rebuild) shares none of its texts, and this forget is now;
+            # an erase with no text left to forget (the id already gone) changes nothing.
+            at = old["forgotten_at"] if old is not None and (known & digests or not digests) else now
             self._write("INSERT INTO forgotten (fact_id, forgotten_at, digests) VALUES (?, ?, ?) ON CONFLICT(fact_id) "
-                        "DO UPDATE SET digests = excluded.digests",
-                        (fact_id, now, json.dumps(digests)))
+                        "DO UPDATE SET forgotten_at = excluded.forgotten_at, digests = excluded.digests",
+                        (fact_id, at, json.dumps(sorted(digests | known))))
         self._write("DELETE FROM memory_banks")  # superpositions that included the fact
         # An FTS5 delete only marks the row; the words stay in older index segments until the index is rebuilt.
         self._write("INSERT INTO facts_fts(facts_fts) VALUES ('rebuild')")

@@ -15,6 +15,7 @@ What the user needs:
 from __future__ import annotations
 
 import json
+import logging
 
 import pytest
 
@@ -74,7 +75,7 @@ def test_nothing_is_written_to_a_forgotten_fact_left_in_the_file(tmp_path):
     store.close()
 
 
-def test_forgetting_a_fact_again_keeps_the_first_forget_time(tmp_path):
+def test_an_erase_of_an_already_forgotten_id_keeps_the_first_forget_time(tmp_path):
     store = MemoryStore(tmp_path / "m.db")
     fact_id = store.add_fact("Boris prefers window seats")
     store.forget_fact(fact_id)
@@ -97,3 +98,45 @@ def test_a_row_the_tombstone_does_not_know_is_another_fact_and_stays(tmp_path):
     assert kept in _fts(store, "piano")
     assert _tomb(store, kept)[0] == OLD
     store.close()
+
+
+def test_a_row_reworded_after_its_tombstone_is_erased_by_the_text_of_its_versions(tmp_path):
+    """A writer that kept the row could also change its text: the tombstone knows the text the user asked to forget,
+    and that text is still in the row's versions (Fable's review of the fix)."""
+    store = MemoryStore(tmp_path / "m.db")
+    gone = store.add_fact("Anna's passport expires in March", category="user_pref")
+    assert store.update_fact(gone, content="Anna's passport expires in March 2027")
+    store._conn.execute("INSERT INTO forgotten (fact_id, forgotten_at, digests) VALUES (?, ?, ?)",
+                        (gone, OLD, json.dumps([store.digest("Anna's passport expires in March")])))
+    store._conn.commit()
+    other = store.add_fact("The office is on the third floor")
+    assert store.update_fact(other, trust_delta=0.1)
+    assert _row(store, gone) is None
+    assert store._conn.execute("SELECT COUNT(*) FROM fact_versions WHERE fact_id = ?", (gone,)).fetchone()[0] == 0
+    forgotten_at, digests = _tomb(store, gone)
+    assert forgotten_at == OLD
+    assert store.digest("Anna's passport expires in March 2027") in json.loads(digests)  # the new text is forgotten too
+    store.close()
+
+
+def test_forgetting_a_row_beside_another_facts_tombstone_takes_the_time_of_now(tmp_path):
+    """The tombstone of another fact (an id taken again) does not lend its date to this forget."""
+    store = MemoryStore(tmp_path / "m.db")
+    kept = _left_beside_tombstone(store, "Carla teaches piano on Tuesdays",
+                                  digests=[store.digest("some text that was forgotten long ago")])
+    store.forget_fact(kept)
+    assert _row(store, kept) is None
+    assert _tomb(store, kept)[0] != OLD
+    store.close()
+
+
+def test_a_row_left_beside_a_tombstone_that_does_not_know_it_is_reported_on_open(tmp_path, caplog):
+    path = tmp_path / "m.db"
+    store = MemoryStore(path)
+    _left_beside_tombstone(store, "Carla teaches piano on Tuesdays",
+                           digests=[store.digest("some text that was forgotten long ago")])
+    store.close()
+    with caplog.at_level(logging.WARNING):
+        again = MemoryStore(path)
+    assert any("beside" in r.getMessage() and "1" in r.getMessage() for r in caplog.records)
+    again.close()

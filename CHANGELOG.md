@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Added
+- **Russian preferences in `auto_extract`** (#158 by il-freewind, after #157; finished here after two review rounds):
+  «мне (не) нравится …», «мне нравится, когда …», «мне удобнее …» and «мне лучше всего …» are stored as `user_pref`,
+  first person only and only when the sentence opens with them (a short lead-in — «а», «ну», «кстати», «да,», a list
+  marker — is allowed), so indirect questions and conditions («Подскажи, как мне лучше …», «Если мне нравится …») are
+  not, nor are questions without «?» («… ли …», «… или …», «как думаешь»). A reply to the assistant is not a preference,
+  as in French and Spanish: a demonstrative («этот», «такой»), an ordinal or a place in the list in any form («вторая
+  версия», «последний», «во втором варианте», «первая и третья»), a possessive of the assistant's turn («твое
+  предложение», «ваш последний текст»), an option by number or letter («вариант 2», «2-й вариант», «вариант Б»), «всё»,
+  «все варианты», «оба», a reply word («спасибо», «супер», «в целом»), a smiley with no word, «Мне так удобнее.», a bare
+  «Мне удобнее.», and two such replies in one sentence. A request after the object is not a preference: one of the verbs
+  people give the assistant, in the imperative, after a comma, a semicolon, a colon, a dash, a bracket or «и / а / но»,
+  with «пожалуйста / ну / а …» allowed before it, or «надо / нужно / хочу / давай …». «давай + we-verb» is not a
+  decision (a task for the assistant, as «хочу» was in 0.17.6). Known limits: «Мне нравится результат.» and «… новый
+  вариант» stay stored; «Мне нравится первый снег.», «первое мая», «… C», «Мне нравится, как работает Vim.» and «Мне
+  нравится чай или кофе.» are not; a request without a mark before it («… заголовок сократи его») or in the infinitive
+  («…, убрать») is not seen; a one-off time («Мне удобнее завтра.») and a reply followed by «но» without a comma («…
+  второй вариант но первый тоже норм») are stored; and, as in every language, a preference pasted on its own line inside
+  someone else's text is.
+
 ### Fixed
 - **A forgotten fact an older writer left in the file is erased, and its forget time stays** (reported in
   hermes-dreaming#54 by magicbluesmoke). One store held 99 rows beside their tombstones: some writer in mid-November put

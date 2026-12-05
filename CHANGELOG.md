@@ -22,6 +22,23 @@
   второй вариант но первый тоже норм») are stored; and, as in every language, a preference pasted on its own line inside
   someone else's text is.
 
+### Fixed
+- **A forgotten fact an older writer left in the file is erased, and its forget time stays** (reported in
+  hermes-dreaming#54 by magicbluesmoke). One store held 99 rows beside their tombstones: some writer in mid-November put
+  the tombstone in and kept the row, and a cron session later wrote a new version to one of them. A writer now erases
+  such a row, with its versions and its vector, as a forget would have, when the tombstone knows the row's text or the
+  text of any of its versions; the erase is kept by the writer's open and by any write that goes through (a `change` or
+  `merge` refused for that id rolls back with its own answer, and the next open does it). A row whose texts the
+  tombstone does not know (an id taken again after the file was rebuilt, or another writer's tombstone) is another fact
+  and stays; the writer's open says how many such rows it kept. Which writer left the rows is not known: no release of
+  this plugin writes a tombstone and keeps the row.
+- **A tombstone keeps the time the user asked to forget.** An erase that met an existing tombstone — the repair above,
+  a cascade — moved its `forgotten_at` to the moment of the erase; it now keeps the first when the tombstone is this
+  fact's (they share a text, or nothing is left to forget), and takes the time of now when it is another fact's. The
+  digests add up as before. hermes-dreaming's sweep reads tombstones by id, not by time, so it is not affected.
+- `update` reconciles before it reads the row, so an update of a fact the reconciliation erases answers "not found"
+  instead of failing.
+
 ## 0.38.0 — 2026-12-05
 
 Two pull requests by mirviktor: a local endpoint reached past a system proxy (#182), and a switch that lets the

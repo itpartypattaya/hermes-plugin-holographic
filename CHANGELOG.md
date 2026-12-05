@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **`embedding_floor_admits`** (off; #183 by mirviktor). On, with `embedding_min_score` set, a fact at or above the
+  floor is offered on meaning alone — before a turn and in search by meaning — without the standout test. For a model
+  that puts every fact of a store close to a message (e5-large: 0.74–0.85 over a store about one subject), where the
+  test admits nothing. The floor is then the whole test: measure it for each model and store. It also skips the
+  question of `RECALL_CHECK_MARGIN` (a measurement, unset by default) for such a fact. Off, nothing changes.
+
+### Fixed
+- **A local endpoint stops failing once a system proxy is switched off** (#182 by mirviktor). urllib reads the proxies
+  once, when the opener is built, and on Windows that includes the system proxy: a gateway started while one was on
+  kept sending even `127.0.0.1` to it, and every embeddings or rerank call was refused after it went off. A loopback
+  address (`127.0.0.0/8`, `::1`, `localhost` and names under `.localhost`) is now reached directly; every other host keeps urllib's behaviour.
+
 ## 0.37.1 — 2026-12-05
 
 Issue #184 (reported by michaelcarwile): Hermes' plugin scanner (`plugin-guard-v15`, and `v16` on core's `main`) gave

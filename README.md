@@ -1170,7 +1170,9 @@ it — unless an index or trigger of the old deployment uses the column: drop th
   can leave it no room: e5-large put one message 0.74–0.85 from every fact of a store about one subject, so the fact
   asked for, the closest of 378 at 0.85, sat 3.2 standard deviations up where the bar was 3.95, and nothing came by
   meaning until the floor alone was asked; 2026-12-04, with the floor at 0.82: six asked-for facts at 0.829–0.88, six
-  unrelated messages at 0.73–0.785),
+  unrelated messages at 0.73–0.785. The floor is then the whole test of meaning, so measure it again for each model
+  and store: a similarity does not carry over from one model to another, and a floor under the band of unrelated
+  facts offers one of them on every turn),
   and it mentions whoever the message names — by a heuristic: every capitalized word inside a sentence and every
   known entity the message mentions. In meaning "When is Peter's birthday?" is as close to "Lena's birthday is on
   June 3" as a paraphrase is to its fact; only the name tells them apart. The heuristic is off in German (every noun
@@ -1514,7 +1516,8 @@ disagree is refused instead of reported.
 
 `embeddings.RECALL_CHECK_MARGIN` (#121) is a measurement, unset by default and not a setting: with rerank off, a fact
 that stands out at that lower margin but not at the recall margin is offered on meaning only when the check in
-`recall_check.py` says yes, one question a turn about the closest such fact. The default check is the cross-encoder
+`recall_check.py` says yes, one question a turn about the closest such fact; with `embedding_floor_admits` on, a fact
+at or above `embedding_min_score` is offered without the question. The default check is the cross-encoder
 at `rerank_url`: yes when its score is above the middle of `rerank_scale` (0 for `logit`, 0.5 for `unit`). With
 rerank on, the value changes nothing. With the value set, the message and one fact go to the checker's endpoint,
 which gets nothing today while rerank is off. `tools/provenance_probe.py --modes off --emb on --endpoint <url>` runs

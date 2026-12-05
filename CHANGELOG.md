@@ -25,10 +25,10 @@ embeddings floor alone admit a fact by meaning (#183).
 
 ## 0.37.1 — 2026-12-05
 
-Issue #184 (reported by michaelcarwile): Hermes' plugin scanner (`plugin-guard-v15`, and `v16` on core's `main`) gave
-0.37.0 a `caution` verdict, which stops an unattended update. Its two high findings were prose about the injection
-filter, not instructions: the scanner reads quotes line by line, and an English gloss of a filtered phrase was either
-left unquoted or lost its quotes to a line break above it.
+Hermes' plugin scanner (`plugin-guard-v15`, and `v16` on core's `main`) gave 0.37.0 a `caution` verdict, which
+stops an unattended update. Its two high findings were prose about the injection filter, not instructions: the
+scanner reads quotes line by line, and an English gloss of a filtered phrase was either left unquoted or lost its
+quotes to a line break above it.
 
 ### Changed
 - `screen.py`, the comment above the Chinese patterns: the English gloss of the first example says what it asks in

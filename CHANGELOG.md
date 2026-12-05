@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.38.0 — 2026-12-05
+
+Two pull requests by mirviktor: a local endpoint reached past a system proxy (#182), and a switch that lets the
+embeddings floor alone admit a fact by meaning (#183).
 
 ### Added
 - **`embedding_floor_admits`** (off; #183 by mirviktor). On, with `embedding_min_score` set, a fact at or above the
@@ -13,14 +16,19 @@
 - **A local endpoint stops failing once a system proxy is switched off** (#182 by mirviktor). urllib reads the proxies
   once, when the opener is built, and on Windows that includes the system proxy: a gateway started while one was on
   kept sending even `127.0.0.1` to it, and every embeddings or rerank call was refused after it went off. A loopback
-  address (`127.0.0.0/8`, `::1`, `localhost` and names under `.localhost`) is now reached directly; every other host keeps urllib's behaviour.
+  address (`127.0.0.0/8`, `::1`, `localhost` and names under `.localhost`) is now reached directly; every other host
+  keeps urllib's behaviour.
+
+### Notes
+- No change to defaults or schema; `embedding_floor_admits` is off unless set. `screen.py` is unchanged, so
+  hermes-dreaming's copy stays current.
 
 ## 0.37.1 — 2026-12-05
 
-Issue #184 (reported by michaelcarwile): Hermes' plugin scanner (`plugin-guard-v15`, and `v16` on core's `main`) gave
-0.37.0 a `caution` verdict, which stops an unattended update. Its two high findings were prose about the injection
-filter, not instructions: the scanner reads quotes line by line, and an English gloss of a filtered phrase was either
-left unquoted or lost its quotes to a line break above it.
+Hermes' plugin scanner (`plugin-guard-v15`, and `v16` on core's `main`) gave 0.37.0 a `caution` verdict, which
+stops an unattended update. Its two high findings were prose about the injection filter, not instructions: the
+scanner reads quotes line by line, and an English gloss of a filtered phrase was either left unquoted or lost its
+quotes to a line break above it.
 
 ### Changed
 - `screen.py`, the comment above the Chinese patterns: the English gloss of the first example says what it asks in

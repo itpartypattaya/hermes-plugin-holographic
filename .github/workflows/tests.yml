@@ -105,3 +105,18 @@ jobs:
         env:
           HERMES_HOME: ${{ runner.temp }}/hermes-home
         run: hermes plugins validate --install-deps "$GITHUB_WORKSPACE/plugin" </dev/null
+      # `validate` passes a `caution` verdict, but `caution` stops an unattended install or update (#184): the
+      # install scan of core's main must find nothing above medium.
+      - name: install scan verdict is safe
+        run: |
+          python - "$GITHUB_WORKSPACE/plugin" <<'EOF'
+          import sys
+          from pathlib import Path
+          from hermes_cli.plugins_install_scan import scan_plugin
+          result = scan_plugin(Path(sys.argv[1]), source="community")
+          print(f"verdict {result.verdict}, {len(result.findings)} findings")
+          for f in result.findings:
+              if f.severity in ("high", "critical"):
+                  print(f"::error file=plugin/{f.file},line={f.line}::{f.severity} {f.pattern_id}: {f.description}")
+          sys.exit(0 if result.verdict == "safe" else 1)
+          EOF

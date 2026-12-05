@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A forgotten fact an older writer left in the file is erased, and its forget time stays** (reported in
+  hermes-dreaming#54 by magicbluesmoke). One store held 99 rows beside their tombstones: some forget path of
+  mid-November put the tombstone in and kept the row, and a cron session later wrote a new version to one of them.
+  The next writer now erases such a row, with its versions, as a forget would have, when the tombstone knows the row's
+  text; a row whose text the tombstone does not know (an id taken again after the file was rebuilt) is another fact
+  and stays. Which writer left the rows is not known: nothing in this plugin's history of those days forgets that way.
+- **A tombstone keeps the time the user asked to forget.** An erase of an id that already had one — the repair above, a
+  cascade, a forget run again — moved its `forgotten_at` to the moment of the erase; it now keeps the first, and the
+  digests add up as before. hermes-dreaming's sweep reads tombstones by id, not by time, so it is not affected.
+- `update` reconciles before it reads the row, so an update of a fact the reconciliation erases answers "not found"
+  instead of failing.
+
 ## 0.38.0 — 2026-12-05
 
 Two pull requests by mirviktor: a local endpoint reached past a system proxy (#182), and a switch that lets the

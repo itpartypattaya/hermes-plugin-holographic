@@ -361,9 +361,18 @@ class HistoryMixin:
             "AND NOT EXISTS (SELECT 1 FROM facts f WHERE f.fact_id = v.fact_id)")]
         for fact_id in gone:  # an older `remove` or `supersedes`: the user wanted it gone, history included
             self._erase([fact_id, *self._merge_group(fact_id)])  # with the facts merged into it (0.19.0)
+        # A row beside the tombstone of its own text: a writer put the tombstone in and kept the row (hermes-dreaming
+        # #54: 99 rows on one store, and a cron session later wrote a new version to one of them). The user asked to
+        # forget it, so it goes as a forget would have taken it. Only when the tombstone knows the row's text: a row
+        # it does not know holds an id taken again after the file was rebuilt, and is somebody else's fact.
+        beside = [r["fact_id"] for r in self._conn.execute(
+            "SELECT f.fact_id, f.content, t.digests FROM facts f JOIN forgotten t ON t.fact_id = f.fact_id")
+            if self.digest(r["content"]) in set(json.loads(r["digests"] or "[]"))]
+        for fact_id in beside:
+            self._erase([fact_id, *self._merge_group(fact_id)])
         # Always, not only when nothing above was gone: both kinds of deletion can wait for the same open (review 2)
         cascaded = self._reconcile_merges()
-        if gone or cascaded:
+        if gone or beside or cascaded:
             self._mark_scrub()
 
     def _reconcile_merges(self) -> bool:
@@ -795,8 +804,11 @@ class HistoryMixin:
             old = self._one("SELECT digests FROM forgotten WHERE fact_id = ?", (fact_id,))
             if old is not None:
                 digests = sorted(set(digests) | set(json.loads(old["digests"] or "[]")))
+            # A tombstone that is already there keeps its time: it says when the user asked to forget, and a later
+            # erase of a row left beside it (an older writer's, _reconcile_history) or a cascade is not that moment
+            # (hermes-dreaming#54: a repair moved 99 forget times to the day of the repair). Its digests add up.
             self._write("INSERT INTO forgotten (fact_id, forgotten_at, digests) VALUES (?, ?, ?) ON CONFLICT(fact_id) "
-                        "DO UPDATE SET forgotten_at = excluded.forgotten_at, digests = excluded.digests",
+                        "DO UPDATE SET digests = excluded.digests",
                         (fact_id, now, json.dumps(digests)))
         self._write("DELETE FROM memory_banks")  # superpositions that included the fact
         # An FTS5 delete only marks the row; the words stay in older index segments until the index is rebuilt.

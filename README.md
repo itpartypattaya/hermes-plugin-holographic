@@ -1123,7 +1123,7 @@ server only. Other keys: `embedding_dimensions` (shorter vectors — only for a 
 OpenAI's `text-embedding-3-*`; leave it unset otherwise: a server may answer 400 to the field rather than ignore it,
 as bge-m3 behind an aggregator does, and the plugin's status then says so), `embedding_timeout`
 (3 s, at most 6: the core gives a provider's recall 8 s), `embedding_min_score` (an absolute floor of similarity; off),
-`embedding_floor_admits` (off: on, the floor alone admits a fact — below),
+`embedding_floor_admits` (0.38.0; off: on, the floor alone admits a fact — below),
 `embedding_prefetch_facts` (1), `embedding_weight` (0.3), `embedding_space` (a label of your own: vectors are kept
 per address, model, dimension and this label, so when a server starts serving another model under the same address
 and name, change it and every vector is made again), `embedding_catch_up_seconds` (8, from 2 to 60: how long the
@@ -1236,7 +1236,7 @@ search another text's closeness, silently (a user saw one fact by meaning carry 
 issue #3; the plugin's own side is covered by a test). A local server keeps
 everything on the machine; plain `http` is accepted only to localhost, a private or link-local address, a host name
 without a dot or one ending in `.local`, `.lan`, `.internal` or `.home.arpa` (judged by the name; the address it
-resolves to is not checked), and needs no key, and a loopback address is reached directly, never through a proxy:
+resolves to is not checked), and needs no key, and a loopback address is reached directly, never through a proxy (0.38.0):
 urllib's proxy handler reads the system proxy once, when the process starts, and would send `127.0.0.1` there too —
 for the life of a gateway that outlives that proxy (a Windows machine whose local proxy was switched off: every
 request refused, 2026-12-04). A redirect is refused. With `scope: user`, `chat` or `thread` every

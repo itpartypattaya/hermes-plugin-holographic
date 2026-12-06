@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.41.0 — 2026-12-07
+
+### Added
+
+- **Hermes Desktop exposes Holographic's search-by-meaning settings** under **Full config…** for the selected
+  profile (#119). Clear a field to restore its default. The API key setting accepts an environment variable name.
 
 ### Fixed
 

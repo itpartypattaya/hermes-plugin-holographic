@@ -1,13 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Restore rerank-based selection for spare recall slots when `prefetch_max_hints` is `0`. Ordinary matches get
+  slots first, then the reranker decides which clause-coverage or keyword-only matches get any remaining slots.
+
 ## 0.40.0 — 2026-12-07
 
 ### Added
-- **Wiki pointers can be capped per recall block** (`prefetch_max_hints`, `0` = off, today's block byte for byte).
+
+- **Wiki pointers can be capped per recall block** (`prefetch_max_hints`, `0` disables the cap).
   The layouts and the meaning/entity streams skip over-cap pointers while filling their slots, so free slots go to
-  other eligible facts when available. With reranking, clause-coverage matches and then keyword-only matches fill
-  the slots left by ordinary matches after applying the cap, and the two-candidate window floor does not collapse to
-  a single pointer when a scored claim sits behind an over-cap pointer. A capped pointer can return on a later
+  other eligible facts when available. In this release, reranking gives clause-coverage matches first pick of the
+  slots left by ordinary matches even with the cap disabled. The two-candidate rerank window can look past an
+  over-cap pointer to reach a scored claim. A capped pointer can return on a later
   matching turn because the repeat window only tracks facts that were shown. A pointer is a fact whose own text
   starts the pointer line (`entities.is_wiki_pointer`), and it counts only when it is one the linker links: the same
   path checks on the same text, code blanked out as the linker blanks it, and only the first line is read. A

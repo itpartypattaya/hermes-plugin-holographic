@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.40.0 — 2026-12-07
 
 ### Added
 - **Wiki pointers can be capped per recall block** (`prefetch_max_hints`, `0` = off, today's block byte for byte).

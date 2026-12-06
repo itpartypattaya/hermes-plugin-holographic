@@ -3,7 +3,7 @@
 A store with substantial wiki ingest can fill most of a recall block with page stubs. The layouts apply the cap
 while selecting up to five eligible facts. Other eligible facts can take slots freed by the cap. It runs BEFORE
 the token budget: the budget is greedy in rank order, so a pointer ranked above a claim would otherwise take the
-claim's tokens and be capped away afterwards, losing a fact that would have fit. `0` keeps today's block byte for byte.
+claim's tokens and be capped away afterwards, losing a fact that would have fit. `0` disables the cap.
 
 A pointer is a fact whose own text starts the pointer line (entities.is_wiki_pointer, the shape _wiki_page_entities
 links) — never a substring, and never the rendered line: the plugin's own tests store facts that quote the marker as
@@ -457,62 +457,79 @@ def test_rerank_window_floor_tops_up_claim_past_capped_pointers(tmp_path, monkey
         assert decisions.get(p1_id) != "rejected_hint_cap", decisions
 
 
-def test_clause_coverage_takes_freed_slot_before_keyword_only_under_rerank(tmp_path, monkeypatch):
-    """When capping an ordinary pointer frees one slot, a clause-rescued fact (matching the sub-question's own words)
-    must take that slot ahead of a keyword-only fact even if the reranker scored the keyword-only text higher."""
-    p0 = "[WIKI HINT] Wiki page: schedule/thursday.md | Злате плавание четверг обязательно взять"
-    p1 = "[WIKI HINT] Wiki page: schedule/gear.md | Злате плавание четверг обязательно взять инвентарь"
+@pytest.mark.parametrize("cap, ordinary_count", [(1, 3), (0, 2)], ids=["cap-on", "cap-off"])
+def test_rerank_fills_the_last_slot_with_clause_or_keyword_match(tmp_path, monkeypatch, cap, ordinary_count):
+    """Clause coverage wins the slot freed by the cap. Without the cap the reranker decides who gets it."""
+    p0 = ("[WIKI HINT] Wiki page: pool/thursday.md | Thursday regional swimming tournament equipment inspection, "
+          "safety briefing and emergency evacuation drill")
+    p1 = ("[WIKI HINT] Wiki page: pool/checklist.md | Thursday swimming tournament safety briefing, "
+          "equipment inspection and emergency evacuation drill")
     ordinaries = [
-        "В четверг Злате взять на плавание полотенце.",
-        "Злате на плавание в четверг взять новые очки.",
-        "Шапочку для плавания Злате взять с собой в четверг.",
-    ]
-    clause_claim = "Злата любит чай с бергамотом."
-    kw_claim = "Вечерний напиток подают горячим."
-    query = "что Злате нужно обязательно взять с собой на плавание в четверг и какой чай она любит?"
+        "Pack goggles and a towel for Thursday's swimming tournament and equipment inspection.",
+        "For Thursday's swimming tournament, bring the equipment checklist and emergency evacuation plan.",
+        "The Thursday swimming tournament safety briefing covers the emergency evacuation drill.",
+    ][:ordinary_count]
+    clause_claim = "Chamomile tea has a mild taste."
+    kw_claim = "Keep both pairs in an orange zippered backpack."
+    query = ("What should we pack for Thursday's regional swimming tournament equipment inspection, "
+             "safety briefing and emergency evacuation drill? Which tea has a mild taste?")
 
-    # Rank keyword-only first to verify clause-rescued still wins the single freed slot.
-    ranking = [kw_claim, clause_claim, p0, p1, *ordinaries]
+    # These facts share individual tea-question terms and keep its answer below whole-message coverage.
+    background = [
+        "Loose tea is kept in the blue tin.",
+        "Order herbal tea for the workshop.",
+        "The cafe serves tea until noon.",
+        "This dish tastes smoky.",
+        "The tomato soup tastes sour.",
+        "The autumn weather is mild.",
+        "The soap is mild on sensitive skin.",
+    ]
+    reranked_ordinaries = ordinaries[::-1]
+    ranking = [kw_claim, clause_claim, p0, p1, *reranked_ordinaries]
+    scores = {text: len(ranking) - i for i, text in enumerate(ranking)}
 
     def reply(request, timeout=None):
         documents = json.loads(request.data)["documents"]
-        results = [{"index": i, "relevance_score": len(ranking) - ranking.index(doc) if doc in ranking else 0}
-                   for i, doc in enumerate(documents)]
+        assert set(documents) == set(ranking), documents
+        results = [{"index": i, "relevance_score": scores[doc]} for i, doc in enumerate(documents)]
         results.sort(key=lambda r: r["relevance_score"], reverse=True)
         return io.BytesIO(json.dumps({"results": results}).encode())
 
     monkeypatch.setattr(rerank, "_OPENER", types.SimpleNamespace(open=reply))
 
-    def run(ordinary_count: int) -> str:
-        provider = HolographicMemoryProvider({
-            "db_path": str(tmp_path / f"tiers-{ordinary_count}.db"), "prefetch_max_hints": 1,
-            "prefetch_clause_coverage": True,
-            "rerank": "on", "rerank_url": "https://rerank.example.net/v1/rerank", "rerank_window": 0,
-        })
-        provider.initialize(session_id="tiers")
-        try:
-            for text in (p0, p1):
-                provider._store.add_fact_status(text, category="wiki", trust=0.9)
-            for text in (*ordinaries[:ordinary_count], clause_claim):
-                provider.handle_tool_call("fact_store", {"action": "add", "content": text, "entities": ["Злата"]})
-            provider.handle_tool_call("fact_store", {
-                "action": "add", "content": kw_claim,
-                "keywords": ["плавание", "четверг", "обязательно", "взять"],
-            })
-            out = provider.prefetch(query, session_id="tiers")
-            assert provider._rescorer.outcome() == "answered", provider._rescorer.last_status
-            return out
-        finally:
-            provider.shutdown()
+    provider = HolographicMemoryProvider({
+        "db_path": str(tmp_path / "tiers.db"), "prefetch_max_hints": cap, "prefetch_clause_coverage": True,
+        "rerank": "on", "rerank_url": "https://rerank.example.net/v1/rerank", "rerank_window": 0, "rerank_weight": 0,
+    })
+    provider.initialize(session_id="tiers")
+    try:
+        for text in (p0, p1):
+            provider._store.add_fact_status(text, category="wiki", trust=0.9)
+        for text in (*ordinaries, *background):
+            provider._store.add_fact_status(text, category="general", trust=0.5)
+        clause_id = provider._store.add_fact_status(clause_claim, category="general", trust=0.5)[0]
+        kw_id = json.loads(provider.handle_tool_call("fact_store", {
+            "action": "add", "content": kw_claim,
+            "keywords": ["Thursday", "swimming", "tournament", "equipment", "inspection", "safety", "briefing",
+                         "emergency", "evacuation", "drill", "pack"],
+        }))["fact_id"]
+        relevant = provider._retriever.relevant
+        clause_matches, keyword_matches = set(), set()
 
-    # With two free slots (1 pointer + 2 ordinary claims), both rescued and keyword-only fit — proving kw_claim is
-    # eligible. With one free slot (1 pointer + 3 ordinary claims), clause_claim wins it over kw_claim.
-    two_free = run(2)
-    assert clause_claim in two_free and kw_claim in two_free, two_free
+        def record_match_types(*args, **kwargs):
+            facts = relevant(*args, **kwargs)
+            clause_matches.update(kwargs.get("rescued", ()))
+            keyword_matches.update(kwargs.get("keyword_only", ()))
+            return facts
 
-    one_free = run(3)
-    lines = _lines(one_free)
-    assert len(lines) == 5, one_free
-    assert sum("Wiki page:" in line for line in lines) == 1, one_free
-    assert clause_claim in one_free and kw_claim not in one_free, one_free
+        monkeypatch.setattr(provider._retriever, "relevant", record_match_types)
+        block = provider.prefetch(query, session_id="tiers")
+        assert clause_matches == {clause_id}
+        assert keyword_matches == {kw_id}
+        assert provider._rescorer.outcome() == "answered", provider._rescorer.last_status
+    finally:
+        provider.shutdown()
+
+    expected = [clause_claim, p0, *reranked_ordinaries] if cap else [p0, p1, *reranked_ordinaries, kw_claim]
+    assert [line.split("] ", 1)[1] for line in _lines(block)] == expected, block
 

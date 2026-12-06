@@ -2078,11 +2078,15 @@ class HolographicMemoryProvider(MemoryProvider):
                     fresh = ([union[i] for i in keep] if keep else []) + union[len(ranked):]
                 self._observe("rerank_window_admitted", fresh)
                 self._observe("rerank", [], outcome)
-                # Ordinary facts get first pick of both the slots and the pointer quota; clause-coverage hits come
-                # next, and keyword-only hits fill whatever slots remain after both.
+                # Ordinary facts get first pick of slots and pointer quota. With the cap on, clause-coverage hits
+                # take spare slots before keyword-only hits. With the cap off, both compete in rerank order.
                 lower_priority = rescued | keyword_only
-                by_priority = (sorted(fresh, key=lambda f: (f["fact_id"] in keyword_only, f["fact_id"] in rescued))
-                               if lower_priority else fresh)
+                if not lower_priority:
+                    by_priority = fresh
+                elif self._max_hints > 0:
+                    by_priority = sorted(fresh, key=lambda f: (f["fact_id"] in keyword_only, f["fact_id"] in rescued))
+                else:
+                    by_priority = sorted(fresh, key=lambda f: f["fact_id"] in lower_priority)
                 picked, capped = self._cap_slots(by_priority, _PREFETCH_FACTS, self._max_hints)
                 if extra_capped or capped:
                     self._observe("rejected_hint_cap", extra_capped + capped)

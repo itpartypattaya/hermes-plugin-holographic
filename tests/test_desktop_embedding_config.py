@@ -1,0 +1,127 @@
+"""Hermes Desktop edits the existing embedding settings for the selected profile."""
+from __future__ import annotations
+
+import runpy
+from pathlib import Path
+
+import hermes_yaml as yaml
+import pytest
+
+import hermes_plugin_holographic as holographic
+from hermes_plugin_holographic import HolographicMemoryProvider, embeddings
+
+
+def test_desktop_schema_matches_runtime_and_cli_defaults(_isolated_hermes_home):
+    path = Path(holographic.__file__).with_name("config_schema.py")
+    assert path.is_file(), "Hermes cannot discover a Holographic settings panel without config_schema.py"
+    schema = runpy.run_path(str(path))["CONFIG_SCHEMA"]
+    assert (schema.name, schema.storage) == ("holographic", "provider")
+    assert all(not field.is_secret for field in schema.fields)
+    assert all(not field.inline for field in schema.fields)  # inline Desktop edits autosave
+    fields = {field.key: field for field in schema.fields}
+
+    assert len(fields) == len(schema.fields)
+    defaults = embeddings.Settings({})
+    assert embeddings.settings_from({}) is None
+    assert {key: field.default for key, field in fields.items()} == {
+        "embeddings": "off",
+        "embedding_url": defaults.url,
+        "embedding_model": defaults.model,
+        "embedding_key_env": defaults.key_env,
+        "embedding_dimensions": "" if defaults.dimensions is None else str(defaults.dimensions),
+        "embedding_timeout": str(defaults.timeout),
+        "embedding_min_score": "" if defaults.min_score is None else str(defaults.min_score),
+        "embedding_floor_admits": "on" if defaults.floor_admits else "off",
+        "embedding_prefetch_facts": str(defaults.recall_facts),
+        "embedding_weight": str(defaults.weight),
+        "embedding_space": defaults.space,
+        "embedding_catch_up_seconds": "" if defaults.catch_up is None else str(defaults.catch_up),
+    }
+    cli_fields = {
+        field["key"]: field for field in HolographicMemoryProvider().get_config_schema()
+        if field["key"] == "embeddings" or field["key"].startswith("embedding_")
+    }
+    assert set(cli_fields) == {
+        "embeddings", "embedding_url", "embedding_model", "embedding_key_env", "embedding_prefetch_facts",
+    }
+    for key, field in cli_fields.items():
+        assert fields[key].default == field["default"]
+        assert fields[key].allowed_values() == set(field.get("choices", []))
+
+
+def test_desktop_reads_only_saved_embedding_fields_in_selected_profile(tmp_path, monkeypatch):
+    home = tmp_path / "selected"
+    home.mkdir()
+    config = home / "config.yaml"
+    before = """plugins:
+  hermes-memory-store:
+    embeddings: true
+    embedding_floor_admits: false
+    embedding_prefetch_facts: 0
+    embedding_model: ${TEST_EMBEDDING_MODEL}
+    embedding_key_env: CUSTOM_EMBEDDING_KEY
+    rerank: on
+"""
+    config.write_text(before, encoding="utf-8")
+    monkeypatch.setenv("TEST_EMBEDDING_MODEL", "profile-model")
+
+    assert HolographicMemoryProvider().read_config_fields(str(home)) == {"values": {
+        "embeddings": "on",
+        "embedding_floor_admits": "off",
+        "embedding_prefetch_facts": 0,
+        "embedding_model": "${TEST_EMBEDDING_MODEL}",
+        "embedding_key_env": "CUSTOM_EMBEDDING_KEY",
+    }}
+    assert config.read_text(encoding="utf-8") == before
+
+
+def test_desktop_saves_and_clears_only_submitted_fields(tmp_path, _isolated_hermes_home):
+    home = tmp_path / "selected"
+    home.mkdir()
+    config = home / "config.yaml"
+    config.write_text(
+        "model:\n  default: keep-me\nplugins:\n  hermes-memory-store:\n"
+        "    rerank: true\n    embedding_dimensions: 256\n    embedding_model: existing\n",
+        encoding="utf-8",
+    )
+    provider = HolographicMemoryProvider()
+    provider.write_config_fields({
+        "embeddings": "on", "embedding_prefetch_facts": 0, "embedding_dimensions": None,
+        "embedding_space": None, "embedding_key_env": "CUSTOM_EMBEDDING_KEY", "db_path": "ignored.db",
+    }, str(home))
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    stored = raw["plugins"]["hermes-memory-store"]
+    assert raw["model"]["default"] == "keep-me"
+    assert stored == {
+        "rerank": True, "embedding_model": "existing", "embeddings": "on",
+        "embedding_prefetch_facts": 0, "embedding_key_env": "CUSTOM_EMBEDDING_KEY",
+    }
+    assert not (_isolated_hermes_home / "config.yaml").exists()
+    assert provider.read_config_fields(str(home))["values"] == {
+        key: value for key, value in stored.items() if key != "rerank"
+    }
+
+
+@pytest.mark.parametrize("method", ["save_config", "write_config_fields"])
+def test_config_write_refuses_pasted_key_without_saving_other_fields(method, _isolated_hermes_home):
+    config = _isolated_hermes_home / "config.yaml"
+    before = "plugins:\n  hermes-memory-store:\n    embedding_key_env: CUSTOM_EMBEDDING_KEY\n"
+    config.write_text(before, encoding="utf-8")
+    invalid_name = "sk-" + "not-an-environment-variable"
+
+    with pytest.raises(ValueError, match="name of an environment variable") as exc:
+        getattr(HolographicMemoryProvider(), method)(
+            {"embedding_key_env": invalid_name, "embeddings": "on"}, str(_isolated_hermes_home)
+        )
+    assert invalid_name not in str(exc.value)
+    assert config.read_text(encoding="utf-8") == before
+
+
+def test_desktop_does_not_return_a_pasted_key_from_legacy_yaml(_isolated_hermes_home):
+    config = _isolated_hermes_home / "config.yaml"
+    config.write_text(
+        "plugins:\n  hermes-memory-store:\n    embedding_key_env: sk-" + "legacy-invalid-name\n",
+        encoding="utf-8",
+    )
+
+    assert HolographicMemoryProvider().read_config_fields(str(_isolated_hermes_home)) == {"values": {}}

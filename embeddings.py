@@ -136,6 +136,16 @@ _RE_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _RE_KEY_PREFIX = re.compile(r"(?:sk|pk|rk)[-_]|AIza|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA[0-9A-Z]{8}")
 
 
+KEY_ENV_NAME_ERROR = "embedding_key_env must be the name of an environment variable, not the key itself"
+
+
+def valid_key_env_name(name: object) -> bool:
+    if not isinstance(name, str):
+        return False
+    name = name.strip()
+    return bool(_RE_ENV_NAME.fullmatch(name)) and not _RE_KEY_PREFIX.match(name)
+
+
 def text_hash(text: str) -> str:
     """What a vector was made from: a different text (a change, an older version's edit) is a different hash."""
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:32]
@@ -375,9 +385,9 @@ class Embedder:
         if self._refused:
             return self._refused
         name = self.settings.key_env
-        if name and (not _RE_ENV_NAME.fullmatch(name) or _RE_KEY_PREFIX.match(name)):
+        if name and not valid_key_env_name(name):
             # a key pasted where its variable's name goes: never echoed (status and log would show it)
-            return "embedding_key_env must be the name of an environment variable, not the key itself"
+            return KEY_ENV_NAME_ERROR
         key = self._key()
         if not key and not self._local:
             return f"{self.settings.key_env} is not set"

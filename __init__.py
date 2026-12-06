@@ -1237,7 +1237,43 @@ class HolographicMemoryProvider(MemoryProvider):
     def is_available(self) -> bool:
         return True  # SQLite is always available, numpy is optional
 
-    def save_config(self, values, hermes_home):
+    def read_config_fields(self, hermes_home: str) -> dict[str, Any]:
+        """Read only the declared fields from the selected profile, without expanding env references."""
+        from hermes_cli.config import read_raw_config
+        from hermes_constants import reset_hermes_home_override, set_hermes_home_override
+        from .config_schema import CONFIG_SCHEMA
+
+        token = set_hermes_home_override(hermes_home)
+        try:
+            stored = cfg_get(read_raw_config(), "plugins", "hermes-memory-store", default={})
+        finally:
+            reset_hermes_home_override(token)
+        if not isinstance(stored, dict):
+            return {"values": {}}
+
+        values = {}
+        for field in CONFIG_SCHEMA.fields:
+            key = field.key
+            value = stored.get(key)
+            if value is None or value == "":
+                continue
+            if key == "embedding_key_env" and not embeddings.valid_key_env_name(value):
+                continue  # old config.yaml files could contain a pasted key; keep it out of Desktop
+            if key in {"embeddings", "embedding_floor_admits"}:
+                value = "on" if embeddings._on(stored, key) else "off"
+            values[key] = value
+        return {"values": values}
+
+    def write_config_fields(self, values: dict[str, Any], hermes_home: str) -> None:
+        """Save a partial Desktop form. Hermes sends None for a field the user clears."""
+        from .config_schema import CONFIG_SCHEMA
+
+        fields = {field.key: values[field.key] for field in CONFIG_SCHEMA.fields if field.key in values}
+        if fields:
+            self.save_config({key: value for key, value in fields.items() if value is not None}, hermes_home,
+                             clear_fields={key for key, value in fields.items() if value is None})
+
+    def save_config(self, values, hermes_home, *, clear_fields=()):
         """Write config to *hermes_home*'s config.yaml under plugins.hermes-memory-store."""
         # The canonical writer: config lock, managed-mode refusal, default stripping, atomic replace.
         # ``merge_existing`` keeps every other section. The home override makes it write the profile being
@@ -1245,6 +1281,11 @@ class HolographicMemoryProvider(MemoryProvider):
         from hermes_cli.config import save_config
         from hermes_constants import reset_hermes_home_override, set_hermes_home_override
         values = dict(values)
+        key_env = values.get("embedding_key_env")
+        if key_env is not None:
+            if not isinstance(key_env, str) or (key_env.strip() and not embeddings.valid_key_env_name(key_env)):
+                raise ValueError(embeddings.KEY_ENV_NAME_ERROR)
+            values["embedding_key_env"] = key_env.strip()
         # This profile's own DB spelled out (older setups wrote it; the dashboard form re-submits what it
         # read) pins every clone and rename of the profile to this file, so it is stored as the placeholder.
         db_path = values.get("db_path")
@@ -1252,7 +1293,34 @@ class HolographicMemoryProvider(MemoryProvider):
             values["db_path"] = _DEFAULT_DB_PATH
         token = set_hermes_home_override(hermes_home)
         try:
-            save_config({"plugins": {"hermes-memory-store": values}}, merge_existing=True)
+            if clear_fields:
+                from hermes_cli.config import require_readable_config_before_write
+                from hermes_cli.config_backend import CONFIG_MUTATION_LOCK
+
+                # Partial merges cannot remove keys. Edit the raw config so reset does not freeze
+                # defaults or expanded env references from the selected profile.
+                with CONFIG_MUTATION_LOCK:
+                    raw = require_readable_config_before_write()
+                    plugins = raw.get("plugins")
+                    if not isinstance(plugins, dict):
+                        plugins = {}
+                    stored = plugins.get("hermes-memory-store")
+                    if not isinstance(stored, dict):
+                        stored = {}
+                    for key in clear_fields:
+                        stored.pop(key, None)
+                    stored.update(values)
+                    if stored:
+                        plugins["hermes-memory-store"] = stored
+                    else:
+                        plugins.pop("hermes-memory-store", None)
+                    if plugins:
+                        raw["plugins"] = plugins
+                    else:
+                        raw.pop("plugins", None)
+                    save_config(raw)
+            else:
+                save_config({"plugins": {"hermes-memory-store": values}}, merge_existing=True)
         finally:
             reset_hermes_home_override(token)
 

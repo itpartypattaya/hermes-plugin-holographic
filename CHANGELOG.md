@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Prefetch can recall an English fact from one matching Estonian keyword in a longer Estonian message (#193).
+  This covers `turvavõtit` and `nutikoduga` in the reported queries. Keyword-only matches still fill spare places
+  and must pass the usual relevance checks. A general request for music can recall an English guitar fact
+  through the keyword `muusika`.
+
 ## 0.39.1 — 2026-12-06
 
 `auto_extract` in a store several people write to: whose preference it is, and whose message it is not (#191).

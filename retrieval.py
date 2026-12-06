@@ -25,6 +25,14 @@ from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_char
 
 logger = logging.getLogger(__name__)
 
+
+def _only_latin_language(text: str, language: str) -> bool:
+    """Require a single detected language. Analysis.langs describes Latin words only in mixed-script text."""
+    analysis = analyze(text)
+    return analysis.determined and analysis.langs == (language,) and all(
+        not char.isalpha() or _text.word_script(char) == "latin" for char in text)
+
+
 _FACT_COLUMNS = "fact_id, content, category, tags, trust_score, retrieval_count, helpful_count, created_at, updated_at"
 _F_COLUMNS = ", ".join(f"f.{c.strip()}" for c in _FACT_COLUMNS.split(","))
 _ROLE_ENTITY, _ROLE_CONTENT = hrr.ROLE_ENTITY, hrr.ROLE_CONTENT
@@ -1037,7 +1045,7 @@ class FactRetriever:
         "да, это так") recalls nothing, and a fact sharing one word of a longer message, a word other facts hold too
         and no name inside the sentence ("What day is today?"), is left out. Order is preserved, except that facts let
         in by clause coverage come after the others, and facts the message meets only in their keywords last. A
-        keyword alone does not recall a fact (see the loop). *rescued*, when given, receives the ids of the facts let
+        minimum applies to keyword-only matches (see the loop). *rescued*, when given, receives the ids of the facts let
         in only by prefetch_clause_coverage (_clause_rescue), *keyword_only* those met only in their keywords: the
         final selection gives both only the places the others leave free (_free_places)."""
         if is_greeting(query):  # "good morning", "доброе утро", "早上好": a courtesy, not a question about mornings
@@ -1122,6 +1130,7 @@ class FactRetriever:
             return held[term] > 1
 
         safe_names = self.store.safe_name_forms()
+        estonian_query = _only_latin_language(query or "", "et")
         kept, left_out, by_keyword_only = [], [], []
         for fact in candidates:
             analysis = analyze(_fact_text(fact))
@@ -1146,7 +1155,7 @@ class FactRetriever:
             lone = len(terms) > 1 and len(matched) == 1 and freq[matched[0]] > 1 \
                 and (any(c.lower() != c.upper() for c in matched[0].word) or (name_forms(matched[0].word) | {matched[0].word}).isdisjoint(safe_names)) \
                 and matched[0].keys.isdisjoint(name_keys) and held_by_others(matched[0])
-            # A keyword alone does not recall a fact (plan P12 (a), 2026-12-02): when no word of the message is in the
+            # A keyword alone usually does not recall a fact (plan P12 (a), 2026-12-02): when no word of the message is in the
             # fact's own text, only in its keywords, the fact needs two words of the message — two words, not two
             # forms of one ("музыку", "музыкальное"), not numbers; a root in its own text counts as one — or the whole
             # of a one-word message; and it takes only the places the others leave free. One topic word woke facts on
@@ -1157,7 +1166,9 @@ class FactRetriever:
             by_keywords = exact and not self._own_word(fact, strength, numbers, by_name)
             if by_keywords and _distinct_words([t for t in matched if t not in numbers]) < \
                     min(2, sum(1 for t in terms if t not in numbers)):
-                exact = False
+                # #193: an English fact may hold the Estonian topic only in its keywords. It still fills spare
+                # slots only, and must pass the usual exact-match, coverage and shared-word checks.
+                exact = estonian_query and _only_latin_language(fact.get("content") or "", "en")
             if any(t.identifier and t not in numbers and s for t, s in strength.items()) or fact in gram_kept:
                 kept.append(fact)
             elif exact and not lone and sum(weights[t] * s for t, s in strength.items()) / total >= min_coverage:

@@ -60,6 +60,25 @@ def test_one_keyword_word_does_not_recall_a_fact(provider, message, fact):
     assert not _has(_recalled(provider, message, "one-" + message), fact)
 
 
+@pytest.mark.parametrize("message, keyword, fact", [
+    ("kus mu turvavõtit hoitakse", "turvavõti", "The security key is in the top drawer of my desk."),
+    ("mis on mu nutikoduga valesti", "nutikodu", "The smart home stopped working after the router rebooted."),
+])
+def test_one_estonian_keyword_recalls_an_english_fact_in_a_longer_query(provider, message, keyword, fact):
+    _call(provider, action="add", content=fact, keywords=[keyword])
+    assert _has(_recalled(provider, message, "translated-keyword"), fact)
+
+
+@pytest.mark.parametrize("fact", [
+    "Mu võti on esikus laua peal.",
+    "Keys: top drawer.",
+    "The key is in the top drawer. Ключ в ящике.",
+])
+def test_one_estonian_keyword_still_needs_two_words_without_an_english_fact(provider, fact):
+    _call(provider, action="add", content=fact, keywords=["turvavõti"])
+    assert not _has(_recalled(provider, "kus mu turvavõtit hoitakse", "guard"), fact)
+
+
 def test_two_keyword_words_still_recall_a_fact(provider):
     """The rescue of the measurement (household q063): "десерт" and "вечер" are both among the keywords."""
     assert _has(_recalled(provider, "Разрешает ли он десерт к вечернему закату?", "two"), SWEET)

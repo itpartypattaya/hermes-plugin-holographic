@@ -1015,11 +1015,12 @@ nightly job can add them with `update`; an update with keywords alone keeps the 
 facts do not turn into recent ones. [hermes-dreaming](https://github.com/itpartypattaya/hermes-dreaming) does this
 nightly (`keywords.enabled`).
 
-Before a turn a keyword alone does not recall a fact (since 0.35.0): when the message meets a fact
-only in its keywords, the fact needs two of its words (a root of one in its own text counts), or the whole of a
-one-word message; and such a fact takes only the places the facts found through their own text leave free, after
-them. A name only in keywords is no exception: a fact about a person names them as an entity. One topic
-word of small talk woke facts through a keyword ("find music for my mood" -> a guitar fact through "music"); the
+Before a turn, a keyword-only match normally needs two words from the message (a root of one in the fact's own
+text counts), or the whole of a one-word message. When the message is detected as Estonian and the fact text as
+English, a single Estonian keyword match can pass the usual relevance checks. Keyword-only matches fill the
+places left by facts found through their own text. A name only in keywords gets no extra weight. A fact about a
+person names them as an entity. One topic word of small talk woke facts through a keyword
+("find music for my mood" -> a guitar fact through "music"); the
 questions keywords rescue meet two of their words. Measured in Russian: `results/2026-12-keywords-ru`. The table below
 was taken before this rule.
 

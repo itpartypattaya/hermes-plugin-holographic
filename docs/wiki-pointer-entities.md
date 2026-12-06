@@ -51,9 +51,10 @@ one `setup` entity.
 A store with a lot of wiki ingest can fill most of a recall block with page stubs. `prefetch_max_hints` limits
 how many pointer lines one block may hold. The default `0` disables the cap.
 
-- The layouts apply the cap **while selecting up to five facts**. If a pointer exceeds the cap, the next eligible
-  fact can take its slot. With reranking, facts admitted only by clause coverage or keywords fill slots left by
-  ordinary matches after applying the cap. Filling all five requires enough eligible facts.
+- The layouts and the extra streams (meaning and entity) apply the cap **while filling their slots**. If a pointer
+  exceeds the cap, the next eligible fact can take its slot. With reranking, clause-coverage matches and then
+  keyword-only matches fill slots left by ordinary matches after applying the cap. Filling all slots requires enough
+  eligible facts.
 - A capped pointer remains eligible on later matching turns because the repeat window tracks only shown facts.
   The setting applies per block.
 - The cap runs **before** `prefetch_max_tokens`, so a pointer that would be capped away never spends the budget's

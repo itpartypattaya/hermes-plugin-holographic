@@ -4,14 +4,16 @@
 
 ### Added
 - **Wiki pointers can be capped per recall block** (`prefetch_max_hints`, `0` = off, today's block byte for byte).
-  The layouts skip over-cap pointers when choosing up to five facts. The free slots go to other eligible facts
-  when available. With reranking, clause-coverage and keyword-only matches fill the slots left by ordinary
-  matches after applying the cap. A capped pointer can return on a later matching turn because the repeat window
-  only tracks facts that were shown. A pointer is a fact whose own text starts the pointer line
-  (`entities.is_wiki_pointer`), and it counts only when it is one the linker links: the same path checks on the same
-  text, code blanked out as the linker blanks it, and only the first line is read. A fraction, a negative and a
-  boolean are refused, as for `prefetch_max_tokens`. The cap runs before `prefetch_max_tokens`: with the budget
-  first, a pointer ranked above a claim could take the claim's tokens and then be capped away. See README.
+  The layouts and the meaning/entity streams skip over-cap pointers while filling their slots, so free slots go to
+  other eligible facts when available. With reranking, clause-coverage matches and then keyword-only matches fill
+  the slots left by ordinary matches after applying the cap, and the two-candidate window floor does not collapse to
+  a single pointer when a scored claim sits behind an over-cap pointer. A capped pointer can return on a later
+  matching turn because the repeat window only tracks facts that were shown. A pointer is a fact whose own text
+  starts the pointer line (`entities.is_wiki_pointer`), and it counts only when it is one the linker links: the same
+  path checks on the same text, code blanked out as the linker blanks it, and only the first line is read. A
+  fraction, a negative and a boolean are refused, as for `prefetch_max_tokens`. The cap runs before
+  `prefetch_max_tokens`: with the budget first, a pointer ranked above a claim could take the claim's tokens and
+  then be capped away. See README.
 
 ## 0.39.2 — 2026-12-07
 

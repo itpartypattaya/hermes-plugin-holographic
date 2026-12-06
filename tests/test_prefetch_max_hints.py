@@ -1,11 +1,9 @@
 """prefetch_max_hints: at most N wiki pointers in one recall block, so page stubs stop crowding out claims.
 
-A recall block holds five lines (seven with the entity stream) and a `[WIKI HINT]` fact is a page stub, not a claim;
-on a store that has seen a lot of wiki ingest the stubs can take most of the block. The cap is applied while the
-layouts fill the five, before the cut: a pointer past the count is skipped and the next fact that passed the coverage
-gate takes its slot, so the block still holds five and a claim is never dropped. It runs BEFORE the token budget: the
-budget is greedy in rank order, so a pointer ranked above a claim would otherwise take the claim's tokens and be
-capped away afterwards, losing a fact that would have fit. `0` keeps today's block byte for byte.
+A store with substantial wiki ingest can fill most of a recall block with page stubs. The layouts apply the cap
+while selecting up to five eligible facts. Other eligible facts can take slots freed by the cap. It runs BEFORE
+the token budget: the budget is greedy in rank order, so a pointer ranked above a claim would otherwise take the
+claim's tokens and be capped away afterwards, losing a fact that would have fit. `0` keeps today's block byte for byte.
 
 A pointer is a fact whose own text starts the pointer line (entities.is_wiki_pointer, the shape _wiki_page_entities
 links) — never a substring, and never the rendered line: the plugin's own tests store facts that quote the marker as
@@ -14,6 +12,7 @@ ordinary facts.
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import types
@@ -22,7 +21,7 @@ import pytest
 
 pytest.importorskip("numpy")
 
-from hermes_plugin_holographic import HolographicMemoryProvider, approx_tokens
+from hermes_plugin_holographic import HolographicMemoryProvider, approx_tokens, rerank
 from hermes_plugin_holographic.entities import is_wiki_pointer
 
 HINT_A = "[WIKI HINT - consult when relevant] Wiki page: ai-agents/entities/llama-cpp.md | type: entity"
@@ -189,6 +188,42 @@ def test_the_cap_is_wired_into_a_delivered_block(tmp_path):
     assert sum("Wiki page:" in line for line in _lines(uncapped)) == 3
     assert sum("Wiki page:" in line for line in _lines(capped)) == 1, "the delivered block ignored the cap"
     assert len(_lines(capped)) == 2 and "zebracorn is a test animal" in capped, "a claim was dropped for a pointer"
+
+
+@pytest.mark.parametrize("competing_pointer", [False, True], ids=["claims-only", "competing-pointer"])
+def test_a_successful_rerank_fills_capped_slots_with_keyword_claims(tmp_path, monkeypatch, competing_pointer):
+    """An answered rerank must leave room for keyword-only claims when ordinary pointers hit the cap."""
+    pointers = [f"[WIKI HINT] Wiki page: beta/page{i}.md | zebracorn note {i}" for i in range(5)]
+    claims = ["The herd migrates in August.", "The animal sleeps in tall grass.", "Its winter coat is striped."]
+    keyword_only = claims.copy()
+    if competing_pointer:
+        keyword_only.insert(0, "[WIKI HINT] Wiki page: beta/field-guide.md | type: reference")
+    # Put keyword-only hits first to check that even a higher-scored pointer cannot take the ordinary pointer's slot.
+    ranking = keyword_only + pointers
+
+    def reply(request, timeout=None):
+        documents = json.loads(request.data)["documents"]
+        results = [{"index": documents.index(text), "relevance_score": len(ranking) - rank}
+                   for rank, text in enumerate(ranking)]
+        return io.BytesIO(json.dumps({"results": results}).encode())
+
+    monkeypatch.setattr(rerank, "_OPENER", types.SimpleNamespace(open=reply))
+    provider = HolographicMemoryProvider({
+        "db_path": str(tmp_path / "rerank.db"), "prefetch_max_hints": 1,
+        "rerank": "on", "rerank_url": "https://rerank.example.net/v1/rerank", "rerank_window": 0,
+    })
+    provider.initialize(session_id="rerank")
+    try:
+        for text in pointers:
+            provider._store.add_fact_status(text, category="wiki", trust=0.9)
+        for text in keyword_only:
+            provider.handle_tool_call("fact_store", {"action": "add", "content": text, "keywords": ["zebracorn"]})
+        block = provider.prefetch("zebracorn", session_id="rerank")
+        assert provider._rescorer.outcome() == "answered", provider._rescorer.last_status
+    finally:
+        provider.shutdown()
+
+    assert [line.split("] ", 1)[1] for line in _lines(block)] == [pointers[0], *claims], block
 
 
 def test_the_cap_runs_before_the_token_budget(tmp_path):

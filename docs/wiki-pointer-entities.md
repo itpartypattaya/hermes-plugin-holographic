@@ -48,15 +48,14 @@ one `setup` entity.
 
 ## The cap (`prefetch_max_hints`)
 
-A recall block holds five lines, and a pointer is a page stub, not a claim: on a store that has seen a lot of wiki
-ingest the stubs can take most of the block. `prefetch_max_hints` (default `0` = no cap) limits how many pointer lines
-one block may hold.
+A store with a lot of wiki ingest can fill most of a recall block with page stubs. `prefetch_max_hints` limits
+how many pointer lines one block may hold. The default `0` disables the cap.
 
-- The cap is applied **while the block is filled, before the cut to five**: a pointer past the cap is skipped and the
-  next fact that passed the coverage gate takes the slot, so the block still holds five. A lower cap means fewer
-  stubs, not fewer facts; a claim is never dropped.
-- A capped pointer was not shown, so the repeat window does not hold it: a later turn that shares its words delivers
-  it. The setting is per block, not per session.
+- The layouts apply the cap **while selecting up to five facts**. If a pointer exceeds the cap, the next eligible
+  fact can take its slot. With reranking, facts admitted only by clause coverage or keywords fill slots left by
+  ordinary matches after applying the cap. Filling all five requires enough eligible facts.
+- A capped pointer remains eligible on later matching turns because the repeat window tracks only shown facts.
+  The setting applies per block.
 - The cap runs **before** `prefetch_max_tokens`, so a pointer that would be capped away never spends the budget's
   tokens (see [docs/context-budget.md](context-budget.md)).
 - The cap counts a pointer by the same definition the linker uses (`entities.is_wiki_pointer`): the path checks

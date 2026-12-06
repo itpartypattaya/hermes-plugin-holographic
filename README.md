@@ -1096,6 +1096,11 @@ sets of those eighteen languages run in CI (`tests/test_holographic_languages.py
 
 ## Search by meaning (optional, online)
 
+In Hermes Desktop, look for **Holographic settings → Full config…** under **Settings → Memory & Context** on a
+Hermes version that supports provider settings. Choose **Save changes** to apply edits to the selected profile. Set
+the API key in that profile's environment and enter its variable name in the panel. Clearing a text or number field
+restores its built-in default. The same settings can be set in `config.yaml`.
+
 Off by default, and the one part of the plugin that goes online. Words, keywords and HRR stay the recall; this adds
 an embedding model you choose for the questions that share no word with their fact ("Which machine copies our data
 while we sleep?" against "The nightly backup runs from the OES box at 2 am."). It lives in its own module

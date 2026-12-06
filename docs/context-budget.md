@@ -15,6 +15,9 @@ plugins:
 - **The whole block counts**: the `## Holographic Memory …` header, every fact line with its `#id [trust]`,
   `(by meaning)`, `(inferred)` and `recall_source` suffix, and the `Memory attempt:` line when the experience journal
   is on. The fact-count limit still applies; the budget is an extra limit on top of it.
+- **The pointer cap runs first**. With `prefetch_max_hints` enabled, an over-cap pointer frees a slot for another
+  eligible fact before the token budget measures the block. See
+  [docs/wiki-pointer-entities.md](wiki-pointer-entities.md#the-cap-prefetch_max_hints).
 - **The budget never cuts a line.** A fact whose line does not fit is left out whole: a cut can drop the "not", the
   condition or the date and turn it into a different claim. The next, shorter fact may still fit, so the facts that
   go in are not always a prefix of the ranking, but they keep its order. This is a guarantee about the budget, not

@@ -1015,24 +1015,45 @@ def _bottom_cut(scores: list[float], window: float) -> list[int] | None:
 _WINDOW_MIN = 2
 
 
-def _window_keep(keep: list[int] | None, ranked_len: int, need: int = _WINDOW_MIN) -> list[int] | None:
+def _window_keep(keep: list[int] | None, ranked_len: int, need: int = _WINDOW_MIN,
+                 *, facts: list[dict] | None = None, max_hints: int = 0) -> list[int] | None:
     """Top up the cut to at least *need* scored candidates (point 4(1) of the 13:06 review): two facts so that
     coverage is not left with a single "confidently true" cross-encoder top — window behaviour,
     with no separate switch (point 1).
 
     The top-up fills the RANK positions that are missing: keep need not be a prefix —
     `_window_keep([1], 3)` tops up to [0, 1], not [1, 1] (point 4(4): the old fill
-    from range(len(out)) treated keep as a prefix). The tail beyond top_k is not resurrected: scored is exactly
+    from range(len(out)) treated keep as a prefix). When *max_hints* > 0 and *facts* is given, over-cap wiki pointers
+    do not count toward *need*, so two pointers under a cap of one still top up a scored claim behind them rather than
+    collapsing to a one-pointer block. The tail beyond top_k is not resurrected: scored is exactly
     ranked_len. keep=None (window off) and an empty cut are not revived: the variants protect
     against a partial cut, not against an empty pool. The result is sorted — the order of the
     reordered pool is preserved."""
     if not keep:
         return keep
     out = set(keep)
+    if max_hints <= 0 or facts is None:
+        for i in range(ranked_len):
+            if len(out) >= min(need, ranked_len):
+                break
+            out.add(i)
+        return sorted(out)
+    limit = min(ranked_len, len(facts))
+    is_hint = [is_wiki_pointer(facts[i].get("content") or "") for i in range(limit)]
+
+    def deliverable(indices) -> int:
+        hints = sum(1 for i in indices if i < limit and is_hint[i])
+        others = sum(1 for i in indices if i >= limit or not is_hint[i])
+        return others + min(max_hints, hints)
+
+    target = min(need, deliverable(range(ranked_len)))
     for i in range(ranked_len):
-        if len(out) >= min(need, ranked_len):
+        if deliverable(out) >= target:
             break
-        out.add(i)
+        if i in out:
+            continue
+        if i >= limit or not is_hint[i] or sum(1 for j in out if j < limit and is_hint[j]) < max_hints:
+            out.add(i)
     return sorted(out)
 
 
@@ -1777,20 +1798,29 @@ class HolographicMemoryProvider(MemoryProvider):
         """The endpoint's answer (indexes into the send list) -> indexes into the original pool."""
         return [(send_idx[i], score) for i, score in ranked if 0 <= i < len(send_idx)]
 
-    def _stream_extras(self, query: str, meaning, have: set[int], key: str, turn: int):
+    def _stream_extras(self, query: str, meaning, have: set[int], key: str, turn: int, *,
+                       hint_budget: int | None = None, share_budget: bool = True):
         """Streams 2 (meaning) and 3 (entity) on top of what `have` already holds — ONE function for
         the off path and for BOTH outcomes of _unified_stream (point 4(1) of the 10:34 review): the fallback must
         exclude exactly those same five that off excludes, otherwise the sixth lexical fact the
         entity stream would have added to off is lost when the reranker call fails.
 
-        Returns (meaning_facts, entity_facts, by_meaning); `have` is filled in."""
+        When *hint_budget* is set (prefetch_max_hints > 0), over-cap wiki pointers do not consume the meaning or
+        entity slots — or the single recall_check question — so eligible claims behind them can still fill those
+        slots. In _off_layout (*share_budget* True) both streams draw from the block's remaining pointer quota; in
+        _unified_stream (*share_budget* False) each stream caps its own pointers at prefetch_max_hints before union
+        reranking, where _cap_slots enforces the block-wide cap.
+
+        Returns (meaning_facts, entity_facts, by_meaning, capped); `have` is filled in."""
         if self._retriever is None or self._store is None:
             # Unreachable at recall (prefetch checks above): the line is for the types, so that
             # the Optional fields narrow the way they narrow in prefetch. _embedding is NOT checked here:
             # embeddings off is the normal case, and meaning is None with them off.
-            return [], [], set()
+            return [], [], set(), []
         by_meaning: set[int] = set()
         meaning_facts: list[dict] = []
+        capped: list[dict] = []
+        hints_left = hint_budget
         # Stream 2: search by meaning — a paraphrase shares no words with the fact, so it enters on the
         # embedding alone (standout margin, names_fit), at most embedding_prefetch_facts of them, marked
         # so the model knows the match is looser.
@@ -1811,31 +1841,59 @@ class HolographicMemoryProvider(MemoryProvider):
                 asked.append(fact["fact_id"])
                 return self._check_fact(check, query, fact)[0] == recall_check.YES
 
+            meaning_limit = (self._embedding.recall_facts + 3 if hint_budget is None
+                             else max(self._embedding.recall_facts + 3, 64))
             for fact in self._retriever.by_meaning(meaning, exclude=have, min_trust=self._min_trust,
-                                                   limit=self._embedding.recall_facts + 3,
+                                                   limit=meaning_limit,
                                                    margin=margin,
                                                    min_score=self._embedding.min_score):
-                if len(by_meaning) < self._embedding.recall_facts and self._not_recent(key, fact, turn) \
-                        and self._recallable(fact) and self._retriever.names_fit(query, fact) and confirmed(fact):
-                    fact["_why"] = "meaning"
-                    meaning_facts.append(fact)
+                if len(by_meaning) >= self._embedding.recall_facts:
+                    break
+                if not (self._not_recent(key, fact, turn) and self._recallable(fact)
+                        and self._retriever.names_fit(query, fact)):
+                    continue
+                is_hint = hints_left is not None and is_wiki_pointer(fact.get("content") or "")
+                if is_hint and hints_left <= 0:
+                    capped.append(fact)
                     have.add(fact["fact_id"])
-                    by_meaning.add(fact["fact_id"])
+                    continue
+                if not confirmed(fact):
+                    continue
+                if is_hint and hints_left is not None:
+                    hints_left -= 1
+                fact["_why"] = "meaning"
+                meaning_facts.append(fact)
+                have.add(fact["fact_id"])
+                by_meaning.add(fact["fact_id"])
             if logger.isEnabledFor(logging.DEBUG):
                 logger.debug("holographic: embed: meaning admitted %d fact(s): %s", len(meaning_facts),
                              _trace_ids(f["fact_id"] for f in meaning_facts))
+        if not share_budget:
+            hints_left = hint_budget
         # Stream 3: the top facts of entities the message names — no word overlap needed, but the same
         # admissibility (safety, de-dup, prefetch_repeat_turns) as everything else, BEFORE the endpoint.
         entity_facts: list[dict] = []
+        entity_limit = _ENTITY_FACTS * 3 if hint_budget is None else max(_ENTITY_FACTS * 3, 64)
         for entity_id in sorted(self._store.mentioned_entity_ids(query)):
+            if len(entity_facts) >= _ENTITY_FACTS:
+                break
             for fact in self._retriever.entity_facts(entity_id, min_trust=self._min_trust,
-                                                     limit=_ENTITY_FACTS * 3):
-                if len(entity_facts) < _ENTITY_FACTS and fact["fact_id"] not in have \
-                        and self._not_recent(key, fact, turn) and self._recallable(fact):
-                    fact["_why"] = "entity"
-                    entity_facts.append(fact)
+                                                     limit=entity_limit):
+                if len(entity_facts) >= _ENTITY_FACTS:
+                    break
+                if fact["fact_id"] in have or not (self._not_recent(key, fact, turn) and self._recallable(fact)):
+                    continue
+                is_hint = hints_left is not None and is_wiki_pointer(fact.get("content") or "")
+                if is_hint and hints_left <= 0:
+                    capped.append(fact)
                     have.add(fact["fact_id"])
-        return meaning_facts, entity_facts, by_meaning
+                    continue
+                if is_hint and hints_left is not None:
+                    hints_left -= 1
+                fact["_why"] = "entity"
+                entity_facts.append(fact)
+                have.add(fact["fact_id"])
+        return meaning_facts, entity_facts, by_meaning, capped
 
     def _recall_checker(self):
         """The check of embeddings.RECALL_CHECK_MARGIN: recall_check.CHECK when a run set one, else the cross-encoder
@@ -1889,7 +1947,9 @@ class HolographicMemoryProvider(MemoryProvider):
         # Streams 2 and 3 by the same function: here have = ALL the lexical (union disjoint by construction);
         # when the endpoint fails the fallback recomputes them with have = only the first five — as in off
         # (point 4(1) of the 10:34 review).
-        meaning_facts, entity_facts, by_meaning = self._stream_extras(query, meaning, have, key, turn)
+        extra_budget = self._max_hints if self._max_hints > 0 else None
+        meaning_facts, entity_facts, by_meaning, extra_capped = self._stream_extras(
+            query, meaning, have, key, turn, hint_budget=extra_budget, share_budget=False)
         # Union: disjoint by construction (each stream excluded what the previous one admitted).
         union = meaning_facts + entity_facts + lexical
         self._observe("rerank_union", union)
@@ -1941,7 +2001,7 @@ class HolographicMemoryProvider(MemoryProvider):
                     keep = _bottom_cut(rescorer.normalized(ranked), window)
                     # Variant (a) is built into the window (maintainer 13:06): never cut below two scored —
                     # no switch, no variants; (b) is removed along with rerank_window_named.
-                    keep = _window_keep(keep, len(ranked))
+                    keep = _window_keep(keep, len(ranked), facts=union, max_hints=self._max_hints)
                     # keep — positions in RANKED, while the tail of union (non-sendable facts that recall shows,
                     # and the positions beyond top_k) is not in ranked. It must survive the window: the pool
                     # composition for recall does not change (the _sendable_docs docstring). Without this every
@@ -1950,13 +2010,14 @@ class HolographicMemoryProvider(MemoryProvider):
                     fresh = ([union[i] for i in keep] if keep else []) + union[len(ranked):]
                 self._observe("rerank_window_admitted", fresh)
                 self._observe("rerank", [], outcome)
-                # Ordinary facts get first pick of both the slots and the pointer quota. Clause-coverage and
-                # keyword-only hits can fill whatever slots remain after the cap has skipped any ordinary pointers.
+                # Ordinary facts get first pick of both the slots and the pointer quota; clause-coverage hits come
+                # next, and keyword-only hits fill whatever slots remain after both.
                 lower_priority = rescued | keyword_only
-                by_priority = sorted(fresh, key=lambda f: f["fact_id"] in lower_priority) if lower_priority else fresh
+                by_priority = (sorted(fresh, key=lambda f: (f["fact_id"] in keyword_only, f["fact_id"] in rescued))
+                               if lower_priority else fresh)
                 picked, capped = self._cap_slots(by_priority, _PREFETCH_FACTS, self._max_hints)
-                if capped:
-                    self._observe("rejected_hint_cap", capped)
+                if extra_capped or capped:
+                    self._observe("rejected_hint_cap", extra_capped + capped)
                 if lower_priority:
                     # Restore the rerank order for the selected facts before moving keyword-only hits to the end.
                     picked_ids = {f["fact_id"] for f in picked}
@@ -1995,13 +2056,16 @@ class HolographicMemoryProvider(MemoryProvider):
         admissible = [f for f in gate if self._not_recent(key, f, turn) and self._recallable(f)]
         # Skip over-cap pointers while selecting the top five so other eligible facts can fill those slots.
         fresh, capped = self._cap_slots(admissible, _PREFETCH_FACTS, self._max_hints)
-        if capped:
-            self._observe("rejected_hint_cap", capped)
+        used_hints = sum(1 for f in fresh if is_wiki_pointer(f.get("content") or ""))
+        extra_budget = max(self._max_hints - used_hints, 0) if self._max_hints > 0 else None
         # Streams 2 and 3 with the same function as the _unified_stream fallback (point 4(1)): here
         # have = the five stored lexical facts, and the pointers the cap skipped (they must not re-enter
-        # through a stream the cap does not fill).
-        meaning_facts, entity_facts, by_meaning = self._stream_extras(
-            query, meaning, {f["fact_id"] for f in fresh + capped}, key, turn)
+        # through another stream).
+        meaning_facts, entity_facts, by_meaning, extra_capped = self._stream_extras(
+            query, meaning, {f["fact_id"] for f in fresh + capped}, key, turn,
+            hint_budget=extra_budget, share_budget=True)
+        if capped or extra_capped:
+            self._observe("rejected_hint_cap", capped + extra_capped)
         return fresh + meaning_facts + entity_facts, by_meaning
 
     def _recall_failed(self, exc: Exception) -> None:

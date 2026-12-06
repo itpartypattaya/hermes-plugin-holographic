@@ -320,3 +320,199 @@ def test_the_trace_names_what_the_cap_removed(tmp_path):
     decisions = {d["fact_id"]: d["decision"] for d in report["decisions"]}
     assert decisions and all(decisions.get(fid) == "rejected_hint_cap" for fid in capped), decisions
     assert all(decisions.get(fid) == "emitted" for fid in delivered & hints), decisions
+
+
+@pytest.mark.parametrize("use_rerank", [False, True], ids=["rerank-off", "rerank-on"])
+def test_entity_stream_refills_capped_pointer_slots_and_records_trace(tmp_path, monkeypatch, use_rerank):
+    """A namespace hub entity can hold many pointers above an entity claim; capping pointers must still let the entity
+    claim fill the entity stream slot, and record every capped pointer in rejected_hint_cap."""
+    lex_pointer = "[WIKI HINT] Wiki page: ops/runbook.md | rollout checklist procedure"
+    hub_pointers = [f"[WIKI HINT] Wiki page: ai-agents/page{i}.md | type: entity" for i in range(4)]
+    entity_claim = "Our team builds AI agents for enterprise clients."
+    query = "How does our rollout checklist procedure handle AI agents?"
+
+    if use_rerank:
+        ranking = [lex_pointer, *hub_pointers, entity_claim]
+
+        def reply(request, timeout=None):
+            documents = json.loads(request.data)["documents"]
+            results = [{"index": i, "relevance_score": len(ranking) - ranking.index(doc) if doc in ranking else 1}
+                       for i, doc in enumerate(documents)]
+            results.sort(key=lambda r: r["relevance_score"], reverse=True)
+            return io.BytesIO(json.dumps({"results": results}).encode())
+
+        monkeypatch.setattr(rerank, "_OPENER", types.SimpleNamespace(open=reply))
+
+    config = {
+        "db_path": str(tmp_path / f"entity-{use_rerank}.db"), "prefetch_max_hints": 1,
+        "experience": "on", "experience_trace": "on",
+    }
+    if use_rerank:
+        config.update({"rerank": "on", "rerank_url": "https://rerank.example.net/v1/rerank", "rerank_window": 0})
+
+    provider = HolographicMemoryProvider(config)
+    provider.initialize(session_id="entity-cap")
+    try:
+        lex_id = provider._store.add_fact_status(lex_pointer, category="wiki", trust=0.95)[0]
+        hub_ids = {provider._store.add_fact_status(t, category="wiki", trust=0.9)[0] for t in hub_pointers}
+        claim_id = provider._store.add_fact_status(entity_claim, category="general", trust=0.5)[0]
+        block = provider.prefetch(query, session_id="entity-cap")
+        aid = block.rsplit("Memory attempt: ", 1)[1].strip()
+        report = json.loads(provider.handle_tool_call("fact_experience", {"action": "explain", "attempt_id": aid}))
+    finally:
+        provider.shutdown()
+
+    lines = _lines(block)
+    assert sum("Wiki page:" in line for line in lines) == 1, block
+    assert entity_claim in block, f"over-cap entity pointers crowded out the entity claim:\n{block}"
+    decisions = {d["fact_id"]: d["decision"] for d in report["decisions"]}
+    assert decisions.get(claim_id) == "emitted" and decisions.get(lex_id) == "emitted", decisions
+    stages = [s for s in report["stages"] if s["stage"] == "rejected_hint_cap"]
+    assert len(stages) == 1, report["stages"]
+    capped_ids = {ref["fact_id"] for ref in stages[0]["facts"]}
+    assert capped_ids and capped_ids <= hub_ids, (capped_ids, hub_ids)
+    assert all(decisions.get(fid) == "rejected_hint_cap" for fid in capped_ids), decisions
+
+
+def test_meaning_stream_skips_over_cap_pointer_without_spending_recall_check(tmp_path, monkeypatch):
+    """When lexical already filled the pointer quota, an over-cap meaning pointer must neither take the meaning slot
+    nor spend the single recall_check question of the turn."""
+    from hermes_plugin_holographic import embeddings, recall_check
+
+    monkeypatch.setattr(embeddings, "RECALL_CHECK_MARGIN", 0.5)
+    asked_docs: list[str] = []
+
+    def fake_check(query: str, line: str):
+        asked_docs.append(line)
+        return recall_check.YES, 0.9
+
+    monkeypatch.setattr(recall_check, "CHECK", fake_check)
+
+    provider = HolographicMemoryProvider({
+        "db_path": str(tmp_path / "meaning.db"), "prefetch_max_hints": 1,
+    })
+    provider.initialize(session_id="meaning")
+    try:
+        p_id = provider._store.add_fact_status(HINT_A, category="wiki", trust=0.9)[0]
+        c_id = provider._store.add_fact_status("A paraphrase claim matched by meaning.", category="general", trust=0.8)[0]
+        provider._embedding = types.SimpleNamespace(recall_facts=1, min_score=0.1)
+
+        meaning_rows = [
+            {"fact_id": p_id, "content": HINT_A, "trust_score": 0.9, "score": 0.9},
+            {"fact_id": c_id, "content": "A paraphrase claim matched by meaning.", "trust_score": 0.8, "score": 0.8},
+        ]
+        monkeypatch.setattr(provider._retriever, "by_meaning", lambda *a, **kw: list(meaning_rows))
+        fake_meaning = types.SimpleNamespace(standout=lambda fid, margin, min_score: False)
+
+        have: set[int] = set()
+        meaning_facts, _, by_meaning, capped = provider._stream_extras(
+            "unrelated words", fake_meaning, have, "meaning|", 1, hint_budget=0, share_budget=True
+        )
+    finally:
+        provider.shutdown()
+
+    assert [f["fact_id"] for f in meaning_facts] == [c_id]
+    assert by_meaning == {c_id}
+    assert [f["fact_id"] for f in capped] == [p_id]
+    assert asked_docs == ["A paraphrase claim matched by meaning."], asked_docs
+
+
+@pytest.mark.parametrize("second_pointer_score", [0.0, 9.9], ids=["cut-by-window", "inside-window"])
+def test_rerank_window_floor_tops_up_claim_past_capped_pointers(tmp_path, monkeypatch, second_pointer_score):
+    """With the default rerank_window (0.05) and cap 1, two pointers ahead of a claim must still leave two delivered
+    lines (1 pointer + 1 claim) instead of collapsing the two-candidate window floor to a single pointer."""
+    p0 = "[WIKI HINT] Wiki page: beta/page0.md | zebracorn note 0"
+    p1 = "[WIKI HINT] Wiki page: beta/page1.md | zebracorn note 1"
+    claim = "zebracorn migrates south in winter"
+    scores = {p0: 10.0, p1: second_pointer_score, claim: 0.0}
+
+    def reply(request, timeout=None):
+        documents = json.loads(request.data)["documents"]
+        results = [{"index": i, "relevance_score": scores[doc]} for i, doc in enumerate(documents)]
+        results.sort(key=lambda r: r["relevance_score"], reverse=True)
+        return io.BytesIO(json.dumps({"results": results}).encode())
+
+    monkeypatch.setattr(rerank, "_OPENER", types.SimpleNamespace(open=reply))
+    provider = HolographicMemoryProvider({
+        "db_path": str(tmp_path / f"win-{second_pointer_score}.db"), "prefetch_max_hints": 1,
+        "rerank": "on", "rerank_url": "https://rerank.example.net/v1/rerank", "rerank_window": 0.05,
+        "experience": "on", "experience_trace": "on",
+    })
+    provider.initialize(session_id="win")
+    try:
+        provider._store.add_fact_status(p0, category="wiki", trust=0.9)
+        p1_id = provider._store.add_fact_status(p1, category="wiki", trust=0.9)[0]
+        provider._store.add_fact_status(claim, category="general", trust=0.5)
+        block = provider.prefetch("zebracorn", session_id="win")
+        aid = block.rsplit("Memory attempt: ", 1)[1].strip()
+        report = json.loads(provider.handle_tool_call("fact_experience", {"action": "explain", "attempt_id": aid}))
+    finally:
+        provider.shutdown()
+
+    assert [line.split("] ", 1)[1] for line in _lines(block)] == [p0, claim], block
+    decisions = {d["fact_id"]: d["decision"] for d in report["decisions"]}
+    if second_pointer_score > 5.0:
+        assert decisions.get(p1_id) == "rejected_hint_cap", decisions
+    else:
+        assert decisions.get(p1_id) != "rejected_hint_cap", decisions
+
+
+def test_clause_coverage_takes_freed_slot_before_keyword_only_under_rerank(tmp_path, monkeypatch):
+    """When capping an ordinary pointer frees one slot, a clause-rescued fact (matching the sub-question's own words)
+    must take that slot ahead of a keyword-only fact even if the reranker scored the keyword-only text higher."""
+    p0 = "[WIKI HINT] Wiki page: schedule/thursday.md | Злате плавание четверг обязательно взять"
+    p1 = "[WIKI HINT] Wiki page: schedule/gear.md | Злате плавание четверг обязательно взять инвентарь"
+    ordinaries = [
+        "В четверг Злате взять на плавание полотенце.",
+        "Злате на плавание в четверг взять новые очки.",
+        "Шапочку для плавания Злате взять с собой в четверг.",
+    ]
+    clause_claim = "Злата любит чай с бергамотом."
+    kw_claim = "Вечерний напиток подают горячим."
+    query = "что Злате нужно обязательно взять с собой на плавание в четверг и какой чай она любит?"
+
+    # Rank keyword-only first to verify clause-rescued still wins the single freed slot.
+    ranking = [kw_claim, clause_claim, p0, p1, *ordinaries]
+
+    def reply(request, timeout=None):
+        documents = json.loads(request.data)["documents"]
+        results = [{"index": i, "relevance_score": len(ranking) - ranking.index(doc) if doc in ranking else 0}
+                   for i, doc in enumerate(documents)]
+        results.sort(key=lambda r: r["relevance_score"], reverse=True)
+        return io.BytesIO(json.dumps({"results": results}).encode())
+
+    monkeypatch.setattr(rerank, "_OPENER", types.SimpleNamespace(open=reply))
+
+    def run(ordinary_count: int) -> str:
+        provider = HolographicMemoryProvider({
+            "db_path": str(tmp_path / f"tiers-{ordinary_count}.db"), "prefetch_max_hints": 1,
+            "prefetch_clause_coverage": True,
+            "rerank": "on", "rerank_url": "https://rerank.example.net/v1/rerank", "rerank_window": 0,
+        })
+        provider.initialize(session_id="tiers")
+        try:
+            for text in (p0, p1):
+                provider._store.add_fact_status(text, category="wiki", trust=0.9)
+            for text in (*ordinaries[:ordinary_count], clause_claim):
+                provider.handle_tool_call("fact_store", {"action": "add", "content": text, "entities": ["Злата"]})
+            provider.handle_tool_call("fact_store", {
+                "action": "add", "content": kw_claim,
+                "keywords": ["плавание", "четверг", "обязательно", "взять"],
+            })
+            out = provider.prefetch(query, session_id="tiers")
+            assert provider._rescorer.outcome() == "answered", provider._rescorer.last_status
+            return out
+        finally:
+            provider.shutdown()
+
+    # With two free slots (1 pointer + 2 ordinary claims), both rescued and keyword-only fit — proving kw_claim is
+    # eligible. With one free slot (1 pointer + 3 ordinary claims), clause_claim wins it over kw_claim.
+    two_free = run(2)
+    assert clause_claim in two_free and kw_claim in two_free, two_free
+
+    one_free = run(3)
+    lines = _lines(one_free)
+    assert len(lines) == 5, one_free
+    assert sum("Wiki page:" in line for line in lines) == 1, one_free
+    assert clause_claim in one_free and kw_claim not in one_free, one_free
+

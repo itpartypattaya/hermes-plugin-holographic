@@ -1047,7 +1047,7 @@ class FactRetriever:
         in by clause coverage come after the others, and facts the message meets only in their keywords last. A
         minimum applies to keyword-only matches (see the loop). *rescued*, when given, receives the ids of the facts let
         in only by prefetch_clause_coverage (_clause_rescue), *keyword_only* those met only in their keywords: the
-        final selection gives both only the places the others leave free (_free_places)."""
+        final selection gives both only the places the others leave free (_unified_stream)."""
         if is_greeting(query):  # "good morning", "доброе утро", "早上好": a courtesy, not a question about mornings
             return []
         grams, zh = query_grams(query or ""), is_chinese(query or "")

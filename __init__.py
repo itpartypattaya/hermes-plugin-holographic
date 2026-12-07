@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import math
+import os
 import re
 import threading
 import time
@@ -740,6 +741,7 @@ _CHOICES = (("scope", _SCOPES, "one of profile, user, chat, thread"), ("recall_s
             ("rerank_scale", {"unit", "logit"}, "unit or logit"),
             ("recall_history", _TRUE_WORDS | _FALSE_WORDS, "on or off"),
             ("absolute_dates", _TRUE_WORDS | _FALSE_WORDS, "on or off"),
+            ("recall_workspace", _TRUE_WORDS | _FALSE_WORDS, "on or off"),
             *((key, _TRUE_WORDS | _FALSE_WORDS, "true or false")
               for key in ("recall_indicator", "cron_writes", "auto_extract", "mirror_memory_writes")))
 # A separate database per chat (or per forum topic / thread): facts meet in the FTS index, n-gram scan, entities, HRR
@@ -1123,6 +1125,8 @@ class HolographicMemoryProvider(MemoryProvider):
         # Where a recalled fact was written, appended to its line before a turn: off by default (it costs tokens and
         # tells the room which chat a fact came from); "short" = date, person, this / another chat, no ids.
         self._recall_source = str(self._config.get("recall_source", "off")).strip().lower() == "short"
+        self._recall_workspace = is_truthy_value(self._config.get("recall_workspace", False))
+        self._workspace = ""
         # A recalled fact whose text was changed or corrected in the last _HISTORY_DAYS says so (0.32.0): on by default,
         # the old text is never shown.
         self._recall_history = is_truthy_value(self._config.get("recall_history", "on"))
@@ -1465,6 +1469,7 @@ class HolographicMemoryProvider(MemoryProvider):
             self._init_error = "; ".join(self._config_problems) + "; fix it in config.yaml or with hermes memory setup."
             logger.error("holographic: %s", self._init_error)
         self._home, self._platform = _hermes_home, str(kwargs.get("platform") or "")
+        self._workspace = self._workspace_key(kwargs.get("cwd")) if self._recall_workspace else ""
         self._ident = {k: str(kwargs.get(k) or "").strip() for k in _IDENTITY}
         self._author = {}
         self._authors_seen = False
@@ -1475,6 +1480,22 @@ class HolographicMemoryProvider(MemoryProvider):
             self._activate(self._chat_key(kwargs.get("chat_id"), kwargs.get("thread_id")))
         else:
             self._activate("")
+
+    @staticmethod
+    def _workspace_key(cwd) -> str:
+        # A session's declared local Git worktree, not the process cwd or a path from the model.
+        if not isinstance(cwd, str) or not cwd or not Path(cwd).is_absolute():
+            return ""
+        try:
+            directory = Path(cwd).resolve(strict=True)
+            if not directory.is_dir():
+                return ""
+            for root in (directory, *directory.parents):
+                if (root / ".git").exists():
+                    return hashlib.sha256(os.path.normcase(str(root)).encode("utf-8")).hexdigest()
+        except (OSError, RuntimeError, ValueError):
+            return ""
+        return ""
 
     @staticmethod
     def _safe_part(value: str) -> str:
@@ -1572,7 +1593,8 @@ class HolographicMemoryProvider(MemoryProvider):
             user_id = user_name = ""
         return {"via": via, "platform": self._platform, "chat_type": self._ident.get("chat_type", ""),
                 "chat_id": self._ident.get("chat_id", ""), "thread_id": self._ident.get("thread_id", ""),
-                "session_id": self._session_id, "user_id": user_id, "user_name": user_name, "origin": origin or ""}
+                "session_id": self._session_id, "user_id": user_id, "user_name": user_name, "origin": origin or "",
+                **({"workspace": self._workspace} if self._workspace else {})}
 
     @_serialized
     def on_turn_start(self, turn_number: int, message: str, **kwargs) -> None:
@@ -1718,7 +1740,9 @@ class HolographicMemoryProvider(MemoryProvider):
                 fresh = kept
             lines = []
             if fresh:
-                sources = self._store.current_sources([f["fact_id"] for f in fresh]) if self._recall_source else {}
+                sources = self._store.current_sources([f["fact_id"] for f in fresh]) if (
+                    self._recall_source or self._workspace
+                ) else {}
                 revised = self._revisions(fresh)
                 # A conclusion nobody confirmed reads as one (0.15.0): the model should not state it as what it was
                 # told.
@@ -1726,7 +1750,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 lines = [f"- #{f['fact_id']} [{f.get('trust_score', 0):.1f}] {_one_line(f.get('content', ''))}"
                          + (" (by meaning)" if f["fact_id"] in by_meaning else "")
                          + (" (inferred)" if (origins.get(f["fact_id"]) or {}).get("origin") == "inferred" else "")
-                         + self._recall_suffix(sources.get(f["fact_id"]), revised.get(f["fact_id"])) for f in fresh]
+                         + self._recall_suffix(sources.get(f["fact_id"]), revised.get(f["fact_id"]))
+                         + self._workspace_suffix(sources.get(f["fact_id"])) for f in fresh]
                 if self._max_tokens:  # a refresh carries no attempt line: no room is kept for one
                     fresh, lines = self._budgeted(key, fresh, lines)
             refresh = self._refresh_only(key, fresh)  # read before _remember moves the injection turns
@@ -2304,6 +2329,12 @@ class HolographicMemoryProvider(MemoryProvider):
         parts = [mark or (f"recorded {src['recorded_on']}" if src.get("recorded_on") else ""), name, here]
         parts = [p for p in parts if p]
         return f" ({' · '.join(parts)})" if parts else ""
+
+    def _workspace_suffix(self, src: dict | None) -> str:
+        origin = (src or {}).get("workspace")
+        if self._workspace and origin and origin != self._workspace:
+            return " (recorded in another Git worktree; reference only)"
+        return ""
 
     def _not_recent(self, session: str, fact: dict, turn: int) -> bool:
         seen = self._injected.get(session, {}).get(_revision(fact))

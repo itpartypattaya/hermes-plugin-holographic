@@ -265,8 +265,11 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
                 self._conn.execute("ALTER TABLE entity_aliases ADD COLUMN source TEXT DEFAULT 'legacy'")
             self._entry.pop("alias_source", None)
             self._conn.execute("DELETE FROM fact_embeddings WHERE fact_id NOT IN (SELECT fact_id FROM facts)")
-            if "src_origin" not in {r[1] for r in self._conn.execute("PRAGMA table_info(fact_versions)")}:
+            version_columns = {r[1] for r in self._conn.execute("PRAGMA table_info(fact_versions)")}
+            if "src_origin" not in version_columns:
                 self._conn.execute("ALTER TABLE fact_versions ADD COLUMN src_origin TEXT")
+            if "src_workspace" not in version_columns:
+                self._conn.execute("ALTER TABLE fact_versions ADD COLUMN src_workspace TEXT")
             self._entry.pop("source_columns", None)
             self._conn.execute("DELETE FROM fact_confirmations WHERE fact_id NOT IN (SELECT fact_id FROM fact_versions)")
             if "unhelpful_count" not in {r[1] for r in self._conn.execute("PRAGMA table_info(facts)")}:

@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS fact_versions (
     src_user_id    TEXT,
     src_user_name  TEXT,
     src_origin     TEXT,  -- 0.15.0: said / confirmed / inferred; a file an older version created gets it on migration
+    src_workspace  TEXT,
     UNIQUE (fact_id, seq)
 );
 CREATE INDEX IF NOT EXISTS idx_versions_fact  ON fact_versions(fact_id);
@@ -164,7 +165,7 @@ ORIGINS = ("said", "confirmed", "inferred")
 # an unknown origin, the agent's own conclusion below it (measured: 40 of 40 conflicting pairs, see CHANGELOG 0.15.0).
 ORIGIN_TRUST = {"said": 0.1, "confirmed": 0.1, "inferred": -0.1}
 SOURCE_FIELDS = ("via", "platform", "chat_type", "chat_id", "thread_id", "session_id", "user_id", "user_name",
-                 "origin")
+                 "origin", "workspace")
 _SOURCE_COLUMNS = tuple(f"src_{f}" for f in SOURCE_FIELDS)
 CLOSED = ("changed", "ended")  # past versions that really held; 'corrected' ones never did
 _TS = "%Y-%m-%d %H:%M:%S"  # SQLite CURRENT_TIMESTAMP format, UTC
@@ -1212,7 +1213,7 @@ class HistoryMixin:
                 "ended_facts": ended, "merged_facts": merged, "forgotten": self.read("SELECT COUNT(*) FROM forgotten")[0][0]}
 
     def _source_columns(self) -> tuple:
-        """The source columns this file has: a reader may open a file an older writer created, without src_origin."""
+        """The source columns this file has: a reader may open a file an older writer created, without newer source columns."""
         cols = self._entry.get("source_columns")
         if cols is None or len(cols) < len(_SOURCE_COLUMNS):  # a writer elsewhere may have added it since
             have = {r[1] for r in self._conn.execute("PRAGMA table_info(fact_versions)")}

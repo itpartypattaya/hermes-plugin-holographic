@@ -947,3 +947,108 @@ def test_the_catch_up_gives_up_on_a_lock_held_past_its_budget(tmp_path, endpoint
     release.set()
     holder.join(5)
     p.shutdown()
+
+
+def test_embedder_uses_scoped_secret_and_isolates_routed_profiles(tmp_path, endpoint, monkeypatch):
+    from agent.secret_scope import (
+        is_multiplex_active, reset_secret_scope, set_multiplex_active, set_secret_scope,
+    )
+
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-ambient-default")
+    monkeypatch.setenv("CUSTOM_EMB_KEY", "fake-ambient-custom")
+    profile_a = tmp_path / "profile-a"
+    profile_b = tmp_path / "profile-b"
+    profile_a.mkdir()
+    profile_b.mkdir()
+
+    was_multiplex = is_multiplex_active()
+    set_multiplex_active(True)
+    try:
+        tok_a = set_secret_scope({"CUSTOM_EMB_KEY": "fake-profile-a-key"}, profile_home=str(profile_a))
+        try:
+            custom = embeddings.Embedder(embeddings.Settings({
+                "embedding_url": "https://api.example.test/v1",
+                "embedding_model": "fake-model",
+                "embedding_key_env": "CUSTOM_EMB_KEY",
+            }))
+            assert custom.unavailable() == ""
+            assert custom.embed(["hello"]) is not None
+            assert endpoint.requests[-1]["headers"]["Authorization"] == "Bearer fake-profile-a-key"
+        finally:
+            reset_secret_scope(tok_a)
+
+        tok_b = set_secret_scope({}, profile_home=str(profile_b))
+        try:
+            default_emb = embeddings.Embedder(embeddings.Settings({
+                "embedding_url": "https://api.example.test/v1",
+                "embedding_model": "fake-model",
+            }))
+            custom_emb = embeddings.Embedder(embeddings.Settings({
+                "embedding_url": "https://api.example.test/v1",
+                "embedding_model": "fake-model",
+                "embedding_key_env": "CUSTOM_EMB_KEY",
+            }))
+            assert default_emb.unavailable() == "OPENAI_API_KEY is not set"
+            assert custom_emb.unavailable() == "CUSTOM_EMB_KEY is not set"
+
+            local_emb = embeddings.Embedder(embeddings.Settings({
+                "embedding_url": "http://127.0.0.1:11434/v1",
+                "embedding_model": "local",
+                "embedding_key_env": "CUSTOM_EMB_KEY",
+            }))
+            assert local_emb.embed(["hello"]) is not None
+            assert "Authorization" not in endpoint.requests[-1]["headers"]
+        finally:
+            reset_secret_scope(tok_b)
+
+        # Explicit environ injection (used by existing tests) stays isolated from secret_scope.
+        injected = embeddings.Embedder(
+            embeddings.Settings({"embedding_url": "https://api.example.test/v1", "embedding_model": "fake-model"}),
+            environ={"OPENAI_API_KEY": "fake-injected-key"},
+        )
+        assert injected.unavailable() == ""
+        assert injected.embed(["hello"]) is not None
+        assert endpoint.requests[-1]["headers"]["Authorization"] == "Bearer fake-injected-key"
+    finally:
+        set_multiplex_active(was_multiplex)
+
+
+def test_embedder_fails_closed_unscoped_and_provider_init_defers_probe(tmp_path, endpoint, monkeypatch):
+    from agent.secret_scope import (
+        UnscopedSecretError, is_multiplex_active, reset_secret_scope, set_multiplex_active, set_secret_scope,
+    )
+
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-ambient-default")
+    profile = tmp_path / "profile-bound"
+    profile.mkdir()
+
+    was_multiplex = is_multiplex_active()
+    set_multiplex_active(True)
+    try:
+        # Constructing the provider outside a bound secret scope (e.g. plugin registration) must not crash.
+        provider = HolographicMemoryProvider(config={
+            "db_path": str(profile / "memory_store.db"),
+            "embeddings": "on",
+            "embedding_url": "https://api.example.test/v1",
+            "embedding_model": "fake-model",
+        })
+        assert provider._embedder is not None
+        with pytest.raises(UnscopedSecretError):
+            provider._embedder.unavailable()
+        with pytest.raises(UnscopedSecretError):
+            provider._embedder.status()
+        with pytest.raises(UnscopedSecretError):
+            provider._embedder.embed(["hello"])
+
+        # Once initialized under a bound profile scope, the probe and requests use that profile's secret.
+        tok = set_secret_scope({"OPENAI_API_KEY": "fake-bound-key"}, profile_home=str(profile))
+        try:
+            provider.initialize("sess-bound", hermes_home=str(profile))
+            assert provider._embedder.unavailable() == ""
+            assert provider._embedder.embed(["hello"]) is not None
+            assert endpoint.requests[-1]["headers"]["Authorization"] == "Bearer fake-bound-key"
+        finally:
+            provider.shutdown()
+            reset_secret_scope(tok)
+    finally:
+        set_multiplex_active(was_multiplex)

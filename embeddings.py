@@ -347,9 +347,8 @@ class Embedder:
     """The endpoint: texts in, unit-length float32 vectors out. Shared by every store a provider opens; thread-safe."""
 
     def __init__(self, settings: Settings, environ=None):
-        import os
         self.settings = settings
-        self._environ = os.environ if environ is None else environ
+        self._environ = environ
         self._url, self._local, self._refused = _endpoint(settings.url)
         self._lock = threading.Lock()
         self._pause = self._paused_until = 0.0
@@ -373,7 +372,15 @@ class Embedder:
         self.last_batch = ""
 
     def _key(self) -> str:
-        return str(self._environ.get(self.settings.key_env) or "").strip() if self.settings.key_env else ""
+        name = self.settings.key_env
+        if not name:
+            return ""
+        if self._environ is not None:
+            value = self._environ.get(name)
+        else:
+            from agent.secret_scope import get_secret
+            value = get_secret(name)
+        return str(value or "").strip()
 
     def unavailable(self) -> str:
         """Why the endpoint cannot be used at all ("" when it can): numpy, the address, the key. Never the key's value:

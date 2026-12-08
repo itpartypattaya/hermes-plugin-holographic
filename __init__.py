@@ -1129,11 +1129,9 @@ class HolographicMemoryProvider(MemoryProvider):
         # "tomorrow" in a text the agent stores gets its day: "tomorrow (2026-11-28)" (0.32.0, fact_store writes only)
         self._absolute_dates = is_truthy_value(self._config.get("absolute_dates", "on"))
         # Search by meaning (online, off by default): settings and the endpoint, shared by every store opened here.
+        # Availability is probed in initialize() once the profile's secret scope is bound (never during registration).
         self._embedding = embeddings.settings_from(self._config)
         self._embedder = embeddings.Embedder(self._embedding) if self._embedding else None
-        if self._embedder and self._embedder.unavailable():
-            logger.warning("holographic: search by meaning is on but cannot run (%s); words only",
-                           self._embedder.unavailable())
         # Second-stage rescoring (offline-safe, off by default): the cross-encoder reorders the candidate pool after
         # the blend. Shared by every store; one synchronous call at recall time, backoff on failure (rerank.py).
         self._rerank = rerank.settings_from(self._config)
@@ -1465,6 +1463,10 @@ class HolographicMemoryProvider(MemoryProvider):
             self._init_error = "; ".join(self._config_problems) + "; fix it in config.yaml or with hermes memory setup."
             logger.error("holographic: %s", self._init_error)
         self._home, self._platform = _hermes_home, str(kwargs.get("platform") or "")
+        if self._embedder:
+            why = self._embedder.unavailable()
+            if why:
+                logger.warning("holographic: search by meaning is on but cannot run (%s); words only", why)
         self._ident = {k: str(kwargs.get(k) or "").strip() for k in _IDENTITY}
         self._author = {}
         self._authors_seen = False

@@ -9,8 +9,9 @@
   each named fact is still at that version. Otherwise nothing is written, and `changed_since` names each fact's
   current version. A `forget` of a fact someone changed since it was read no longer deletes the new text, and a
   helpful, unhelpful or confirmed rating of an old text no longer counts for the new one. A `forget` with `expect`
-  still rewrites the file once the deletion is committed, so freed pages keep no copy. Without `expect`, everything
-  behaves as before.
+  still rewrites the file once the deletion is committed, so freed pages keep no copy. A version is a text and its
+  start: keywords and category change the current version in place, so `expect` does not notice another window's
+  keyword or category edit. Without `expect`, everything behaves as before.
 
 ## 0.42.0 — 2026-12-09
 

@@ -251,10 +251,11 @@ def version_state(row, day: str) -> tuple[str, str]:
     return "holds", ""
 
 
-def source_of(row, prefix: str = "src_") -> dict | None:
+def source_of(row, prefix: str = "src_", *, include_workspace: bool = False) -> dict | None:
     """The provenance of a version row as a dict (empty fields left out); None for facts stored before 0.8.0."""
     present = row.keys()  # a file an older version created has no src_origin until a writer migrates it
-    src = {f: row[prefix + f] for f in SOURCE_FIELDS if prefix + f in present and row[prefix + f] not in (None, "")}
+    src = {f: row[prefix + f] for f in SOURCE_FIELDS
+           if (f != "workspace" or include_workspace) and prefix + f in present and row[prefix + f] not in (None, "")}
     return None if not src or src.get("via") == "legacy" else src
 
 
@@ -661,7 +662,7 @@ class HistoryMixin:
                 from .store import DuplicateContentError  # update answer (review 2026-11-29)
 
                 raise DuplicateContentError(int(other["fact_id"]))
-            source = self._with_origin(source, cur)
+            source = self._correction_source(source, cur)
             new_tags = fact["tags"] if tags is None else tags
             seq = self._replace_current(fact_id, "corrected", new_text, fact["category"], new_tags,
                                         valid_from=new_start, source=source, trust=fact["trust_score"])
@@ -1315,12 +1316,17 @@ class HistoryMixin:
             return None
         return max(0.0, min(1.0, float(self.default_trust) + ORIGIN_TRUST[origin]))
 
-    def _with_origin(self, source: dict | None, version) -> dict | None:
-        """A correction that names no origin keeps its version's: fixing a typo does not make a fact nobody's."""
-        if (source or {}).get("origin") or version is None or "src_origin" not in version.keys() \
-                or not version["src_origin"]:
-            return source
-        return {**(source or {}), "origin": version["src_origin"]}
+    def _correction_source(self, source: dict | None, version) -> dict | None:
+        """Keep the fact's original workspace (including unknown) and any unspecified origin."""
+        kept = dict(source or {})
+        kept.pop("workspace", None)
+        if version is not None:
+            fields = version.keys()
+            if "src_origin" in fields and version["src_origin"] and not kept.get("origin"):
+                kept["origin"] = version["src_origin"]
+            if "src_workspace" in fields and version["src_workspace"]:
+                kept["workspace"] = version["src_workspace"]
+        return kept or None
 
     def _drop_confirmations(self, fact_id: int) -> None:
         """The confirmations of a fact whose claim changed (change, correct and update of the text, a resume): they
@@ -1428,7 +1434,7 @@ class HistoryMixin:
                 out[r["fact_id"]] = (r["status"], r["day"])
         return out
 
-    def current_sources(self, fact_ids) -> dict[int, dict | None]:
+    def current_sources(self, fact_ids, *, include_workspace: bool = False) -> dict[int, dict | None]:
         """{fact_id: source of its current version} (None: unknown, stored before 0.8.0)."""
         ids = [int(i) for i in fact_ids]
         if not ids or not self.history_ready():
@@ -1439,7 +1445,7 @@ class HistoryMixin:
             chunk = ids[i:i + 500]
             for r in self.read(f"SELECT fact_id, recorded_on, {cols} FROM fact_versions WHERE status = 'current' "
                                f"AND fact_id IN ({','.join('?' * len(chunk))})", chunk):
-                src = source_of(r)
+                src = source_of(r, include_workspace=include_workspace)
                 if src is not None:
                     src["recorded_on"] = r["recorded_on"]
                 out[r["fact_id"]] = src

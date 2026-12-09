@@ -460,7 +460,7 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
                 if other is not None:
                     raise DuplicateContentError(int(other["fact_id"]))
                 cur = self._current_version(fact_id)
-                source = self._with_origin(source, cur)
+                source = self._correction_source(source, cur)
                 self._replace_current(fact_id, "corrected", content, category or row["category"],
                                       row["tags"] if tags is None else tags, valid_from=cur["valid_from"],
                                       source=source, trust=row["trust_score"])

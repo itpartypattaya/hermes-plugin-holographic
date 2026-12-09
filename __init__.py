@@ -1740,9 +1740,9 @@ class HolographicMemoryProvider(MemoryProvider):
                 fresh = kept
             lines = []
             if fresh:
-                sources = self._store.current_sources([f["fact_id"] for f in fresh]) if (
-                    self._recall_source or self._workspace
-                ) else {}
+                sources = self._store.current_sources(
+                    [f["fact_id"] for f in fresh], include_workspace=bool(self._workspace)
+                ) if (self._recall_source or self._workspace) else {}
                 revised = self._revisions(fresh)
                 # A conclusion nobody confirmed reads as one (0.15.0): the model should not state it as what it was
                 # told.

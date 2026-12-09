@@ -163,7 +163,7 @@ FACT_STORE_SCHEMA = {
                                            "the kept fact already says it in other words; the answer lists what "
                                            "was dropped."},
             "expect": {"type": "object", "additionalProperties": {"type": "integer"},
-                       "description": "'merge', 'change', 'correct', 'end', 'revert', 'forget', 'update', optional: "
+                       "description": "'merge', 'change', 'correct', 'end', 'revert', 'forget' / 'remove', 'update', optional: "
                                       "{\"<fact_id>\": <version_id>} with the version_id search, list, history or "
                                       "the last write showed; the write happens only "
                                       "while each named fact is still at that version (otherwise nothing is written: "
@@ -650,8 +650,9 @@ def _expected(a: dict) -> dict | None:
     expect, action = a.get("expect"), a.get("action")
     if expect is None:
         return None
+    # ASCII digits only: "--5", "²" or "٥" passed str.isdigit() and then gave a Python message, or another fact's id
     if not isinstance(expect, dict) or not all(
-            str(k).strip().lstrip("-").isdigit() and isinstance(v, int) and not isinstance(v, bool)
+            re.fullmatch(r"-?[0-9]+", str(k).strip()) and isinstance(v, int) and not isinstance(v, bool)
             for k, v in expect.items()):
         raise ValueError(f"{action}: 'expect' must be an object {{\"<fact_id>\": <version_id>}}; nothing was changed.")
     seen = {int(str(k).strip()): v for k, v in expect.items()}
@@ -2556,6 +2557,7 @@ class HolographicMemoryProvider(MemoryProvider):
                                "reason": "another fact already says exactly this; remove one of them instead"})
         except ChangedSince as exc:  # a conditional write: what the caller saw is not what is there (0.19.0, 0.42.0)
             verb = {"merge": "merged", "change": "changed", "correct": "corrected", "end": "ended", "revert": "reverted",
+                    "add": "stored", "remove": "removed",
                     "forget": "forgotten", "update": "updated", "helpful": "rated", "unhelpful": "rated",
                     "confirmed": "confirmed"}.get(args.get("action"), "written")
             return tool_error(f"Not {verb}: a fact changed since the versions in 'expect' were read; read history "
@@ -3017,6 +3019,7 @@ class HolographicMemoryProvider(MemoryProvider):
             if past is not None:  # X -> Y -> X: the same fact again, not a new one
                 until = past["valid_to"] if past["valid_to_exact"] else f"some point before {past['valid_to']}"
                 return _dumps({"fact_id": past["fact_id"], "status": "past_version", "stored": False,
+                               **self._version_of(int(past["fact_id"])),
                                    "hint": f"Fact #{past['fact_id']} said exactly this until {until}"
                                            + ("" if past["is_current"] else " and then ended")
                                            + f". If it holds again, change {{fact_id: {past['fact_id']}, content}} "
@@ -3069,7 +3072,7 @@ class HolographicMemoryProvider(MemoryProvider):
         keep, entities = merged["fact_id"], self._entities(a)
         if entities:
             self._store.update_fact(keep, entities=entities, touch=False)
-        result: dict = {"fact_id": keep, "status": "exists", "merged_from": merged["merged_from"],
+        result: dict = {"fact_id": keep, "status": "exists", "merged_from": merged["merged_from"], **self._version_of(keep),
                         "hint": f"Fact #{merged['merged_from']} said exactly this and was merged into #{keep}, which "
                                 "holds it now (its text may be worded differently); nothing was stored."}
         result = self._with_keyword_report(result, a)
@@ -3223,6 +3226,13 @@ class HolographicMemoryProvider(MemoryProvider):
         with self._store.expecting(expect):
             return self._fact_call(a, lambda fact_id: _dumps(self._store.end_fact(fact_id, valid_to=a.get("valid_to"))))
 
+    def _history(self, fact_id: int) -> dict:
+        """history, after a writer gave a fact another program wrote its first version (0.44.1): before, such a fact
+        showed none, and the write that followed made one the agent never saw, so expect had nothing to pass."""
+        if self._tool_writable:  # the contexts that may write facts (cron included): read-only ones only read
+            self._store.settle_history()
+        return self._store.history(fact_id)
+
     def _revert(self, a: dict) -> str:
         expect = _expected(a)
         with self._store.expecting(expect):
@@ -3332,9 +3342,13 @@ class HolographicMemoryProvider(MemoryProvider):
         return _dumps(result)
 
     def _remove(self, a: dict) -> str:
-        """0.7.0 prompts: remove is forget."""
+        """0.7.0 prompts: remove is forget, with expect as forget takes it (0.44.1: it was ignored)."""
+        expect = _expected(a)
         fact_id = int(a["fact_id"])
-        removed = self._store.remove_fact(fact_id)
+        with self._store.expecting(expect):
+            removed = self._store.remove_fact(fact_id)
+        if expect and removed:  # the file rewrite skipped inside the held transaction, as in _forget
+            self._store.scrub()
         self._drop_cached(fact_id)
         return _dumps({"removed": removed})
 
@@ -3668,7 +3682,7 @@ class HolographicMemoryProvider(MemoryProvider):
             "revert": lambda self, a: self._revert(a),
             "forget": lambda self, a: self._forget(a),
             "merge": lambda self, a: self._merge(a),
-            "history": lambda self, a: self._fact_call(a, lambda fact_id: _dumps(self._store.history(fact_id))),
+            "history": lambda self, a: self._fact_call(a, lambda fact_id: _dumps(self._history(fact_id))),
             "remove": lambda self, a: self._remove(a),
             "list": lambda self, a: self._list(a),
             "stats": lambda self, a: self._stats(a),

@@ -5,7 +5,8 @@ and messages into vectors, and recall uses them next to the words, never in thei
 - a fact's vector is made after the turn, on the core's background worker (``sync_turn``), never inside a write: a
   network call must not hold the database or the provider lock;
 - vectors live in their own table, ``fact_embeddings``: one per current fact, with the model and a hash of the text it
-  was made from, so a text an older version changed, or a vector of another model, is never compared;
+  was made from, so a text an older version changed, or a vector of another model, is never compared; a reserve model
+  of another vector space (embedding_reserve_url, 0.47.0) keeps its own in ``fact_embeddings_reserve``, never mixed;
 - every failure falls back to words without a word of complaint to the user; after one the endpoint is left alone for
   a while (60 s, doubling up to 15 min), so a dead server does not cost seconds on every turn; a batch of fact
   vectors that only ran out of the after-turn time is no failure: the next batch is smaller (issue #5);
@@ -102,6 +103,11 @@ EMBED_TEXT = "content"
 # recall_check.py, the cross-encoder at rerank_url by default. No check to ask: RECALL_MARGIN alone, as before.
 # tools/provenance_probe.py sets it for one run (--recall-check-margin) and puts it back.
 RECALL_CHECK_MARGIN: float | None = None
+# The tables of fact vectors: the first model's (with its spare endpoint's), and the reserve model's (0.47.0). The same
+# columns; one vector per fact in each, so a reserve vector never takes the place of the first model's.
+VECTORS, RESERVE_VECTORS = "fact_embeddings", "fact_embeddings_reserve"
+# Meaning.min_score when whoever made it did not say: the first model's embedding_min_score, as before 0.47.0
+FIRST_MODEL_FLOOR = object()
 
 
 def vector_text(content: str, tags: str | None) -> str:
@@ -879,6 +885,30 @@ def embedder_for(settings: Settings, config: dict, environ=None):
     return WithSpare(first, Embedder(spare, environ)) if spare else first
 
 
+# What the reserve model shares with the first one: how long a request may take and how meaning weighs and how many
+# facts it may offer. Not its calibration (embedding_min_score, embedding_floor_admits), nor what makes its vectors
+# (embedding_dimensions, embedding_space): those describe the first model.
+_RESERVE_SHARED = ("embedding_timeout", "embedding_weight", "embedding_prefetch_facts", "embedding_catch_up_seconds")
+
+
+def reserve_settings_from(config: dict, settings: Settings | None) -> Settings | None:
+    """The reserve model (embedding_reserve_url, _model, _key_env; 0.47.0), or None: not set, embeddings off, or the
+    first model at its own address. Another model, so another vector space: its fact vectors are kept apart
+    (RESERVE_VECTORS), under its own tag, and a message's vector from it is compared with those only. Model and key
+    variable default as embedding_model and embedding_key_env do."""
+    url = str(config.get("embedding_reserve_url") or "").strip()
+    if settings is None or not url:
+        return None
+    reserve = Settings({**{key: config[key] for key in _RESERVE_SHARED if key in config}, "embedding_url": url,
+                        "embedding_model": config.get("embedding_reserve_model"),
+                        "embedding_key_env": config.get("embedding_reserve_key_env")})
+    if reserve.tag == settings.tag:
+        logger.warning("holographic: embedding_reserve_url and embedding_reserve_model name the first model at its "
+                       "own address; no reserve")
+        return None
+    return reserve
+
+
 def worth_asking(query: str, *, before_turn: bool) -> bool:
     """Is the message worth a call to the endpoint? Never a greeting or a thank-you. Before a turn it needs two words
     that carry meaning, or five characters of Chinese, Japanese, Korean or Thai: short chit-chat sits on the similarity
@@ -895,9 +925,10 @@ class Meaning:
     """How close each current fact is to one message (cosine of unit vectors), and how unusual that closeness is for
     this message over the whole store."""
 
-    __slots__ = ("sims", "neutral", "mean", "std", "weight", "hashes", "floor_admits")
+    __slots__ = ("sims", "neutral", "mean", "std", "weight", "hashes", "floor_admits", "min_score")
 
-    def __init__(self, ids: list[int], sims, weight: float, hashes: list[str] | None = None, floor_admits: bool = False):
+    def __init__(self, ids: list[int], sims, weight: float, hashes: list[str] | None = None, floor_admits: bool = False,
+                 min_score=FIRST_MODEL_FLOOR):
         self.sims = {fact_id: float(s) for fact_id, s in zip(ids, sims)}
         # The text hash each vector was made from: a fact read again later (another writer may have changed it
         # meanwhile) keeps its score only while its text is still that one (fits).
@@ -908,6 +939,10 @@ class Meaning:
         self.std = float(np.std(sims)) if len(ids) else 0.0
         self.weight = weight
         self.floor_admits = floor_admits  # embedding_floor_admits: the floor alone admits (standout)
+        # embedding_min_score of the model that made these similarities (None: no floor): a floor is a calibration of
+        # one model's numbers, so the reserve model (another one) has none of the first model's. FIRST_MODEL_FLOOR when
+        # the maker did not say: the first model's, as before 0.47.0
+        self.min_score = min_score
 
     def cos(self, fact_id: int) -> float:
         return self.sims.get(fact_id, self.neutral)
@@ -946,8 +981,10 @@ class VectorIndex:
     fact is new, its text changed or it was made again, and the matrix is rebuilt only when that set changes.
     Thread-safe (the catch-up after a turn runs on the core's background worker)."""
 
-    def __init__(self, store, tag: str):
-        self.store, self.tag = store, tag
+    def __init__(self, store, tag: str, table: str = VECTORS):
+        if table not in (VECTORS, RESERVE_VECTORS):  # a table name goes into SQL: one of the two, nothing else
+            raise ValueError(f"no vector table {table!r}")
+        self.store, self.tag, self.table = store, tag, table
         self._lock = threading.Lock()
         # fact_id -> (cheap fingerprint of what its vector text is made of, the text's hash): no plaintext kept in
         # memory (a forgotten fact's text must not outlive it in the process either; forget also calls drop)
@@ -964,7 +1001,7 @@ class VectorIndex:
         current fact."""
         try:
             rows = self.store.read("SELECT f.fact_id, f.content, f.tags, e.text_hash, LENGTH(e.vector), e.revision "
-                                   "FROM facts f LEFT JOIN fact_embeddings e ON e.fact_id = f.fact_id AND e.model = ? "
+                                   f"FROM facts f LEFT JOIN {self.table} e ON e.fact_id = f.fact_id AND e.model = ? "
                                    "ORDER BY f.fact_id", (self.tag,))
         except sqlite3.OperationalError:  # no table yet: a store no writer of 0.14.0 has opened
             return []
@@ -991,7 +1028,7 @@ class VectorIndex:
     def ready(self) -> bool:
         """Does any current fact have a vector of this model (worth a call for the message)?"""
         try:
-            return bool(self.store.read("SELECT 1 FROM fact_embeddings e JOIN facts f ON f.fact_id = e.fact_id "
+            return bool(self.store.read(f"SELECT 1 FROM {self.table} e JOIN facts f ON f.fact_id = e.fact_id "
                                         "WHERE e.model = ? AND LENGTH(e.vector) > 0 LIMIT 1", (self.tag,)))
         except sqlite3.OperationalError:
             return False
@@ -1012,7 +1049,7 @@ class VectorIndex:
             for start in range(0, len(need), 500):
                 ids = need[start:start + 500]
                 for fact_id, digest, blob, revision in self.store.read(
-                        f"SELECT fact_id, text_hash, vector, revision FROM fact_embeddings WHERE model = ? AND fact_id "
+                        f"SELECT fact_id, text_hash, vector, revision FROM {self.table} WHERE model = ? AND fact_id "
                         f"IN ({','.join('?' * len(ids))})", (self.tag, *ids)):
                     self._vectors[fact_id] = ((digest, len(blob), revision or ""),
                                               np.frombuffer(bytes(blob), dtype="<f4"))

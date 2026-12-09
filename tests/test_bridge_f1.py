@@ -244,7 +244,10 @@ def test_begin_run_checks_generation_then_last_operation_then_epoch(ready):
     assert _begin(ready, "op1:" + "4" * 64, expect_epoch=1, last_op=RUN_1, generation=2) == {
         "op_id": "op1:" + "4" * 64, "result": "epoch", "epoch": 2, "generation": 2}  # a re-bind raises it
     assert _begin(ready, "op1:" + "4" * 64, expect_epoch=1, last_op=RUN_1, generation=2) == {
-        "op_id": "op1:" + "4" * 64, "result": "repeat", "then": {"result": "epoch"}, "epoch": 2, "generation": 2}
+        "op_id": "op1:" + "4" * 64, "result": "repeat", "then": {"result": "epoch", "generation": 2},
+        "now": {"epoch": 2, "generation": 2}}
+    assert _begin(ready, RUN_1) == {"op_id": RUN_1, "result": "repeat", "then": {"result": "epoch", "generation": 1},
+                                    "now": {"epoch": 2, "generation": 2}}  # then is that run's, now the store's
 
 
 # -- T-APL-08: a bridge write is marked as such and confirms nothing ---------------------------------------------------
@@ -326,16 +329,21 @@ def test_link_to_a_target_changed_in_place_is_changed_since(ready):
     assert receipt["result"] == "changed_since" and receipt["target_fp_after"] == answer["target"]["fingerprint"]
 
 
-def test_link_to_a_forgotten_target_is_target_forgotten(ready):
+def test_link_to_a_forgotten_target_is_changed_since(ready):
     fact_id = ready.add_fact_status(TEXT, source={"via": "tool", "origin": "said"})[0]
     state = _state(ready, fact_id)
     ready.forget_fact(fact_id)
-    assert _apply(ready, _link("op1:" + "5" * 64, fact_id, state))["result"] == "target_forgotten"
+    answer = _apply(ready, _link("op1:" + "5" * 64, fact_id, state))
+    assert answer == {"op_id": "op1:" + "5" * 64, "result": "changed_since",
+                      "target": {"fact_id": fact_id, "status": "forgotten"}}  # not as expect says (8.6)
 
 
 def test_link_to_a_target_that_says_something_else_is_not_same_text(ready):
     fact_id = ready.add_fact_status(OTHER, source={"via": "tool", "origin": "said"})[0]
     assert _apply(ready, _link("op1:" + "3" * 64, fact_id, _state(ready, fact_id)))["result"] == "not_same_text"
+    fact_id = ready.add_fact_status(TEXT, source={"via": "tool", "origin": "said"})[0]
+    padded = _revision(TEXT + " ")  # compared as stored, not trimmed
+    assert _apply(ready, _link("op1:" + "4" * 64, fact_id, _state(ready, fact_id), padded))["result"] == "not_same_text"
 
 
 # -- T-RCP-01: a refusal is a result too ---------------------------------------------------------------------------
@@ -377,10 +385,26 @@ def test_add_the_screen_refuses_is_screened_without_a_reason(ready):
     _no_text(_receipts(ready), question, TEXT)
 
 
-def test_add_of_an_ended_revision_waits_for_phase_f2(ready):
+def test_add_of_an_ended_revision_arrives_ended(ready):
+    answer = _apply(ready, _add(OP_A, revision=_revision(status="ended", valid_from="2026-11-01",
+                                                         valid_to="2026-12-01", valid_to_exact=False)))
+    assert answer["result"] == "added" and answer["target"]["status"] == "ended"
+    head = dict(ready.read("SELECT * FROM fact_versions WHERE fact_id = ?", (answer["target"]["fact_id"],))[0])
+    assert (head["status"], head["valid_from"], head["valid_to"], head["valid_to_exact"]) == (
+        "ended", "2026-11-01", "2026-12-01", 0)
+    assert (head["src_via"], head["src_session_id"]) == ("bridge", OP_A)
+    assert not ready.read("SELECT 1 FROM facts")  # it left the present
+    key = bytes.fromhex(ready._meta("tombstone_key"))
+    assert answer["target"]["fingerprint"] == bridge.fingerprint(key, _revision(
+        status="ended", valid_from="2026-11-01", valid_to="2026-12-01", valid_to_exact=False), [])
+
+
+@pytest.mark.parametrize("dates", [{"valid_to": None}, {"valid_from": "2026-12-01", "valid_to": "2026-12-01"}])
+def test_add_of_an_ended_revision_without_a_usable_end_writes_nothing(ready, dates):
+    before = _dump(ready)
     with pytest.raises(ValueError):
-        _apply(ready, _add(OP_A, revision=_revision(status="ended", valid_to="2026-12-01")))
-    assert not _receipts(ready)
+        _apply(ready, _add(OP_A, revision=_revision(status="ended", **dates)))
+    assert _dump(ready) == before
 
 
 def test_add_of_a_corrected_text_is_a_past_version_here(ready):
@@ -493,8 +517,7 @@ def test_repeat_writes_nothing_and_answers_then_and_now(ready):
     repeat = _apply(ready, _add(OP_A))
     assert _dump(ready) == before
     assert repeat == {"op_id": OP_A, "result": "repeat",
-                      "then": {"result": "added", "target": {k: target[k] for k in ("fact_id", "version_id",
-                                                                                     "fingerprint", "status")}},
+                      "then": {"result": "added", "target": target},  # every *_after of the receipt
                       "target": target}
 
     ready.change_fact(target["fact_id"], OTHER)  # the store's own edit since: the repeat brings nothing back

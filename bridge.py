@@ -19,7 +19,7 @@ import sqlite3
 from pathlib import Path
 
 from .entity_names import entity_key
-from .history import normalize
+from .history import normalize, parse_day
 from .text import _join_tags, _keywords, _split_tags
 
 PROTOCOL, SIDE = "bridge/1", "hermes"
@@ -222,9 +222,11 @@ def _snapshot(row) -> dict | None:
     """The target of a receipt as the operation left it (8.4: what the orchestrator adopts after a lost answer)."""
     if row["target_fact_id"] is None:
         return None
+    group = row["target_group_after"]
     snap = {"fact_id": row["target_fact_id"], "version_id": row["target_version_after"],
-            "fingerprint": row["target_fp_after"], "status": row["target_status_after"]}
-    return {k: v for k, v in snap.items() if v is not None}  # a refusal agreed nothing: the target alone
+            "fingerprint": row["target_fp_after"], "status": row["target_status_after"],
+            "digest": row["target_digest_after"], "group": json.loads(group) if group is not None else None}
+    return {k: v for k, v in snap.items() if v is not None}  # every *_after column that holds a value
 
 
 def _repeat(conn, row) -> dict:
@@ -237,8 +239,10 @@ def _repeat(conn, row) -> dict:
     answer = {"op_id": row["op_id"], "result": "repeat", "then": then}
     if snap is not None:
         answer["target"] = _state(conn, int(row["target_fact_id"]))
-    elif row["kind"] == "begin_run":
-        answer.update(epoch=_counter(conn, "epoch", row["pair"]), generation=_counter(conn, "generation", row["pair"]))
+    elif row["kind"] == "begin_run":  # what that run set, apart from where the store stands now
+        then["generation"] = row["generation"]
+        answer["now"] = {"epoch": _counter(conn, "epoch", row["pair"]),
+                         "generation": _counter(conn, "generation", row["pair"])}
     return answer
 
 
@@ -399,8 +403,14 @@ class BridgeMixin:
         """`add` inside the operation's transaction (8.3): (code, target, its version before). The guards of the
         agent's own add refuse rather than hint, in the order of the table; nothing is confirmed (2.5) and no name is
         added to a fact already here."""
-        if revision.get("status", "current") != "current":
-            raise ValueError("an ended revision is added in phase F2")
+        status = revision.get("status", "current")
+        if status not in ("current", "ended"):
+            raise ValueError("a revision is current or ended")
+        if status == "ended":  # it arrives ended, with its end: a request without a usable one writes nothing
+            start = parse_day(revision.get("valid_from"), field="valid_from", today=self._today())
+            end = parse_day(revision.get("valid_to"), field="valid_to", today=self._today())
+            if end is None or (start is not None and end <= start):
+                raise ValueError("an ended revision needs a valid_to after its valid_from")
         content = (revision["content"] or "").strip()
         origin = revision.get("origin") or None
         held = self._one("SELECT fact_id FROM facts WHERE content = ?", (content,))
@@ -423,6 +433,9 @@ class BridgeMixin:
             tags=_join_tags(revision.get("tags") or "", _keywords(revision.get("keywords") or [])),
             trust=self.start_trust(origin), entities=revision.get("entities") or (),
             valid_from=revision.get("valid_from"), source=source)
+        if status == "ended":
+            fact = self._one("SELECT * FROM facts WHERE fact_id = ?", (fact_id,))
+            self._end(fact, self._current_version(fact_id), end, bool(revision.get("valid_to_exact", True)))
         return "added", fact_id, None
 
     def _bridge_link(self, op: dict) -> tuple[str, int, int | None]:
@@ -431,12 +444,11 @@ class BridgeMixin:
         target, expect = int(op["target"]), op["expect"]
         state = _state(self._conn, target)
         before = state.get("version_id")
-        if state["status"] in ("forgotten", "merged"):
-            return f"target_{state['status']}", target, before
+        # the whole expect first (8.6): a forgotten or merged target is not in it either
         if int(expect["fact_id"]) != target or any(state.get(k) != expect.get(k) for k in ("version_id", "fingerprint",
                                                                                             "status")):
             return "changed_since", target, before
         _, own, _ = _fact_state(self._conn, target)
-        if own["content"] != (op["revision"]["content"] or "").strip():
+        if own["content"] != op["revision"]["content"]:  # exactly, as stored (4.2)
             return "not_same_text", target, before
         return "linked", target, before

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.46.0 — 2026-12-10
+
+### Added
+
+- **A spare embeddings endpoint of the same model** — `embedding_fallback_url`, `embedding_fallback_model`,
+  `embedding_fallback_key_env`. When the balance of the first endpoint ran out at night, search by meaning stayed on
+  words only until a person topped it up. Now a second endpoint that serves the same model (OpenAI's
+  `text-embedding-3-small` through OpenRouter: cosine 0.999999 to OpenAI's own vector for one sentence) is asked while
+  the first has no key or is paused after an error. A message's vector the first fails to give is asked of the spare
+  at once; fact vectors go to the spare from the next turn. Its vectors are stored under the first endpoint's model,
+  so nothing is made again either way — and so the spare must serve the very same model (README, "A spare endpoint of
+  the same model"). The first endpoint is tried again whenever its pause runs out. `stats` shows `spare`; the status
+  says `spare endpoint in use`; the log says when the spare takes over and when the first is back. Without the new
+  keys nothing changes.
+
 ## 0.45.0 — 2026-12-10
 
 ### Changed

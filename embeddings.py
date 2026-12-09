@@ -779,6 +779,106 @@ class Embedder:
             logger.info("holographic: embeddings endpoint works again")
 
 
+def spare_settings_from(config: dict, settings: Settings | None) -> Settings | None:
+    """The spare endpoint (embedding_fallback_url, _model, _key_env), or None: not set, embeddings off, or the same
+    address and model as the first. Everything else — dimensions, timeout, space — is the first endpoint's: the spare
+    serves the same vectors, and they are stored and compared under the first one's tag."""
+    url = str(config.get("embedding_fallback_url") or "").strip()
+    if settings is None or not url:
+        return None
+    spare = Settings({**config, "embedding_url": url,
+                      "embedding_model": str(config.get("embedding_fallback_model") or "").strip() or settings.model,
+                      "embedding_key_env": str(config.get("embedding_fallback_key_env") or "").strip()
+                      or settings.key_env})
+    return None if spare.tag == settings.tag else spare
+
+
+class WithSpare:
+    """Two endpoints of one vector space: the configured one, and a spare asked while the first cannot answer (no key,
+    or paused after an error — an empty balance, a revoked key, a dead server). The spare's vectors are stored and
+    compared under the first one's tag, so it must serve the very same model: OpenAI's text-embedding-3-small through
+    OpenRouter (openai/text-embedding-3-small) gave a vector at cosine 0.999999 to OpenAI's own for one sentence
+    (2026-12-10). A spare of another model would mix two spaces in one index: nothing here can tell.
+
+    A message's vector the first endpoint failed to give is asked of the spare at once (the reply waits for at most two
+    requests); fact vectors are not sent twice in one turn — the next turn finds the first endpoint paused and sends
+    them to the spare. The first endpoint is tried again whenever its pause runs out, as without a spare."""
+
+    def __init__(self, first: Embedder, spare: Embedder):
+        self.first, self.spare = first, spare
+        self.settings = first.settings
+        self._last = first
+        self._on_spare = False
+
+    @property
+    def calls(self) -> int:
+        return self.first.calls + self.spare.calls
+
+    @property
+    def last_batch(self) -> str:
+        return self._last.last_batch
+
+    def unavailable(self) -> str:
+        """"" when either endpoint can be used; both reasons otherwise."""
+        first, spare = self.first.unavailable(), self.spare.unavailable()
+        return f"{first}; spare endpoint: {spare}" if first and spare else ""
+
+    def spare_unavailable(self) -> str:
+        return self.spare.unavailable()
+
+    def status(self) -> str:
+        first = self.first.status()
+        if first == "ready":
+            return "ready"
+        spare = self.spare.status()
+        return f"{first}; spare endpoint {'in use' if spare == 'ready' else spare}"
+
+    def usable(self) -> bool:
+        return self.first.usable() or self.spare.usable()
+
+    def _pick(self) -> Embedder | None:
+        chosen = self.first if self.first.usable() else self.spare if self.spare.usable() else None
+        if chosen is not None:
+            self._mark(chosen)
+        return chosen
+
+    def _mark(self, chosen: Embedder) -> None:
+        self._last = chosen
+        on_spare = chosen is self.spare
+        if on_spare != self._on_spare:
+            self._on_spare = on_spare
+            if on_spare:
+                logger.warning("holographic: embeddings from the spare endpoint while the first is %s",
+                               self.first.status())
+            else:
+                logger.info("holographic: embeddings from the first endpoint again")
+
+    def query(self, text: str):
+        chosen = self._pick()
+        if chosen is None:
+            return None
+        vector = chosen.query(text)
+        if vector is None and chosen is self.first and self.spare.usable():
+            self._mark(self.spare)
+            vector = self.spare.query(text)
+        return vector
+
+    def fact_batch(self, sizes: list[int], budget: float, probe: bool = True) -> int:
+        chosen = self._pick() or self.first
+        return chosen.fact_batch(sizes, budget, probe)
+
+    def embed_facts(self, texts: list[str], budget: float, decisive: bool = True) -> list | None:
+        chosen = self._pick()
+        return None if chosen is None else chosen.embed_facts(texts, budget, decisive)
+
+
+def embedder_for(settings: Settings, config: dict, environ=None):
+    """The endpoint the provider uses: an Embedder, or WithSpare when embedding_fallback_url is set."""
+    first = Embedder(settings, environ)
+    spare = spare_settings_from(config, settings)
+    return WithSpare(first, Embedder(spare, environ)) if spare else first
+
+
 def worth_asking(query: str, *, before_turn: bool) -> bool:
     """Is the message worth a call to the endpoint? Never a greeting or a thank-you. Before a turn it needs two words
     that carry meaning, or five characters of Chinese, Japanese, Korean or Thai: short chit-chat sits on the similarity

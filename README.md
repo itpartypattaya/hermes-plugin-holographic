@@ -1228,7 +1228,9 @@ python tools/compare_embeddings.py --db ~/.hermes/memory_store.db --questions my
 ```
 
 `--config` takes the plugin's other settings (a JSON or YAML mapping: rerank and the like; `embedding_*` keys and
-`db_path` are ignored, the candidates set them), `--set key=value` one more; `hrr_dim` comes from the store itself.
+`db_path` are ignored, the candidates set them, and so is `scope`: the copy is read as one store), `--set key=value`
+one more; `hrr_dim` comes from the store itself. A reranker in those settings also gets the questions and the facts it
+reorders, so its host is named with the candidates' before `--yes`; `--json` refuses to name the store itself.
 `--env-file` reads only the candidates' key variables. Per candidate it prints hits in the five and in first place,
 facts offered by meaning that were and were not expected, noise, the median time of `prefetch`, and for the catch-up
 its time, requests, tokens and cost when the endpoint reports them (OpenAI reports tokens, OpenRouter also cost). Then

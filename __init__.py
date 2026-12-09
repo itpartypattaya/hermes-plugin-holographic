@@ -2323,8 +2323,8 @@ class HolographicMemoryProvider(MemoryProvider):
                     first = turn_request if first is None else first
                     fair = turn_request == first and left >= 0.8 * (budget - _CATCH_UP_RESERVE)
                     todo = todo[:embedder.fact_batch([len(text) for _, text, _ in todo], left, probe=fair)]
-                    if not todo:  # not even one fact fits in what is left: the next turn goes on
-                        return
+                    if not todo:  # not even one fact fits in what is left at this endpoint's speed: the next model's
+                        break  # turn (another endpoint, maybe faster); this one goes on next turn
                     vectors = embedder.embed_facts([text for _, text, _ in todo], budget=left, decisive=fair)
                     if vectors is embeddings.REFUSED and len(todo) > 1:
                         halves[:0] = [todo[:len(todo) // 2], todo[len(todo) // 2:]]
@@ -3702,7 +3702,7 @@ class HolographicMemoryProvider(MemoryProvider):
         status, reserve = self._embedder.status(), {}
         if self._reserve is not None:  # 0.47.0: the reserve model, its own vectors counted apart
             reserve_status = self._reserve.status()
-            if status != "ready":
+            if not self._embedder.usable():  # neither endpoint of the first model answers (a spare in use is not that)
                 status += f"; reserve model {'in use' if reserve_status == 'ready' else reserve_status}"
             reserve = {"reserve": {
                 "model": self._reserve_embedding.tag, "status": reserve_status,

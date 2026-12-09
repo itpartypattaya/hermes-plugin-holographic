@@ -1,0 +1,911 @@
+{
+ "plugin": "hermes-plugin-holographic",
+ "version": "0.47.1",
+ "made_by": "scripts/bridge_schema_snapshot.py",
+ "sqlite": "3.53.1",
+ "tables": {
+  "entities": {
+   "sql": "CREATE TABLE entities ( entity_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, entity_type TEXT DEFAULT 'unknown', aliases TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP , name_key TEXT)",
+   "columns": [
+    {
+     "name": "entity_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "entity_type",
+     "type": "TEXT",
+     "notnull": false,
+     "default": "'unknown'",
+     "pk": 0
+    },
+    {
+     "name": "aliases",
+     "type": "TEXT",
+     "notnull": false,
+     "default": "''",
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    },
+    {
+     "name": "name_key",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    }
+   ]
+  },
+  "entity_aliases": {
+   "sql": "CREATE TABLE entity_aliases ( alias_key TEXT PRIMARY KEY, entity_id INTEGER NOT NULL REFERENCES entities(entity_id), alias TEXT NOT NULL , source TEXT DEFAULT 'legacy')",
+   "columns": [
+    {
+     "name": "alias_key",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "entity_id",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "alias",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "source",
+     "type": "TEXT",
+     "notnull": false,
+     "default": "'legacy'",
+     "pk": 0
+    }
+   ]
+  },
+  "entity_relations": {
+   "sql": "CREATE TABLE entity_relations ( src_entity_id INTEGER REFERENCES entities(entity_id), dst_entity_id INTEGER REFERENCES entities(entity_id), relation TEXT NOT NULL DEFAULT 'co_occurs', weight REAL DEFAULT 1.0, trust_score REAL DEFAULT 0.5, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (src_entity_id, dst_entity_id, relation) )",
+   "columns": [
+    {
+     "name": "src_entity_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "dst_entity_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 2
+    },
+    {
+     "name": "relation",
+     "type": "TEXT",
+     "notnull": true,
+     "default": "'co_occurs'",
+     "pk": 3
+    },
+    {
+     "name": "weight",
+     "type": "REAL",
+     "notnull": false,
+     "default": "1.0",
+     "pk": 0
+    },
+    {
+     "name": "trust_score",
+     "type": "REAL",
+     "notnull": false,
+     "default": "0.5",
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    }
+   ]
+  },
+  "entity_tombstones": {
+   "sql": "CREATE TABLE entity_tombstones ( digest TEXT PRIMARY KEY, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP )",
+   "columns": [
+    {
+     "name": "digest",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    }
+   ]
+  },
+  "fact_confirmations": {
+   "sql": "CREATE TABLE fact_confirmations ( fact_id INTEGER NOT NULL, confirmed_at TEXT NOT NULL, session_id TEXT, user_id TEXT, via TEXT )",
+   "columns": [
+    {
+     "name": "fact_id",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "confirmed_at",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "session_id",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "user_id",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "via",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    }
+   ]
+  },
+  "fact_embeddings": {
+   "sql": "CREATE TABLE fact_embeddings ( fact_id INTEGER PRIMARY KEY, model TEXT NOT NULL, text_hash TEXT NOT NULL, vector BLOB NOT NULL, revision TEXT NOT NULL DEFAULT '', -- random, new with every write: a vector made again is read again created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP )",
+   "columns": [
+    {
+     "name": "fact_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "model",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "text_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "vector",
+     "type": "BLOB",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "TEXT",
+     "notnull": true,
+     "default": "''",
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    }
+   ]
+  },
+  "fact_embeddings_reserve": {
+   "sql": "CREATE TABLE fact_embeddings_reserve ( fact_id INTEGER PRIMARY KEY, model TEXT NOT NULL, text_hash TEXT NOT NULL, vector BLOB NOT NULL, revision TEXT NOT NULL DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP )",
+   "columns": [
+    {
+     "name": "fact_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "model",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "text_hash",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "vector",
+     "type": "BLOB",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "revision",
+     "type": "TEXT",
+     "notnull": true,
+     "default": "''",
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    }
+   ]
+  },
+  "fact_entities": {
+   "sql": "CREATE TABLE fact_entities ( fact_id INTEGER REFERENCES facts(fact_id), entity_id INTEGER REFERENCES entities(entity_id), PRIMARY KEY (fact_id, entity_id) )",
+   "columns": [
+    {
+     "name": "fact_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "entity_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 2
+    }
+   ]
+  },
+  "fact_merges": {
+   "sql": "CREATE TABLE fact_merges ( from_fact_id INTEGER PRIMARY KEY, into_fact_id INTEGER NOT NULL, into_version_id INTEGER NOT NULL, merged_at TEXT NOT NULL )",
+   "columns": [
+    {
+     "name": "from_fact_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "into_fact_id",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "into_version_id",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "merged_at",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    }
+   ]
+  },
+  "fact_versions": {
+   "sql": "CREATE TABLE fact_versions ( version_id INTEGER PRIMARY KEY AUTOINCREMENT, fact_id INTEGER NOT NULL, seq INTEGER NOT NULL, content TEXT NOT NULL, category TEXT DEFAULT 'general', tags TEXT DEFAULT '', valid_from TEXT, valid_to TEXT, valid_to_exact INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'current', recorded_at TEXT NOT NULL, recorded_on TEXT NOT NULL, closed_at TEXT, supersedes INTEGER, superseded_by INTEGER, trust_score REAL, src_via TEXT, src_platform TEXT, src_chat_type TEXT, src_chat_id TEXT, src_thread_id TEXT, src_session_id TEXT, src_user_id TEXT, src_user_name TEXT, src_origin TEXT, -- 0.15.0: said / confirmed / inferred; a file an older version created gets it on migration src_workspace TEXT, UNIQUE (fact_id, seq) )",
+   "columns": [
+    {
+     "name": "version_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "fact_id",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "seq",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "content",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "category",
+     "type": "TEXT",
+     "notnull": false,
+     "default": "'general'",
+     "pk": 0
+    },
+    {
+     "name": "tags",
+     "type": "TEXT",
+     "notnull": false,
+     "default": "''",
+     "pk": 0
+    },
+    {
+     "name": "valid_from",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "valid_to",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "valid_to_exact",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": "1",
+     "pk": 0
+    },
+    {
+     "name": "status",
+     "type": "TEXT",
+     "notnull": true,
+     "default": "'current'",
+     "pk": 0
+    },
+    {
+     "name": "recorded_at",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "recorded_on",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "closed_at",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "supersedes",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "superseded_by",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "trust_score",
+     "type": "REAL",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_via",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_platform",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_chat_type",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_chat_id",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_thread_id",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_session_id",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_user_id",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_user_name",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_origin",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "src_workspace",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    }
+   ]
+  },
+  "facts": {
+   "sql": "CREATE TABLE facts ( fact_id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT NOT NULL UNIQUE, category TEXT DEFAULT 'general', tags TEXT DEFAULT '', trust_score REAL DEFAULT 0.5, retrieval_count INTEGER DEFAULT 0, helpful_count INTEGER DEFAULT 0, unhelpful_count INTEGER DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, hrr_vector BLOB )",
+   "columns": [
+    {
+     "name": "fact_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "content",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "category",
+     "type": "TEXT",
+     "notnull": false,
+     "default": "'general'",
+     "pk": 0
+    },
+    {
+     "name": "tags",
+     "type": "TEXT",
+     "notnull": false,
+     "default": "''",
+     "pk": 0
+    },
+    {
+     "name": "trust_score",
+     "type": "REAL",
+     "notnull": false,
+     "default": "0.5",
+     "pk": 0
+    },
+    {
+     "name": "retrieval_count",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": "0",
+     "pk": 0
+    },
+    {
+     "name": "helpful_count",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": "0",
+     "pk": 0
+    },
+    {
+     "name": "unhelpful_count",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": "0",
+     "pk": 0
+    },
+    {
+     "name": "created_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    },
+    {
+     "name": "hrr_vector",
+     "type": "BLOB",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    }
+   ]
+  },
+  "forgotten": {
+   "sql": "CREATE TABLE forgotten ( fact_id INTEGER PRIMARY KEY, forgotten_at TEXT NOT NULL, digests TEXT NOT NULL )",
+   "columns": [
+    {
+     "name": "fact_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "forgotten_at",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "digests",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    }
+   ]
+  },
+  "memory_banks": {
+   "sql": "CREATE TABLE memory_banks ( bank_id INTEGER PRIMARY KEY AUTOINCREMENT, bank_name TEXT NOT NULL UNIQUE, vector BLOB NOT NULL, dim INTEGER NOT NULL, fact_count INTEGER DEFAULT 0, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP )",
+   "columns": [
+    {
+     "name": "bank_id",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "bank_name",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "vector",
+     "type": "BLOB",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "dim",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "fact_count",
+     "type": "INTEGER",
+     "notnull": false,
+     "default": "0",
+     "pk": 0
+    },
+    {
+     "name": "updated_at",
+     "type": "TIMESTAMP",
+     "notnull": false,
+     "default": "CURRENT_TIMESTAMP",
+     "pk": 0
+    }
+   ]
+  },
+  "meta": {
+   "sql": "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)",
+   "columns": [
+    {
+     "name": "key",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "value",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    }
+   ]
+  },
+  "version_names": {
+   "sql": "CREATE TABLE version_names ( version_id INTEGER NOT NULL, name TEXT NOT NULL, name_key TEXT NOT NULL, closed_by INTEGER NOT NULL, d_key TEXT, d_fold TEXT, d_old TEXT, PRIMARY KEY (version_id, name_key) )",
+   "columns": [
+    {
+     "name": "version_id",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 1
+    },
+    {
+     "name": "name",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "name_key",
+     "type": "TEXT",
+     "notnull": true,
+     "default": null,
+     "pk": 2
+    },
+    {
+     "name": "closed_by",
+     "type": "INTEGER",
+     "notnull": true,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "d_key",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "d_fold",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    },
+    {
+     "name": "d_old",
+     "type": "TEXT",
+     "notnull": false,
+     "default": null,
+     "pk": 0
+    }
+   ]
+  }
+ },
+ "virtual_tables": {
+  "fact_versions_fts": "CREATE VIRTUAL TABLE fact_versions_fts USING fts5(content, tags, content=fact_versions, content_rowid=version_id)",
+  "facts_fts": "CREATE VIRTUAL TABLE facts_fts USING fts5(content, tags, content=facts, content_rowid=fact_id)"
+ },
+ "indexes": {
+  "idx_confirmations_fact": {
+   "table": "fact_confirmations",
+   "sql": "CREATE INDEX idx_confirmations_fact ON fact_confirmations(fact_id)"
+  },
+  "idx_entities_key": {
+   "table": "entities",
+   "sql": "CREATE UNIQUE INDEX idx_entities_key ON entities(name_key) WHERE name_key IS NOT NULL"
+  },
+  "idx_entities_name": {
+   "table": "entities",
+   "sql": "CREATE INDEX idx_entities_name ON entities(name)"
+  },
+  "idx_entity_aliases_entity": {
+   "table": "entity_aliases",
+   "sql": "CREATE INDEX idx_entity_aliases_entity ON entity_aliases(entity_id)"
+  },
+  "idx_er_dst": {
+   "table": "entity_relations",
+   "sql": "CREATE INDEX idx_er_dst ON entity_relations(dst_entity_id)"
+  },
+  "idx_er_relation": {
+   "table": "entity_relations",
+   "sql": "CREATE INDEX idx_er_relation ON entity_relations(relation)"
+  },
+  "idx_er_src": {
+   "table": "entity_relations",
+   "sql": "CREATE INDEX idx_er_src ON entity_relations(src_entity_id)"
+  },
+  "idx_facts_category": {
+   "table": "facts",
+   "sql": "CREATE INDEX idx_facts_category ON facts(category)"
+  },
+  "idx_facts_trust": {
+   "table": "facts",
+   "sql": "CREATE INDEX idx_facts_trust ON facts(trust_score DESC)"
+  },
+  "idx_merges_into": {
+   "table": "fact_merges",
+   "sql": "CREATE INDEX idx_merges_into ON fact_merges(into_fact_id)"
+  },
+  "idx_version_names_d_fold": {
+   "table": "version_names",
+   "sql": "CREATE INDEX idx_version_names_d_fold ON version_names(d_fold)"
+  },
+  "idx_version_names_d_key": {
+   "table": "version_names",
+   "sql": "CREATE INDEX idx_version_names_d_key ON version_names(d_key)"
+  },
+  "idx_version_names_d_old": {
+   "table": "version_names",
+   "sql": "CREATE INDEX idx_version_names_d_old ON version_names(d_old)"
+  },
+  "idx_version_names_key": {
+   "table": "version_names",
+   "sql": "CREATE INDEX idx_version_names_key ON version_names(name_key)"
+  },
+  "idx_versions_current": {
+   "table": "fact_versions",
+   "sql": "CREATE UNIQUE INDEX idx_versions_current ON fact_versions(fact_id) WHERE status = 'current'"
+  },
+  "idx_versions_fact": {
+   "table": "fact_versions",
+   "sql": "CREATE INDEX idx_versions_fact ON fact_versions(fact_id)"
+  },
+  "idx_versions_valid": {
+   "table": "fact_versions",
+   "sql": "CREATE INDEX idx_versions_valid ON fact_versions(status, valid_from, valid_to)"
+  }
+ },
+ "triggers": {
+  "fact_embeddings_reserve_with_fact": {
+   "table": "facts",
+   "sql": "CREATE TRIGGER fact_embeddings_reserve_with_fact AFTER DELETE ON facts BEGIN DELETE FROM fact_embeddings_reserve WHERE fact_id = old.fact_id; END"
+  },
+  "fact_versions_ad": {
+   "table": "fact_versions",
+   "sql": "CREATE TRIGGER fact_versions_ad AFTER DELETE ON fact_versions BEGIN INSERT INTO fact_versions_fts(fact_versions_fts, rowid, content, tags) VALUES ('delete', old.version_id, old.content, old.tags); END"
+  },
+  "fact_versions_ai": {
+   "table": "fact_versions",
+   "sql": "CREATE TRIGGER fact_versions_ai AFTER INSERT ON fact_versions BEGIN INSERT INTO fact_versions_fts(rowid, content, tags) VALUES (new.version_id, new.content, new.tags); END"
+  },
+  "fact_versions_au": {
+   "table": "fact_versions",
+   "sql": "CREATE TRIGGER fact_versions_au AFTER UPDATE OF content, tags ON fact_versions BEGIN INSERT INTO fact_versions_fts(fact_versions_fts, rowid, content, tags) VALUES ('delete', old.version_id, old.content, old.tags); INSERT INTO fact_versions_fts(rowid, content, tags) VALUES (new.version_id, new.content, new.tags); END"
+  },
+  "facts_ad": {
+   "table": "facts",
+   "sql": "CREATE TRIGGER facts_ad AFTER DELETE ON facts BEGIN INSERT INTO facts_fts(facts_fts, rowid, content, tags) VALUES ('delete', old.fact_id, old.content, old.tags); END"
+  },
+  "facts_ai": {
+   "table": "facts",
+   "sql": "CREATE TRIGGER facts_ai AFTER INSERT ON facts BEGIN INSERT INTO facts_fts(rowid, content, tags) VALUES (new.fact_id, new.content, new.tags); END"
+  },
+  "facts_au": {
+   "table": "facts",
+   "sql": "CREATE TRIGGER facts_au AFTER UPDATE OF content, tags ON facts BEGIN INSERT INTO facts_fts(facts_fts, rowid, content, tags) VALUES ('delete', old.fact_id, old.content, old.tags); INSERT INTO facts_fts(rowid, content, tags) VALUES (new.fact_id, new.content, new.tags); END"
+  },
+  "trg_fact_entities_edge": {
+   "table": "fact_entities",
+   "sql": "CREATE TRIGGER trg_fact_entities_edge AFTER INSERT ON fact_entities BEGIN INSERT OR IGNORE INTO entity_relations (src_entity_id, dst_entity_id, relation, weight) SELECT fe1.entity_id, fe2.entity_id, 'co_occurs', 1.0 FROM fact_entities fe1, fact_entities fe2 WHERE fe1.fact_id = NEW.fact_id AND fe2.fact_id = NEW.fact_id AND fe1.entity_id < fe2.entity_id; END"
+  },
+  "trg_fact_entities_unedge": {
+   "table": "fact_entities",
+   "sql": "CREATE TRIGGER trg_fact_entities_unedge AFTER DELETE ON fact_entities BEGIN DELETE FROM entity_relations WHERE (src_entity_id = OLD.entity_id OR dst_entity_id = OLD.entity_id) AND NOT EXISTS ( SELECT 1 FROM fact_entities fe1 JOIN fact_entities fe2 ON fe1.fact_id = fe2.fact_id WHERE fe1.entity_id = entity_relations.src_entity_id AND fe2.entity_id = entity_relations.dst_entity_id); END"
+  },
+  "version_names_ad": {
+   "table": "fact_versions",
+   "sql": "CREATE TRIGGER version_names_ad AFTER DELETE ON fact_versions BEGIN DELETE FROM version_names WHERE version_id = old.version_id; END"
+  },
+  "version_names_end_undone": {
+   "table": "fact_versions",
+   "sql": "CREATE TRIGGER version_names_end_undone AFTER UPDATE OF status ON fact_versions WHEN old.status = 'ended' AND new.status = 'current' BEGIN DELETE FROM version_names WHERE version_id = new.version_id AND closed_by = new.version_id; END"
+  },
+  "version_names_tombstoned": {
+   "table": "entity_tombstones",
+   "sql": "CREATE TRIGGER version_names_tombstoned AFTER INSERT ON entity_tombstones BEGIN DELETE FROM version_names WHERE name_key != '' AND (d_key = new.digest OR d_fold = new.digest OR d_old = new.digest); END"
+  }
+ },
+ "meta": {
+  "entity_rules": "5",
+  "graph_backfilled": "1",
+  "history_schema": "1",
+  "hrr_dim": "1024",
+  "schema_version": "2",
+  "tombstone_key": "<hex32>"
+ },
+ "rows": {
+  "entities": 0,
+  "entity_aliases": 0,
+  "entity_relations": 0,
+  "entity_tombstones": 0,
+  "fact_confirmations": 0,
+  "fact_embeddings": 0,
+  "fact_embeddings_reserve": 0,
+  "fact_entities": 0,
+  "fact_merges": 0,
+  "fact_versions": 0,
+  "facts": 0,
+  "forgotten": 0,
+  "memory_banks": 0,
+  "meta": 6,
+  "version_names": 0
+ }
+}

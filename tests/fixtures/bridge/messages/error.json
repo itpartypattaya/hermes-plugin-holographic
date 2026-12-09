@@ -1,0 +1,6 @@
+{
+ "protocol": "bridge/1",
+ "error": {
+  "code": "bad_request"
+ }
+}

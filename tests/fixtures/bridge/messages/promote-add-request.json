@@ -1,0 +1,29 @@
+{
+ "protocol": "bridge/1",
+ "op": "apply",
+ "pair": "p1",
+ "generation": 1,
+ "epoch": 4,
+ "src_side": "holomem",
+ "dst_base": "dddddddddddddddddddddddddddddddd",
+ "ops": [
+  {
+   "op_id": "op1:f9a81aa111f84d35eb1c5b88c32a1cd775afbe15188980881a84a8d18142e238",
+   "kind": "promote_add",
+   "src": "cccccccccccccccccccccccccccccccc:31@40",
+   "src_fingerprint": "f1:4026ee2c88db37beaefb5f60f0246f80760a72da54acd162c957980f5ed6c8d2",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   }
+  }
+ ]
+}

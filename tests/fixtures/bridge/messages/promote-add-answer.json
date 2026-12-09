@@ -1,0 +1,21 @@
+{
+ "protocol": "bridge/1",
+ "side": "holomem",
+ "base_id": "dddddddddddddddddddddddddddddddd",
+ "epoch": 4,
+ "generation": 1,
+ "results": [
+  {
+   "op_id": "op1:f9a81aa111f84d35eb1c5b88c32a1cd775afbe15188980881a84a8d18142e238",
+   "result": "added",
+   "target": {
+    "fact_id": 77,
+    "version_id": 90,
+    "fingerprint": "f1:acb397ef49518814ad0fa2c7fd0dbac91587c1211f9f8f7cb4524e9c93477bc6",
+    "status": "current",
+    "digest": "79caced729e00e50a37f7dd2d9ba26403bb113ab46a3018224f672e74ef96de0",
+    "group": []
+   }
+  }
+ ]
+}

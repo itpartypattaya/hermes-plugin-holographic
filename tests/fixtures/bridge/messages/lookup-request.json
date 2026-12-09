@@ -1,0 +1,35 @@
+{
+ "protocol": "bridge/1",
+ "op": "lookup",
+ "pair": "p1",
+ "store": "cccccccccccccccccccccccccccccccc",
+ "items": [
+  {
+   "op_id": "op1:8780030be90c2a947cac5282eeaac3d9b5e5ee0fbb9c92b64112c49f2e62cff0"
+  },
+  {
+   "target": 31
+  },
+  {
+   "target": 7,
+   "compare": {
+    "content": "Marker 2c4b: the test build runs hourly.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   }
+  },
+  {
+   "target": 9
+  },
+  {
+   "target": 77
+  }
+ ]
+}

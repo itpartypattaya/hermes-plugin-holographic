@@ -1,3 +1,6 @@
 # The plugin keeps .py files with LF line endings; eol=lf stops a checkout with autocrlf from committing CRLF,
 # as happened to rerank.py in 1175978.
 *.py text eol=lf
+
+# bridge/1 fixtures are a byte-for-byte copy of holographic-memory's (docs/bridge.md, section 16): no conversion
+tests/fixtures/bridge/** -text

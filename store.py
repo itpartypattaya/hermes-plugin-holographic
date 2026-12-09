@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 
 from . import holographic as hrr
+from .bridge import BridgeMixin
 from .embeddings import RESERVE_VECTORS, VECTORS, text_hash, vector_text
 from .entities import _GIVEN_ALIAS, _MAX_COUNTED_IDS, _SPLITS, EntityMixin
 from .entity_names import _clean_given, entity_key, fold
@@ -182,7 +183,7 @@ def _restrict_permissions(db_path: Path) -> None:
                 logger.warning("holographic: could not make %s readable by its owner only (%s)", path, exc)
 
 
-class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
+class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin, BridgeMixin):
     """SQLite-backed fact store with entity resolution and trust scoring.
 
     Process-wide shared connection registry: SQLite allows one writer at a time and several providers

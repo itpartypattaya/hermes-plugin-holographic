@@ -1,0 +1,23 @@
+{
+ "protocol": "bridge/1",
+ "op": "apply",
+ "pair": "p1",
+ "generation": 1,
+ "epoch": 8,
+ "src_side": "holomem",
+ "dst_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "ops": [
+  {
+   "op_id": "op1:cad92fd2d49334759ee2d6f5a06b1e44a79220e21d5d78bf28867af1c43a7f99",
+   "kind": "forget",
+   "src": "dddddddddddddddddddddddddddddddd:77@90",
+   "src_fingerprint": "f1:acb397ef49518814ad0fa2c7fd0dbac91587c1211f9f8f7cb4524e9c93477bc6",
+   "target": 12,
+   "identity": {
+    "version_id": 12,
+    "digest": "25ba6f31c4667d2df057b867116ae863acf28bca197abb5b83567a0d8aa54795"
+   },
+   "expect_group": []
+  }
+ ]
+}

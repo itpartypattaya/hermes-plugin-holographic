@@ -1,0 +1,176 @@
+{
+ "protocol": "bridge/1",
+ "op": "apply",
+ "pair": "p1",
+ "generation": 1,
+ "epoch": 7,
+ "src_side": "hermes",
+ "dst_base": "cccccccccccccccccccccccccccccccc",
+ "ops": [
+  {
+   "op_id": "op1:a49a0aa208a02bb95c5a40d6bde20591e91eb6feab6e344a13cf3edeeba54888",
+   "kind": "begin_run",
+   "expect_epoch": 6,
+   "last_op": "op1:7c09540de610de11b0123a0ab124e0529e2bf30996dc73893d54121e8d93e8f5"
+  },
+  {
+   "op_id": "op1:8780030be90c2a947cac5282eeaac3d9b5e5ee0fbb9c92b64112c49f2e62cff0",
+   "kind": "add",
+   "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:12@12",
+   "src_fingerprint": "f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   }
+  },
+  {
+   "op_id": "op1:e3db4b2ced28ab7ae90a8cbf63f0c67e49395c9880795d8bc51de5602cb13a9e",
+   "kind": "link",
+   "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:13@13",
+   "src_fingerprint": "f1:ac78b704f1360da61da411b82472d0a21cdbf64231ae4950316c838d855b3d3f",
+   "revision": {
+    "content": "Marker 5d0e: the test printer is on floor 2.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "target": 8,
+   "expect": {
+    "fact_id": 8,
+    "version_id": 8,
+    "fingerprint": "f1:d6b0d083d933ce43da21630a61ecd3fd4864c44dc8df42baf02c00f4d9d15854",
+    "status": "current"
+   }
+  },
+  {
+   "op_id": "op1:d74dab5d28c42a9f126cbb58d363c5865cbf0b8de8145b27c570bdc657ee9a9f",
+   "kind": "change",
+   "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:9@14",
+   "src_fingerprint": "f1:bc447a250fe925ed3e474a70479a42df2511bc5821d0c75bcf773ad59828f350",
+   "revision": {
+    "content": "Marker 2c4b: the test build runs hourly.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "target": 7,
+   "expect": {
+    "fact_id": 7,
+    "version_id": 9,
+    "fingerprint": "f1:62c789c2f8a4af7fca2d0a7ec15f8f1a4fe98228c6dabab31ab6081d90c30a40",
+    "status": "current"
+   }
+  },
+  {
+   "op_id": "op1:7ae696a51c7d6ec978d39100e8ded5cbc4c9fb208c59c5f05fbb671fcc350680",
+   "kind": "correct",
+   "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:10@16",
+   "src_fingerprint": "f1:d97fb260390327eff3e52467bb17ff6b37889103234cdbceb3dc76c43d30571e",
+   "revision": {
+    "content": "Marker 8e1f: the test disk is 1 TB.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "target": 6,
+   "expect": {
+    "fact_id": 6,
+    "version_id": 6,
+    "fingerprint": "f1:902563541d8ee7cdee1d4605d0f1568c0b13a64cbd87737c8538f1aec97e5397",
+    "status": "current"
+   }
+  },
+  {
+   "op_id": "op1:2c8fad41746aaf9ea7ddc43c66c8f831d6113a6fd773c345b42b9fe7896ecb52",
+   "kind": "end",
+   "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:3@3",
+   "src_fingerprint": "f1:eee4298a6b78c481481201b2622938edcb65111de09587c950c3634b3f38eadc",
+   "target": 3,
+   "expect": {
+    "fact_id": 3,
+    "version_id": 3,
+    "fingerprint": "f1:6648f4bf54fe5c136b0d137302c48fcf8107becba3c2e5ddc762abe9cb149538",
+    "status": "current"
+   },
+   "valid_to": "2026-12-01",
+   "valid_to_exact": true
+  },
+  {
+   "op_id": "op1:ca2c689d18f5cdbacadae58b77f9dadd2914fc62cb7f03f9e04644e5d9d5a473",
+   "kind": "resume",
+   "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:5@18",
+   "src_fingerprint": "f1:ab290e5d21bd61858aadc699d12e90aef4bbdfba74ef14371e295c2c3b639c4f",
+   "revision": {
+    "content": "Marker 3b7c: the test backup is weekly.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "target": 5,
+   "expect": {
+    "fact_id": 5,
+    "version_id": 5,
+    "fingerprint": "f1:a4a8fe797ad8dfef5f0e330003751bd669176447ee148a412d335fd81bd4e77d",
+    "status": "ended"
+   }
+  },
+  {
+   "op_id": "op1:963be4e387ab0aba3a1360a9c18c3ca24926dd880999c12d673c33f409048fc5",
+   "kind": "revert",
+   "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:11@19",
+   "src_fingerprint": "f1:787242715eae7244878503fd6bd960422b88638bc1ca538980a1ad5ca7d6f088",
+   "target": 2,
+   "expect": {
+    "fact_id": 2,
+    "version_id": 21,
+    "fingerprint": "f1:5e7bf4d46123cf0ed50213180519e41a02d74a451d33ed21714154cc36f42329",
+    "status": "current"
+   },
+   "restore_of": 20
+  },
+  {
+   "op_id": "op1:8ecfbfee3cb1aa61db3dbea8be9012ff1748b7571e41243c971c90e0ee5c3ad1",
+   "kind": "forget",
+   "src": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:4@4",
+   "src_fingerprint": "f1:5081b392f046fccbe8ea9e9eb0c75e1731d2b9cd74106af0ce3bd8e4fbd5ecff",
+   "target": 9,
+   "identity": {
+    "version_id": 9,
+    "digest": "cff2e41c886ba1617002028d6900aa4cdad07b4dc736c954a35aa0866b223e46"
+   },
+   "expect_group": []
+  }
+ ]
+}

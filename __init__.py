@@ -2258,10 +2258,12 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _floor(self, meaning) -> float | None:
         """embedding_min_score of the model whose similarities *meaning* holds: the reserve's own (none), or the first
-        model's when the meaning does not say (embeddings.FIRST_MODEL_FLOOR)."""
-        if meaning.min_score is embeddings.FIRST_MODEL_FLOOR:
+        model's when the meaning does not say (embeddings.FIRST_MODEL_FLOOR, or no such attribute: a closeness made
+        elsewhere, before 0.47.0's floor travelled with it)."""
+        floor = getattr(meaning, "min_score", embeddings.FIRST_MODEL_FLOOR)
+        if floor is embeddings.FIRST_MODEL_FLOOR:
             return self._embedding.min_score if self._embedding is not None else None
-        return meaning.min_score
+        return floor
 
     def _catch_up_vectors(self) -> None:
         """Vectors for the active store's facts that have none, or whose text changed since theirs was made: after a

@@ -1,0 +1,10 @@
+{
+ "protocol": "bridge/1",
+ "op": "export",
+ "pair": "p1",
+ "generation": 1,
+ "store": "cccccccccccccccccccccccccccccccc",
+ "purpose": "promote",
+ "linked": [],
+ "candidates": true
+}

@@ -1,0 +1,19 @@
+{
+ "protocol": "bridge/1",
+ "side": "holomem",
+ "base_id": "cccccccccccccccccccccccccccccccc",
+ "epoch": 7,
+ "generation": 1,
+ "results": [
+  {
+   "op_id": "op1:478675b8df035c500577ac5915998245caf9b5ad2c90e7bf808bd093881b04be",
+   "result": "bound",
+   "target": {
+    "fact_id": 31,
+    "version_id": 40,
+    "fingerprint": "f1:4026ee2c88db37beaefb5f60f0246f80760a72da54acd162c957980f5ed6c8d2",
+    "status": "current"
+   }
+  }
+ ]
+}

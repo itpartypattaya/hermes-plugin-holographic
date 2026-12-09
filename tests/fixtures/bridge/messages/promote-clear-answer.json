@@ -1,0 +1,18 @@
+{
+ "protocol": "bridge/1",
+ "side": "holomem",
+ "base_id": "cccccccccccccccccccccccccccccccc",
+ "epoch": 7,
+ "generation": 1,
+ "results": [
+  {
+   "op_id": "op1:0218f62dd36ce435480ca0c5938b98db83be5e60d6a3f667b8f3a425c52a416e",
+   "result": "moved",
+   "target": {
+    "fact_id": 31,
+    "status": "forgotten"
+   },
+   "scrub": "done"
+  }
+ ]
+}

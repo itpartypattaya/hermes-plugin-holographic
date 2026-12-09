@@ -1,0 +1,5 @@
+{
+ "protocol": "bridge/1",
+ "op": "identify",
+ "pair": "p1"
+}

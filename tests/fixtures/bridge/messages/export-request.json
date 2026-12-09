@@ -1,0 +1,64 @@
+{
+ "protocol": "bridge/1",
+ "op": "export",
+ "pair": "p1",
+ "generation": 1,
+ "store": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "linked": [
+  {
+   "fact_id": 13,
+   "agreed_version": 13,
+   "agreed_fingerprint": "f1:ac78b704f1360da61da411b82472d0a21cdbf64231ae4950316c838d855b3d3f",
+   "agreed_core_fingerprint": "c1:0d1ae2f2442b451722dcf09a2baa16df65c051c319b64c2511d32bb61d318ca8"
+  },
+  {
+   "fact_id": 9,
+   "agreed_version": 11,
+   "agreed_fingerprint": "f1:3a4e0ee478e19f30ec5147c77b7421cb186ee48d17fc3bb185fc1e4aff35cdb2",
+   "agreed_core_fingerprint": "c1:c73058614550c35cc5287747afc25808bfa9e271e489f465b1463c0dd09ea088"
+  },
+  {
+   "fact_id": 10,
+   "agreed_version": 15,
+   "agreed_fingerprint": "f1:630545cf29b31ac53d2235bbdf76e636ed4d8aa6f053315ead5d38ecb8c53bba",
+   "agreed_core_fingerprint": "c1:9bf475a26aa6ca7cb36dc30b63092845ffd9985653d792f8002621d89a30e5c1"
+  },
+  {
+   "fact_id": 3,
+   "agreed_version": 3,
+   "agreed_fingerprint": "f1:852b751187096f16ebdc9fb955945f21a05e1fb9834f9750e76f024fd0b56350",
+   "agreed_core_fingerprint": "c1:ef78e921819b355596aaff92caf7ff09d6aaece9def760efa9970251220a855f"
+  },
+  {
+   "fact_id": 5,
+   "agreed_version": 17,
+   "agreed_fingerprint": "f1:b56e8bd26ba0023bee084ed3118c6a3608993164396ad85e0956ed62199000d9",
+   "agreed_core_fingerprint": "c1:9fa46a19087d40bd6e6021dedf03b410b6cbda935be64229e405e89a1b75a734"
+  },
+  {
+   "fact_id": 11,
+   "agreed_version": 19,
+   "agreed_fingerprint": "f1:787242715eae7244878503fd6bd960422b88638bc1ca538980a1ad5ca7d6f088",
+   "agreed_core_fingerprint": "c1:97551a17f62d6366b51cfc813c45907c3b99e439e1b621f2c2eaa15ffa10f738"
+  },
+  {
+   "fact_id": 4,
+   "agreed_version": 4,
+   "agreed_fingerprint": "f1:5081b392f046fccbe8ea9e9eb0c75e1731d2b9cd74106af0ce3bd8e4fbd5ecff",
+   "agreed_core_fingerprint": "c1:f5e5168e6bcb4f514f051e203a017f0d02c266f263950aff0e7d179f94c73c39"
+  },
+  {
+   "fact_id": 20,
+   "agreed_version": 20,
+   "agreed_fingerprint": "f1:5f06ed9d74ca3b601e0f0dbe4ca83df622538ed0867e653f4d45ba9d744fd127",
+   "agreed_core_fingerprint": "c1:d925c64e02e265a21ea0cc1b4603199766a9c772a2710a7630820d7239a8fceb"
+  },
+  {
+   "fact_id": 21,
+   "agreed_version": 22,
+   "agreed_fingerprint": "f1:cd7d4a6a78b08ef6666b6c1e71366ae38efb9681693d1d2e1d285d70ec5229fa",
+   "agreed_core_fingerprint": "c1:2fbb0c5cfbaed380da8c7eed04d60de8dd091040322c044d83a1d6a54b896344"
+  }
+ ],
+ "candidates": true
+}

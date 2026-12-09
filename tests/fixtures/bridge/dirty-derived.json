@@ -1,0 +1,13 @@
+{
+ "bad-utf8": {
+  "from": "control-valid.json",
+  "code": "bad_request",
+  "replace_utf8": "this text",
+  "with_hex": "746869732074c3287874"
+ },
+ "utf16": {
+  "from": "control-valid.json",
+  "code": "bad_request",
+  "encode": "utf-16"
+ }
+}

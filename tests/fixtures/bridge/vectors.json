@@ -1,0 +1,301 @@
+{
+ "made_by": "scripts/bridge_vectors.py",
+ "serialisation": "json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False), UTF-8",
+ "tombstone_keys_hex": {
+  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "00112233445566778899aabbccddeeff",
+  "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "102132435465768798a9bacbdcedfe0f",
+  "cccccccccccccccccccccccccccccccc": "ffeeddccbbaa99887766554433221100",
+  "dddddddddddddddddddddddddddddddd": "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+ },
+ "pair_key_hex": "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100",
+ "fingerprints": {
+  "plain": {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "entity_keys": [],
+   "canonical_utf8": "[\"rev/1\",\"Marker 7f3a: the test router sits in room B.\",\"general\",\"\",[],[],\"said\",null,null,true,\"current\"]",
+   "fingerprint": "f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8",
+   "core_fingerprint": "c1:09b1a5b8979afa6e6cb875fbc1f07be08f7e25bd99a97bd1f79c45efcda73c14"
+  },
+  "cyrillic_with_names": {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "revision": {
+    "content": "Маркер 7f3a: тестовый роутер Zeta стоит в комнате Б.",
+    "category": "general",
+    "tags": "",
+    "keywords": [
+     "роутер",
+     "Room"
+    ],
+    "entities": [
+     "Zeta"
+    ],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "entity_keys": [
+    "zeta"
+   ],
+   "canonical_utf8": "[\"rev/1\",\"Маркер 7f3a: тестовый роутер Zeta стоит в комнате Б.\",\"general\",\"\",[\"Room\",\"роутер\"],[\"zeta\"],\"said\",null,null,true,\"current\"]",
+   "fingerprint": "f1:ab3e9087d0fb2e4b8e12d777480930da1aaa1671832277010542af72933da475",
+   "core_fingerprint": "c1:d2aaf11c6685bfe0f5d4644c8add1ce149ef3245bfb1ade5df199e83ab985441"
+  },
+  "category_changed_in_place": {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "infrastructure",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "entity_keys": [],
+   "canonical_utf8": "[\"rev/1\",\"Marker 7f3a: the test router sits in room B.\",\"infrastructure\",\"\",[],[],\"said\",null,null,true,\"current\"]",
+   "fingerprint": "f1:e4115275fa7283dda5c537b7ec3646223d427fa87189a2f688a015691447556b",
+   "core_fingerprint": "c1:0559642d33416caa6ee38d806172ebcb615e233442a8a6149179efc95af5eaf3"
+  },
+  "ended": {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": "2026-12-01",
+    "valid_to_exact": true,
+    "status": "ended"
+   },
+   "entity_keys": [],
+   "canonical_utf8": "[\"rev/1\",\"Marker 7f3a: the test router sits in room B.\",\"general\",\"\",[],[],\"said\",null,\"2026-12-01\",true,\"ended\"]",
+   "fingerprint": "f1:065d0dac21b74ff426e979859bde63131ce17ea2f091d18cd476c2cd83237ecc",
+   "core_fingerprint": "c1:09b1a5b8979afa6e6cb875fbc1f07be08f7e25bd99a97bd1f79c45efcda73c14"
+  },
+  "keywords_casefold_order": {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [
+     "a",
+     "B"
+    ],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "entity_keys": [],
+   "canonical_utf8": "[\"rev/1\",\"Marker 7f3a: the test router sits in room B.\",\"general\",\"\",[\"a\",\"B\"],[],\"said\",null,null,true,\"current\"]",
+   "fingerprint": "f1:f7d75faa0b5f563255f0159d3ecf9d4bf8f3626c5f12cbb839b18bf8474c8512",
+   "core_fingerprint": "c1:e9538be4a20ae28e9f1a6af5d9211b931b1fa23ddd2a0f97f27540a2b7b152b8"
+  },
+  "keywords_given_the_other_way": {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [
+     "B",
+     "a"
+    ],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "entity_keys": [],
+   "canonical_utf8": "[\"rev/1\",\"Marker 7f3a: the test router sits in room B.\",\"general\",\"\",[\"a\",\"B\"],[],\"said\",null,null,true,\"current\"]",
+   "fingerprint": "f1:f7d75faa0b5f563255f0159d3ecf9d4bf8f3626c5f12cbb839b18bf8474c8512",
+   "core_fingerprint": "c1:e9538be4a20ae28e9f1a6af5d9211b931b1fa23ddd2a0f97f27540a2b7b152b8"
+  },
+  "keywords_case_kept": {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [
+     "room"
+    ],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "entity_keys": [],
+   "canonical_utf8": "[\"rev/1\",\"Marker 7f3a: the test router sits in room B.\",\"general\",\"\",[\"room\"],[],\"said\",null,null,true,\"current\"]",
+   "fingerprint": "f1:4445eeef822291b4d4f5bf8e7541218768ee61140390051abf99c87eb23fda07",
+   "core_fingerprint": "c1:2fb7279af7ca210ae00ee4f068e0e14a29797334a74f47f7a8b61e8e0e23a027"
+  },
+  "keywords_case_kept_upper": {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [
+     "Room"
+    ],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "entity_keys": [],
+   "canonical_utf8": "[\"rev/1\",\"Marker 7f3a: the test router sits in room B.\",\"general\",\"\",[\"Room\"],[],\"said\",null,null,true,\"current\"]",
+   "fingerprint": "f1:0625cf28dbd17cb43957d8aa6464306ad3a17e0ccd348749477765a169a592bf",
+   "core_fingerprint": "c1:7eab39b9bfe527d954aee54fbe8d02af9d7ca050c6912e67af6b1163c9b6ae69"
+  }
+ },
+ "digests": [
+  {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "text": "Marker 7f3a: the test router sits in room B.",
+   "normalized": "marker 7f3a: the test router sits in room b",
+   "digest": "25ba6f31c4667d2df057b867116ae863acf28bca197abb5b83567a0d8aa54795"
+  },
+  {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "text": "  marker 7F3A:  the test router sits in room b ",
+   "normalized": "marker 7f3a: the test router sits in room b",
+   "digest": "25ba6f31c4667d2df057b867116ae863acf28bca197abb5b83567a0d8aa54795"
+  },
+  {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "text": "...Marker 7f3a: the test router sits in room B!?",
+   "normalized": "marker 7f3a: the test router sits in room b",
+   "digest": "25ba6f31c4667d2df057b867116ae863acf28bca197abb5b83567a0d8aa54795"
+  },
+  {
+   "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "text": "Маркер 7f3a: тестовый роутер Zeta стоит в комнате Б.",
+   "normalized": "маркер 7f3a: тестовый роутер zeta стоит в комнате б",
+   "digest": "a033a85e5c2456d802b2dcf59df7dab9950c0b9e37431707039245704ca5c047"
+  }
+ ],
+ "op_ids": [
+  {
+   "why": "add from source A #12 v12",
+   "items": [
+    "bridge-op/1",
+    1,
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "cccccccccccccccccccccccccccccccc",
+    12,
+    12,
+    "f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8",
+    "add",
+    null
+   ],
+   "bytes_utf8": "[\"bridge-op/1\",1,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"cccccccccccccccccccccccccccccccc\",12,12,\"f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8\",\"add\",null]",
+   "op_id": "op1:8780030be90c2a947cac5282eeaac3d9b5e5ee0fbb9c92b64112c49f2e62cff0"
+  },
+  {
+   "why": "same #12 v12 from source B: must differ",
+   "items": [
+    "bridge-op/1",
+    1,
+    "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "cccccccccccccccccccccccccccccccc",
+    12,
+    12,
+    "f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8",
+    "add",
+    null
+   ],
+   "bytes_utf8": "[\"bridge-op/1\",1,\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"cccccccccccccccccccccccccccccccc\",12,12,\"f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8\",\"add\",null]",
+   "op_id": "op1:1f5b4e161be9f18500bbea7ba641b9366c8fbaa1755ad5bc09faa13794095bcf"
+  },
+  {
+   "why": "end of the same fact: must differ from its add",
+   "items": [
+    "bridge-op/1",
+    1,
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "cccccccccccccccccccccccccccccccc",
+    12,
+    12,
+    "f1:065d0dac21b74ff426e979859bde63131ce17ea2f091d18cd476c2cd83237ecc",
+    "end",
+    "cccccccccccccccccccccccccccccccc:31@40|f1:4026ee2c88db37beaefb5f60f0246f80760a72da54acd162c957980f5ed6c8d2"
+   ],
+   "bytes_utf8": "[\"bridge-op/1\",1,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"cccccccccccccccccccccccccccccccc\",12,12,\"f1:065d0dac21b74ff426e979859bde63131ce17ea2f091d18cd476c2cd83237ecc\",\"end\",\"cccccccccccccccccccccccccccccccc:31@40|f1:4026ee2c88db37beaefb5f60f0246f80760a72da54acd162c957980f5ed6c8d2\"]",
+   "op_id": "op1:172f188b03acdff3b1dbeb4e7ee5d03c09fe811e233d69399016637e439be7b3"
+  },
+  {
+   "why": "metadata changed in place, same version id: must differ",
+   "items": [
+    "bridge-op/1",
+    1,
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "cccccccccccccccccccccccccccccccc",
+    12,
+    12,
+    "f1:e4115275fa7283dda5c537b7ec3646223d427fa87189a2f688a015691447556b",
+    "add",
+    null
+   ],
+   "bytes_utf8": "[\"bridge-op/1\",1,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"cccccccccccccccccccccccccccccccc\",12,12,\"f1:e4115275fa7283dda5c537b7ec3646223d427fa87189a2f688a015691447556b\",\"add\",null]",
+   "op_id": "op1:185aef4b2e1de7fb61a3f75e156f8fff95e77b3b5dc932885d4e7cfa0ad3892e"
+  },
+  {
+   "why": "next generation of the pair: must differ",
+   "items": [
+    "bridge-op/1",
+    2,
+    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "cccccccccccccccccccccccccccccccc",
+    12,
+    12,
+    "f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8",
+    "add",
+    null
+   ],
+   "bytes_utf8": "[\"bridge-op/1\",2,\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"cccccccccccccccccccccccccccccccc\",12,12,\"f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8\",\"add\",null]",
+   "op_id": "op1:aa72680d87b36acf7db520b1f56a65ccad16fb3b81882359809448cd3132b9b1"
+  },
+  {
+   "why": "begin_run setting epoch 7 on the receiver",
+   "items": [
+    "bridge-run/1",
+    1,
+    "cccccccccccccccccccccccccccccccc",
+    7
+   ],
+   "bytes_utf8": "[\"bridge-run/1\",1,\"cccccccccccccccccccccccccccccccc\",7]",
+   "op_id": "op1:a49a0aa208a02bb95c5a40d6bde20591e91eb6feab6e344a13cf3edeeba54888"
+  }
+ ]
+}

@@ -1,0 +1,216 @@
+{
+ "protocol": "bridge/1",
+ "side": "hermes",
+ "base_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "epoch": 7,
+ "generation": 1,
+ "last_op": "op1:9b1f00c1f39e236139a0c5b8a045fdac0d18663a05f954328eaa00b6f376ad65",
+ "facts": [
+  {
+   "fact_id": 12,
+   "status": "current",
+   "version_id": 12,
+   "fingerprint": "f1:7059c3a9f6d390518b9b2fc10586091479888b3faf949abfcc71f73266bee5d8",
+   "core_fingerprint": "c1:09b1a5b8979afa6e6cb875fbc1f07be08f7e25bd99a97bd1f79c45efcda73c14",
+   "digest": "25ba6f31c4667d2df057b867116ae863acf28bca197abb5b83567a0d8aa54795",
+   "revision": {
+    "content": "Marker 7f3a: the test router sits in room B.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   }
+  },
+  {
+   "fact_id": 13,
+   "status": "current",
+   "version_id": 13,
+   "fingerprint": "f1:ac78b704f1360da61da411b82472d0a21cdbf64231ae4950316c838d855b3d3f",
+   "core_fingerprint": "c1:0d1ae2f2442b451722dcf09a2baa16df65c051c319b64c2511d32bb61d318ca8",
+   "digest": "d0b1f83fd71e81127e4e90ca4e630df65101da275445f35c74b565dfcb3c9a22",
+   "revision": {
+    "content": "Marker 5d0e: the test printer is on floor 2.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "agreed_now": "current",
+   "history_since_agreed": []
+  },
+  {
+   "fact_id": 9,
+   "status": "current",
+   "version_id": 14,
+   "fingerprint": "f1:bc447a250fe925ed3e474a70479a42df2511bc5821d0c75bcf773ad59828f350",
+   "core_fingerprint": "c1:33751ea4ddbbf522afc8f744b372ecdc31785d3c13b71071ae1f77c8a1116859",
+   "digest": "4faa0d357e9714c37d0faf13a97fb542e3d116a76e3c47c03538f03a2cd3905e",
+   "revision": {
+    "content": "Marker 2c4b: the test build runs hourly.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "agreed_now": "changed",
+   "history_since_agreed": [
+    {
+     "version_id": 14,
+     "status": "current",
+     "fingerprint": "f1:bc447a250fe925ed3e474a70479a42df2511bc5821d0c75bcf773ad59828f350"
+    }
+   ]
+  },
+  {
+   "fact_id": 10,
+   "status": "current",
+   "version_id": 16,
+   "fingerprint": "f1:d97fb260390327eff3e52467bb17ff6b37889103234cdbceb3dc76c43d30571e",
+   "core_fingerprint": "c1:1e652feed5aaec8c376fd131649283185d12c31794df4e487dd064ac03886839",
+   "digest": "8841f68fcb688a25d7b865b4866a6fd55c20da772e3b58bc2251c727eeb44b68",
+   "revision": {
+    "content": "Marker 8e1f: the test disk is 1 TB.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "agreed_now": "corrected",
+   "history_since_agreed": [
+    {
+     "version_id": 16,
+     "status": "current",
+     "fingerprint": "f1:d97fb260390327eff3e52467bb17ff6b37889103234cdbceb3dc76c43d30571e"
+    }
+   ]
+  },
+  {
+   "fact_id": 3,
+   "status": "ended",
+   "version_id": 3,
+   "fingerprint": "f1:eee4298a6b78c481481201b2622938edcb65111de09587c950c3634b3f38eadc",
+   "core_fingerprint": "c1:ef78e921819b355596aaff92caf7ff09d6aaece9def760efa9970251220a855f",
+   "digest": "e5535093dd824b171811dcc660fd7b22fd78dda95a1a3d3cbbfff8749ba3f87f",
+   "revision": {
+    "content": "Marker 6a9d: the test VPN is on.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": "2026-12-01",
+    "valid_to_exact": true,
+    "status": "ended"
+   },
+   "agreed_now": "ended",
+   "history_since_agreed": []
+  },
+  {
+   "fact_id": 5,
+   "status": "current",
+   "version_id": 18,
+   "fingerprint": "f1:ab290e5d21bd61858aadc699d12e90aef4bbdfba74ef14371e295c2c3b639c4f",
+   "core_fingerprint": "c1:9fa46a19087d40bd6e6021dedf03b410b6cbda935be64229e405e89a1b75a734",
+   "digest": "3c01f098484b52bcb03a86f52ee8d549042dd2f8184cfd4d0f5101f57eeb5891",
+   "revision": {
+    "content": "Marker 3b7c: the test backup is weekly.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "agreed_now": "ended",
+   "history_since_agreed": [
+    {
+     "version_id": 18,
+     "status": "current",
+     "fingerprint": "f1:ab290e5d21bd61858aadc699d12e90aef4bbdfba74ef14371e295c2c3b639c4f"
+    }
+   ]
+  },
+  {
+   "fact_id": 11,
+   "status": "current",
+   "version_id": 19,
+   "fingerprint": "f1:787242715eae7244878503fd6bd960422b88638bc1ca538980a1ad5ca7d6f088",
+   "core_fingerprint": "c1:97551a17f62d6366b51cfc813c45907c3b99e439e1b621f2c2eaa15ffa10f738",
+   "digest": "b6a810591119dff247f42dc28b4a495443cd0383ae85071f3e0a593ac81c802e",
+   "revision": {
+    "content": "Marker 9f2e: the test port is 8080.",
+    "category": "general",
+    "tags": "",
+    "keywords": [],
+    "entities": [],
+    "origin": "said",
+    "valid_from": null,
+    "valid_to": null,
+    "valid_to_exact": true,
+    "status": "current"
+   },
+   "agreed_now": "current",
+   "history_since_agreed": [
+    {
+     "version_id": 23,
+     "status": "corrected",
+     "fingerprint": "f1:8484c8a30b7f0f7c6a5e24078295e79e839001f8201e3873aff437a93783922d"
+    }
+   ]
+  },
+  {
+   "fact_id": 4,
+   "status": "forgotten",
+   "digests": [
+    "b1f16f559dcaf85f7f148331fe8c188636b6f277595a704d8d7a2685544ba036"
+   ]
+  },
+  {
+   "fact_id": 20,
+   "status": "excluded"
+  },
+  {
+   "fact_id": 21,
+   "status": "newer_unapproved",
+   "version_id": 24
+  },
+  {
+   "fact_id": 15,
+   "status": "changed_since_approval",
+   "version_id": 16
+  },
+  {
+   "fact_id": 25,
+   "status": "merged_into",
+   "into": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:26"
+  },
+  {
+   "fact_id": 99,
+   "status": "unknown"
+  }
+ ]
+}

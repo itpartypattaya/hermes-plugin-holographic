@@ -1,0 +1,109 @@
+{
+ "protocol": "bridge/1",
+ "side": "holomem",
+ "base_id": "cccccccccccccccccccccccccccccccc",
+ "epoch": 7,
+ "generation": 1,
+ "results": [
+  {
+   "op_id": "op1:a49a0aa208a02bb95c5a40d6bde20591e91eb6feab6e344a13cf3edeeba54888",
+   "result": "epoch",
+   "epoch": 7,
+   "generation": 1
+  },
+  {
+   "op_id": "op1:8780030be90c2a947cac5282eeaac3d9b5e5ee0fbb9c92b64112c49f2e62cff0",
+   "result": "added",
+   "target": {
+    "fact_id": 31,
+    "version_id": 40,
+    "fingerprint": "f1:4026ee2c88db37beaefb5f60f0246f80760a72da54acd162c957980f5ed6c8d2",
+    "status": "current",
+    "digest": "093f22d8ded33756d15b2b229cb6f90dfbb681e27be58656a7a50efab9a3f50c",
+    "group": []
+   }
+  },
+  {
+   "op_id": "op1:e3db4b2ced28ab7ae90a8cbf63f0c67e49395c9880795d8bc51de5602cb13a9e",
+   "result": "linked",
+   "target": {
+    "fact_id": 8,
+    "version_id": 8,
+    "fingerprint": "f1:d6b0d083d933ce43da21630a61ecd3fd4864c44dc8df42baf02c00f4d9d15854",
+    "status": "current",
+    "digest": "58f4ab9058c4f27d1e76067cfb90ebf15acc29b1d813f93d696bc42a76be4cf3",
+    "group": []
+   }
+  },
+  {
+   "op_id": "op1:d74dab5d28c42a9f126cbb58d363c5865cbf0b8de8145b27c570bdc657ee9a9f",
+   "result": "changed",
+   "target": {
+    "fact_id": 7,
+    "version_id": 41,
+    "fingerprint": "f1:696ba46b9811e2e7bd2bd266e840dd70996e6c68a17cb6048f1619d6e291c1c8",
+    "status": "current",
+    "digest": "0b924c95db80e606548adb8491773960981e6adbb1abbd7a841df8aac486ddd5",
+    "group": []
+   }
+  },
+  {
+   "op_id": "op1:7ae696a51c7d6ec978d39100e8ded5cbc4c9fb208c59c5f05fbb671fcc350680",
+   "result": "corrected",
+   "target": {
+    "fact_id": 6,
+    "version_id": 42,
+    "fingerprint": "f1:04443095d3b0cb2018ad3af92c521ab3b706320432420a30818e65fc731a922f",
+    "status": "current",
+    "digest": "40ed4cd444b0f895aeaf20c87240e91fe312cd028a0025dc13fecec7f5878c37",
+    "group": []
+   }
+  },
+  {
+   "op_id": "op1:2c8fad41746aaf9ea7ddc43c66c8f831d6113a6fd773c345b42b9fe7896ecb52",
+   "result": "ended",
+   "target": {
+    "fact_id": 3,
+    "version_id": 3,
+    "fingerprint": "f1:3c4f377b0f63b5189093233f08ea3d897af5516d7d373f9292f3c50dedfdae02",
+    "status": "ended",
+    "digest": "1c5d68ac00618bbb16428b3752be781a0d151a8b6deccae4ac88f9f9f037260e",
+    "group": []
+   }
+  },
+  {
+   "op_id": "op1:ca2c689d18f5cdbacadae58b77f9dadd2914fc62cb7f03f9e04644e5d9d5a473",
+   "result": "resumed",
+   "target": {
+    "fact_id": 5,
+    "version_id": 43,
+    "fingerprint": "f1:c3ea79e012bb95e68ae36a71ea6af02d2f39a7ab46d03a8fb43b02da91495f29",
+    "status": "current",
+    "digest": "74cd0a94cf3fe12a93b70ec9de543d8cf6603b13db252a66288b711afce6150a",
+    "group": []
+   }
+  },
+  {
+   "op_id": "op1:963be4e387ab0aba3a1360a9c18c3ca24926dd880999c12d673c33f409048fc5",
+   "result": "reverted",
+   "target": {
+    "fact_id": 2,
+    "version_id": 20,
+    "fingerprint": "f1:fc8c309101e49c239f6c4052e78aab8a260da6e4cf39720bb37a2eeb00ad9c82",
+    "status": "current",
+    "digest": "894dee8f8ae0721d6d9092ff5909835e860509c66d0cd98dc9ab6d33edc03503",
+    "group": []
+   }
+  },
+  {
+   "op_id": "op1:8ecfbfee3cb1aa61db3dbea8be9012ff1748b7571e41243c971c90e0ee5c3ad1",
+   "result": "forgotten",
+   "target": {
+    "fact_id": 9,
+    "status": "forgotten"
+   },
+   "scrub": "pending",
+   "merged_copies": []
+  }
+ ]
+}

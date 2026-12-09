@@ -305,7 +305,7 @@ CREATE TABLE IF NOT EXISTS bridge_rules (
 
 | Step | Defect | Code | Fixture in `dirty/` |
 |---|---|---|---|
-| 1 | not UTF-8, a BOM, UTF-16, empty or blank input, not one JSON document (truncated, data after it), not an object, a key twice in one object, `NaN` / `Infinity`, a lone surrogate (`\ud800`) in a string | `bad_request` | `bad-utf8`\*, `bom.json`, `utf16`\*, `empty.bin`, `whitespace.bin`, `truncated.json`, `trailing-garbage.json`, `not-object.json`, `duplicate-keys.json`, `nan.json`, `lone-surrogate.json` |
+| 1 | not UTF-8, a BOM, UTF-16, empty or blank input, not one JSON document (truncated, data after it), not an object, a key twice in one object, `NaN` / `Infinity`, a lone surrogate (`\ud800`) in a string | `bad_request` | `bad-utf8`\*, `bom.json`, `utf16`\*, `empty.txt`, `whitespace.txt`, `truncated.json`, `trailing-garbage.json`, `not-object.json`, `duplicate-keys.json`, `nan.json`, `lone-surrogate.json` |
 | 2 | `protocol` is not `bridge/1` | `protocol_mismatch` | `wrong-protocol.json` |
 | 3 | an unknown key at any level | `unknown_field` | `unknown-field.json`, `unknown-field-op.json`, `unknown-field-revision.json`, `unknown-field-expect.json` |
 | 4 | an unknown `op` or `kind` | `unknown_op` | `unknown-op.json` |
@@ -314,8 +314,9 @@ CREATE TABLE IF NOT EXISTS bridge_rules (
 \* not kept as files: the repository root is the Claude plugin directory, whose validator reads every file as
 UTF-8 text. `dirty-derived.json` describes them as text (which bytes of `control-valid.json` to replace by which hex,
 or which encoding to re-encode it in), and a test builds them when it runs. Every file in `dirty/` is UTF-8 without a
-NUL byte, and the fixtures are kept byte for byte (`-text` in `.gitattributes`: a Windows checkout must not turn their
-LF into CRLF).
+NUL byte, with no `.bin` name (Hermes' install scan takes any `.bin` for a binary it cannot scan and marks the
+plugin `caution`, which stops its automatic update), and the fixtures are kept byte for byte (`-text` in
+`.gitattributes`: a Windows checkout must not turn their LF into CRLF).
 
 `dirty/control-valid.json` is the request every other file is made from by one defect; it must be accepted, and
 undoing each file's defect must give it back byte for byte (so each file fails for its own reason).

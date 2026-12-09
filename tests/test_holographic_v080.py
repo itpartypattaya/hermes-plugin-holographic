@@ -59,6 +59,13 @@ def _versions(provider, fact_id):
     return _call(provider, action="history", fact_id=fact_id)["versions"]
 
 
+def _head_id(provider, fact_id):
+    """The version id history shows for the fact as it stands (the newest that is not a correction): what a write's
+    answer gives as version_id since 0.44.0."""
+    versions = [v for v in _call(provider, action="history", fact_id=fact_id)["versions"] if v["status"] != "corrected"]
+    return max(versions, key=lambda v: v["version"])["version_id"]
+
+
 # --- change -------------------------------------------------------------------------------------------------------
 
 
@@ -123,7 +130,8 @@ def test_end_closes_the_fact_without_a_successor(provider, clock):
     fid = _call(provider, action="add", content="Carol White works at Initech", valid_from="2026-01-01")["fact_id"]
     clock.day = "2026-10-12"
     ended = _call(provider, action="end", fact_id=fid, valid_to="2026-06-01")
-    assert ended == {"fact_id": fid, "status": "ended", "valid_to": "2026-06-01", "exact": True}
+    assert ended == {"fact_id": fid, "status": "ended", "valid_to": "2026-06-01", "exact": True,
+                     "version_id": _head_id(provider, fid)}
     assert _found(provider, "Carol Initech") == []
     assert _call(provider, action="list")["facts"] == []
     assert [r["content"] for r in _call(provider, action="search", query="Carol Initech", as_of="2026-05-31")["results"]] \
@@ -176,7 +184,9 @@ def test_correcting_only_the_date_moves_the_end_of_the_previous_version(provider
 def test_revert_undoes_a_change(provider, clock):
     fid = _call(provider, action="add", content="Frank Hill prefers green tea")["fact_id"]
     _call(provider, action="change", fact_id=fid, content="Frank Hill prefers black coffee")
-    assert _call(provider, action="revert", fact_id=fid) == {"fact_id": fid, "status": "reverted", "current_version": 1}
+    first = _versions(provider, fid)[0]["version_id"]
+    assert _call(provider, action="revert", fact_id=fid) == {"fact_id": fid, "status": "reverted", "current_version": 1,
+                                                              "version_id": first}
     assert _found(provider, "Frank Hill prefers") == ["Frank Hill prefers green tea"]
     assert [v["status"] for v in _versions(provider, fid)] == ["current", "corrected"]
     assert "error" in _call(provider, action="revert", fact_id=fid)  # a single live version: nothing to undo
@@ -275,7 +285,7 @@ def test_supersedes_from_older_prompts_is_a_change(provider, clock):
     other = _call(provider, action="add", content="Kim Lane lives in Oslo")["fact_id"]
     # what it changes into is already a fact: the old one ends and that one is returned
     merged = _call(provider, action="change", fact_id=old, content="Kim Lane lives in Oslo")
-    assert merged == {"fact_id": other, "status": "exists", "ended": old}
+    assert merged == {"fact_id": other, "status": "exists", "ended": old, "version_id": _head_id(provider, other)}
 
 
 # --- validation and atomicity -------------------------------------------------------------------------------------

@@ -230,6 +230,8 @@ CREATE TABLE fact_versions (
     trust_score,                                -- snapshot when the version was closed
     src_via, src_platform, src_chat_type, src_chat_id, src_thread_id, src_session_id, src_user_id, src_user_name,
     src_origin,                                 -- 0.15.0, added by the first 0.15.0 writer to an older file
+    src_workspace,                              -- 0.44.0 (#201): SHA-256 of the local Git worktree root path,
+                                                -- written only with recall_workspace on
     UNIQUE (fact_id, seq)
 );
 -- 0.15.0

@@ -295,7 +295,7 @@ A fact that stops being current is not overwritten. The agent says what happened
 | `change {fact_id, content, valid_from?, keywords?, expect?}` | it changed (moved, new job, new price) | the old text becomes a past version of the **same** fact id; the old text's keywords go unless given again (the result names those dropped) |
 | `end {fact_id, valid_to?, expect?}` | it no longer holds and nothing replaces it | the fact leaves the current store; its history stays |
 | `correct {fact_id, content?, valid_from?, keywords?, expect?}` | it was wrong | the wrong version is never shown as the past; keywords given replace the fact's, otherwise they stay |
-| `revert {fact_id}` | undo the last change, correction or end | the previous version is current again |
+| `revert {fact_id, expect?}` | undo the last change, correction or end | the previous version is current again |
 | `merge {fact_id, from, keywords?, expect?, accept_loss?}` | two or more facts say the same thing (0.19.0) | the copies leave the present into the keep; each keeps its history under its own id; refused when a copy says a number, version, host, path or address the keep does not, or only one side says "not" (0.34.0) |
 | `forget {fact_id, expect?}` | the user asks to forget it | deleted for good, every version included; only a tombstone without text stays |
 
@@ -311,9 +311,13 @@ A fact that stops being current is not overwritten. The agent says what happened
   forgotten), so a window or agent that read a fact before someone corrected it cannot silently write over the
   correction. Without `expect` a write is as before. Since 0.43.0 `forget`, `update` and `fact_feedback`
   (`helpful`, `unhelpful`, `confirmed`) take it too, so what is forgotten, edited or rated is the text that was
-  read. A version is a text and its start: keywords and category change the current version in place, so `expect`
-  does not see another window's keyword edit. A forget with `expect` still rewrites the file (`scrub`), right after
-  the conditional write is committed.
+  read. Since 0.44.0 `revert` takes it as well, and the version id is wherever the agent already has the fact:
+  `search`, `probe`, `related`, `reason` and `list` give each fact's `version_id`, and so does the answer of every
+  write (`add`, `change`, `correct`, `end`, `revert`, `update`), so the next conditional write needs no `history`
+  call. `version` in a write's answer is the n-th text of the fact; `expect` takes `version_id`. Recall's hints in the
+  prompt do not carry it (they are paid on every turn). A version is a text and its start: keywords and category
+  change the current version in place, so `expect` does not see another window's keyword edit. A forget with
+  `expect` still rewrites the file (`scrub`), right after the conditional write is committed.
 - **Source.** Each version records where it was written: via (`tool`, `auto_extract`, `mirror`), platform, chat
   type, chat and thread id, session, and the author of the turn. Chat names are not stored.
 - **Forget means gone.** The fact, its versions, links and orphaned entities are deleted, both search indexes are
@@ -1436,6 +1440,9 @@ for commercial use. The plugin ships neither model.
 - With `auto_extract` on, user sentences matching the preference/decision patterns are stored after each turn and,
   outside `scope: user`, before context compression and at session end.
 - `retrieval_count` counts how often a fact was handed to the model; nothing else is tracked.
+- With `recall_workspace` on, each version written also keeps `src_workspace`: the SHA-256 of the root path of the
+  session's local Git worktree, never the path itself. It is a key for comparing worktrees, not anonymisation: anyone
+  who can guess the path can check it. Off by default; `history` does not show it.
 - For statistics, `logger.debug` stage traces name fact ids, never their text: `embed` — the fact vectors stored
   after a turn, the facts the meaning stage admitted before a turn and the meaning matches a tool search returned;
   `rescore` — the pool and the candidates the cross-encoder would score and its `#id=score` answer, or why no

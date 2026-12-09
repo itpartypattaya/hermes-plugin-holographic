@@ -163,8 +163,9 @@ FACT_STORE_SCHEMA = {
                                            "the kept fact already says it in other words; the answer lists what "
                                            "was dropped."},
             "expect": {"type": "object", "additionalProperties": {"type": "integer"},
-                       "description": "'merge', 'change', 'correct', 'end', 'forget', 'update', optional: "
-                                      "{\"<fact_id>\": <version_id>} as 'history' shows them; the write happens only "
+                       "description": "'merge', 'change', 'correct', 'end', 'revert', 'forget', 'update', optional: "
+                                      "{\"<fact_id>\": <version_id>} with the version_id search, list, history or "
+                                      "the last write showed; the write happens only "
                                       "while each named fact is still at that version (otherwise nothing is written: "
                                       "changed_since)."},
             "category": {"type": "string", "enum": list(CATEGORIES),
@@ -193,8 +194,9 @@ FACT_FEEDBACK_SCHEMA = {
         "properties": {"action": {"type": "string", "enum": ["helpful", "unhelpful", "confirmed"]},
                        "fact_id": {"type": "integer", "description": "The fact ID to rate."},
                        "expect": {"type": "object", "additionalProperties": {"type": "integer"},
-                                  "description": "Optional {\"<fact_id>\": <version_id>} as fact_store 'history' "
-                                                 "shows them: the rating counts only while each named fact is still "
+                                  "description": "Optional {\"<fact_id>\": <version_id>} with the version_id "
+                                                 "fact_store search, list or history showed: the rating counts only "
+                                                 "while each named fact is still "
                                                  "at that version (otherwise nothing is written: changed_since)."}},
         "required": ["action", "fact_id"],
     },
@@ -2553,7 +2555,7 @@ class HolographicMemoryProvider(MemoryProvider):
             return _dumps({"updated": False, "duplicate_of": exc.fact_id,
                                "reason": "another fact already says exactly this; remove one of them instead"})
         except ChangedSince as exc:  # a conditional write: what the caller saw is not what is there (0.19.0, 0.42.0)
-            verb = {"merge": "merged", "change": "changed", "correct": "corrected", "end": "ended",
+            verb = {"merge": "merged", "change": "changed", "correct": "corrected", "end": "ended", "revert": "reverted",
                     "forget": "forgotten", "update": "updated", "helpful": "rated", "unhelpful": "rated",
                     "confirmed": "confirmed"}.get(args.get("action"), "written")
             return tool_error(f"Not {verb}: a fact changed since the versions in 'expect' were read; read history "
@@ -2911,10 +2913,25 @@ class HolographicMemoryProvider(MemoryProvider):
     # -- tool handlers -------------------------------------------------------------------------------------------
     # (self, args) -> str. KeyError from args[...] / Exception -> tool_error in handle_tool_call.
 
+    def _with_versions(self, items: list) -> list:
+        """Each fact found with `version_id`, the version expect takes for it, so a conditional write needs no history
+        call first (0.44.0). Not in recall's injected hints: those are paid on every turn."""
+        heads = self._store.head_versions([i["fact_id"] for i in items if isinstance(i, dict)
+                                           and isinstance(i.get("fact_id"), int) and not isinstance(i["fact_id"], bool)])
+        for i in items:
+            if isinstance(i, dict) and i.get("fact_id") in heads:
+                i["version_id"] = heads[i["fact_id"]]
+        return items
+
+    def _version_of(self, fact_id: int) -> dict:
+        """{"version_id": ...} of a fact just written (0.44.0); {} without history."""
+        head = self._store.head_versions([fact_id]).get(fact_id)
+        return {} if head is None else {"version_id": head}
+
     def _entity_query(self, method: str, a: dict) -> str:
         """'probe' / 'related': single-entity retriever queries."""
-        return _results(self._counted(getattr(self._retriever, method)(
-            a["entity"], category=a.get("category"), limit=_limit(a), min_trust=self._trust_floor(a))))
+        return _results(self._counted(self._with_versions(getattr(self._retriever, method)(
+            a["entity"], category=a.get("category"), limit=_limit(a), min_trust=self._trust_floor(a)))))
 
     def _trust_floor(self, a: dict) -> float:
         return float(a.get("min_trust", self._min_trust))
@@ -3009,7 +3026,8 @@ class HolographicMemoryProvider(MemoryProvider):
                                                        valid_from=a.get("valid_from"),
                                                        trust=self._store.start_trust(origin),
                                                        source=self._source("tool", origin=origin))
-        result: dict = {"fact_id": fact_id, "status": "added" if created else "exists"}
+        result: dict = {"fact_id": fact_id, "status": "added" if created else "exists",
+                        **self._version_of(fact_id)}
         if created:
             result.update(_keyword_report(a.get("keywords")))
         else:  # the existing fact keeps its keywords
@@ -3204,6 +3222,11 @@ class HolographicMemoryProvider(MemoryProvider):
         expect = _expected(a)
         with self._store.expecting(expect):
             return self._fact_call(a, lambda fact_id: _dumps(self._store.end_fact(fact_id, valid_to=a.get("valid_to"))))
+
+    def _revert(self, a: dict) -> str:
+        expect = _expected(a)
+        with self._store.expecting(expect):
+            return self._fact_call(a, lambda fact_id: _dumps(self._store.revert_fact(fact_id, screen=_write_problem)))
 
     def _forget(self, a: dict) -> str:
         expect = _expected(a)
@@ -3420,7 +3443,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 fact["why"] = self._explained(a["query"], fact)
             if self._experience and self._experience_trace:
                 fact["_why_text"] = self._why(a["query"], fact) if fact.get("match") != "meaning" else "meaning"
-        response = json.loads(_results(self._counted(results)))
+        response = json.loads(_results(self._counted(self._with_versions(results))))
         attempt = self._record_experience("search", results)
         if attempt:
             response["memory_attempt"] = attempt
@@ -3482,7 +3505,7 @@ class HolographicMemoryProvider(MemoryProvider):
         sources = self._store.current_sources([f["fact_id"] for f in facts])
         for f in facts:
             f["source"] = sources.get(f["fact_id"]) or "unknown"
-        return _results(facts, key="facts")
+        return _results(self._with_versions(facts), key="facts")
 
     def _no_as_of(self, a: dict, run) -> str:
         if a.get("as_of"):
@@ -3520,7 +3543,8 @@ class HolographicMemoryProvider(MemoryProvider):
                     self._store.refuse_absent(fact_id, "update")
                 raise NotFound(f"fact_id {fact_id} not found")
             return self._fact_call(a, absent)
-        return _dumps({"updated": updated, **(_keyword_report(a.get("keywords")) if updated else {})})
+        return _dumps({"updated": updated, **self._version_of(int(a["fact_id"])),
+                       **(_keyword_report(a.get("keywords")) if updated else {})})
 
     def _enrich(self, a: dict) -> str:
         """Facts without keywords, the most recalled first: what the agent (or a nightly job) should give keywords."""
@@ -3632,8 +3656,8 @@ class HolographicMemoryProvider(MemoryProvider):
             "search": lambda self, a: self._search(a),
             "probe": lambda self, a: self._no_as_of(a, lambda: self._entity_query("probe", a)),
             "related": lambda self, a: self._no_as_of(a, lambda: self._entity_query("related", a)),
-            "reason": lambda self, a: self._no_as_of(a, lambda: _results(self._counted(
-                self._retriever.reason(self._entities(a), category=a.get("category"), limit=_limit(a), min_trust=self._trust_floor(a))))
+            "reason": lambda self, a: self._no_as_of(a, lambda: _results(self._counted(self._with_versions(
+                self._retriever.reason(self._entities(a), category=a.get("category"), limit=_limit(a), min_trust=self._trust_floor(a)))))
                 if a.get("entities") else tool_error("reason requires 'entities' list")),
             "contradict": lambda self, a: _results(self._retriever.contradict(
                 category=a.get("category"), limit=_limit(a), min_trust=float(a.get("min_trust", 0.0)))),
@@ -3641,8 +3665,7 @@ class HolographicMemoryProvider(MemoryProvider):
             "change": lambda self, a: self._change(a),
             "end": lambda self, a: self._end(a),
             "correct": lambda self, a: self._correct(a),
-            "revert": lambda self, a: self._fact_call(a, lambda fact_id: _dumps(self._store.revert_fact(
-                fact_id, screen=_write_problem))),
+            "revert": lambda self, a: self._revert(a),
             "forget": lambda self, a: self._forget(a),
             "merge": lambda self, a: self._merge(a),
             "history": lambda self, a: self._fact_call(a, lambda fact_id: _dumps(self._store.history(fact_id))),

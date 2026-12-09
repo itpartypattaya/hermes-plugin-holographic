@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+Found by a review of the week's changes (Fable, 2026-12-09):
+
+- **`remove` takes `expect`, as `forget` does.** `remove` is the old name of `forget`, but it ignored `expect` and
+  deleted a fact that had changed since it was read. It now refuses with `Not removed` and `changed_since`, and
+  rewrites the file once the deletion is committed, as `forget` does.
+- **Every write answer that names a fact gives its `version_id`, as 0.44.0 promised.** Three answers had none: a
+  `correct` that changed nothing (`unchanged`), an `add` of a text the fact said before (`past_version`), and an `add`
+  of the last text of a merged copy (`exists` under the keep).
+- **`history` gives a version id for a fact another program wrote.** Such a fact had no version yet, so `history`
+  showed none, and the write that followed made one the agent never saw: `expect` had nothing it could pass. A
+  context that may write now brings the versions in line first, as every write does.
+- **A malformed key in `expect` gets the plain refusal.** `"--5"` or `"²"` answered with a Python message, and an
+  Arabic-Indic digit (`"٥"`) was read as fact #5. Keys are ASCII digits now. A stale `add` with `supersedes` says
+  `Not stored` instead of `Not written`.
+
 ## 0.44.0 — 2026-12-09
 
 ### Added

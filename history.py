@@ -477,6 +477,13 @@ class HistoryMixin:
         return self._one("SELECT * FROM fact_versions WHERE fact_id = ? AND status != 'corrected' ORDER BY seq DESC "
                          "LIMIT 1", (fact_id,))
 
+    def settle_history(self) -> None:
+        """Bring the versions in line with ``facts`` now (what every write does first): a fact another program wrote
+        gets its first version, so `history` can name the version expect takes (0.44.1). Writers only."""
+        if self.history_ready():
+            with self._tx():
+                self._reconcile_history()
+
     def _stamped(self, result: dict) -> dict:
         """*result* of a write with `version_id`: the version expect takes for its fact now (0.44.0). `version` in the
         same answer is the n-th text of the fact, which expect does not take."""
@@ -702,7 +709,7 @@ class HistoryMixin:
             if new_text == fact["content"]:  # the text stays: names given with it still count (0.17.0)
                 self._declare(fact_id, entities)
             if new_text == fact["content"] and new_start == cur["valid_from"]:
-                out = {"fact_id": fact_id, "status": "unchanged"}
+                out = self._stamped({"fact_id": fact_id, "status": "unchanged"})
                 if entities:  # the text and date stay, the names were linked all the same (review 0.17.0, Fable)
                     out["entities_linked"] = [n for n in entities if isinstance(n, str) and n.strip()]
                 return out

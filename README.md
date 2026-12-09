@@ -358,7 +358,7 @@ A fact that stops being current is not overwritten. The agent says what happened
   the keep forgets its copies too. The first merge raises the history schema (see
   [Database and downgrades](#database-and-downgrades)).
 - Older prompts keep working: `add supersedes=X` is `change X` (the id now stays `X`), `update content=` is `correct`,
-  `remove` is `forget`.
+  `remove` is `forget` (`expect` included, since 0.44.1).
 
 ### Who stands behind a fact (0.15.0)
 

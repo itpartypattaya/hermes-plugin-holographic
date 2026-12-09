@@ -477,6 +477,27 @@ class HistoryMixin:
         return self._one("SELECT * FROM fact_versions WHERE fact_id = ? AND status != 'corrected' ORDER BY seq DESC "
                          "LIMIT 1", (fact_id,))
 
+    def _stamped(self, result: dict) -> dict:
+        """*result* of a write with `version_id`: the version expect takes for its fact now (0.44.0). `version` in the
+        same answer is the n-th text of the fact, which expect does not take."""
+        head = self._head_version(result["fact_id"])
+        return {**result, "version_id": int(head["version_id"]) if head is not None else None}
+
+    def head_versions(self, fact_ids) -> dict[int, int]:
+        """{fact_id: the version id expect takes for it}: what search, list and the other reads show (0.44.0).
+        {} without history."""
+        ids = [int(i) for i in fact_ids]
+        if not ids or not self.history_ready():
+            return {}
+        out = {}
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            # as _head_version: the highest seq that is not a correction (SQLite takes version_id from that row)
+            out.update((r[0], r[1]) for r in self.read(
+                f"SELECT fact_id, version_id, MAX(seq) FROM fact_versions WHERE status != 'corrected' "
+                f"AND fact_id IN ({','.join('?' * len(chunk))}) GROUP BY fact_id", chunk))
+        return out
+
     def _version(self, version_id):
         return self._one("SELECT * FROM fact_versions WHERE version_id = ?", (version_id,)) if version_id else None
 
@@ -565,7 +586,7 @@ class HistoryMixin:
             if other is not None:  # what it changed into is already a fact of its own
                 self._end(fact, cur, end, exact)
                 self._declare(int(other["fact_id"]), entities)  # names given with it still count (0.17.0)
-                return {"fact_id": int(other["fact_id"]), "status": "exists", "ended": fact_id}
+                return self._stamped({"fact_id": int(other["fact_id"]), "status": "exists", "ended": fact_id})
             new_category = category or fact["category"]
             new_tags = fact["tags"] if tags is None else tags
             seq = self._replace_current(fact_id, "changed", content, new_category, new_tags, valid_from=start,
@@ -575,8 +596,8 @@ class HistoryMixin:
             self._rewrite_fact(fact_id, content, new_category, new_tags, entities=entities, old_category=fact["category"],
                                reset_trust=True, trust=self.start_trust((source or {}).get("origin")))
             self._drop_confirmations(fact_id)
-            return {"fact_id": fact_id, "status": "changed", "version": seq,
-                    "previous_until": end if exact else f"before {end}"}
+            return self._stamped({"fact_id": fact_id, "status": "changed", "version": seq,
+                                  "previous_until": end if exact else f"before {end}"})
 
     def _resume(self, fact_id, content, start, category, tags, entities, source) -> dict:
         last = self._head_version(fact_id)
@@ -588,7 +609,7 @@ class HistoryMixin:
             other = self._merged_head(content, fact_id)
         if other is not None:  # what it holds as again is already a fact of its own
             self._declare(int(other["fact_id"]), entities)  # names given with it still count (0.17.0)
-            return {"fact_id": int(other["fact_id"]), "status": "exists"}
+            return self._stamped({"fact_id": int(other["fact_id"]), "status": "exists"})
         new = self._insert_version(fact_id, content, category or last["category"], last["tags"] if tags is None else tags,
                                    valid_from=start, source=source, supersedes=last["version_id"])
         self._write("UPDATE fact_versions SET superseded_by = ? WHERE version_id = ?", (new, last["version_id"]))
@@ -597,7 +618,7 @@ class HistoryMixin:
         self._insert_fact_row(fact_id, row, trust=self.default_trust if start_trust is None else start_trust,
                               entities=entities)
         self._drop_confirmations(fact_id)  # they confirmed what it said before it ended
-        return {"fact_id": fact_id, "status": "resumed", "version": int(row["seq"])}
+        return self._stamped({"fact_id": fact_id, "status": "resumed", "version": int(row["seq"])})
 
     @contextlib.contextmanager
     def expecting(self, expect: dict | None):
@@ -644,7 +665,8 @@ class HistoryMixin:
             if end and cur["valid_from"] and end <= cur["valid_from"]:
                 raise ValueError(f"valid_to {end} is not after the fact's start ({cur['valid_from']})")
             self._end(fact, cur, end or today, end is not None)
-            return {"fact_id": fact_id, "status": "ended", "valid_to": end or today, "exact": end is not None}
+            return self._stamped({"fact_id": fact_id, "status": "ended", "valid_to": end or today,
+                                  "exact": end is not None})
 
     def _end(self, fact, cur, end: str, exact: bool) -> None:
         # The names declared on it, for a revert of the end (version_names, closed by the version itself): the links
@@ -705,7 +727,7 @@ class HistoryMixin:
                 self._drop_confirmations(fact_id)
             elif new_tags != fact["tags"]:  # a new date alone, with keywords: the current fact and its index take them
                 self._write("UPDATE facts SET tags = ? WHERE fact_id = ?", (new_tags, fact_id))
-            return {"fact_id": fact_id, "status": "corrected", "version": seq}
+            return self._stamped({"fact_id": fact_id, "status": "corrected", "version": seq})
 
     def revert_fact(self, fact_id: int, screen=None) -> dict:
         """Undo the last change, correction or end: the last version is closed as `corrected` and the one before it
@@ -733,7 +755,7 @@ class HistoryMixin:
                 self._insert_fact_row(fact_id, self._version(last["version_id"]),
                                       trust=last["trust_score"] if last["trust_score"] is not None else self.default_trust,
                                       entities=names or ())
-                return {"fact_id": fact_id, "status": "reverted", "current_version": int(last["seq"])}
+                return self._stamped({"fact_id": fact_id, "status": "reverted", "current_version": int(last["seq"])})
             cur = self._current_version(fact_id)
             prev = self._version(cur["supersedes"])
             if prev is None:
@@ -751,7 +773,7 @@ class HistoryMixin:
             if prev["status"] == "ended":  # undo a resume: the fact is ended again, replaced by nothing
                 self._write("UPDATE fact_versions SET superseded_by = NULL WHERE version_id = ?", (prev["version_id"],))
                 self._delete_fact_row(fact_id, fact["category"])
-                return {"fact_id": fact_id, "status": "reverted", "ended": prev["valid_to"]}
+                return self._stamped({"fact_id": fact_id, "status": "reverted", "ended": prev["valid_to"]})
             # a copy merged into another fact with that text: the other fact says it too (Codex review of PR #162: a
             # text corrected away may be added again, merged, and then reverted to)
             if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (prev["content"], fact_id)) \
@@ -768,7 +790,7 @@ class HistoryMixin:
                                trust=trust, restore=self._take_version_names(prev["version_id"], cur["version_id"]))
             if prev["content"] != cur["content"]:  # the votes were against the text taken away (#159, 0.37.0)
                 self._write("UPDATE facts SET unhelpful_count = 0 WHERE fact_id = ?", (fact_id,))
-            return {"fact_id": fact_id, "status": "reverted", "current_version": int(prev["seq"])}
+            return self._stamped({"fact_id": fact_id, "status": "reverted", "current_version": int(prev["seq"])})
 
     @staticmethod
     def _screened(content: str, screen) -> None:

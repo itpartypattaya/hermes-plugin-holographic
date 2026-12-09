@@ -274,7 +274,9 @@ def test_change_update_and_resume_into_the_copys_text_answer_with_the_keep(provi
     _call(provider, action="merge", fact_id=keep, **{"from": [copy]})
     other = _call(provider, action="add", content="Alice Smith works at the Louvre")["fact_id"]
     changed = _call(provider, action="change", fact_id=other, content="Alice Smith is living in Paris by the Louvre zorblat")
-    assert changed == {"fact_id": keep, "status": "exists", "ended": other}
+    keep_head = max((v for v in _call(provider, action="history", fact_id=keep)["versions"] if v["status"] != "corrected"),
+                    key=lambda v: v["version"])["version_id"]
+    assert changed == {"fact_id": keep, "status": "exists", "ended": other, "version_id": keep_head}
     assert provider._store.count_facts() == 1
     third = _call(provider, action="add", content="Alice Smith paints at the Louvre")["fact_id"]
     updated = _call(provider, action="update", fact_id=third, content="Alice Smith is living in Paris by the Louvre zorblat")

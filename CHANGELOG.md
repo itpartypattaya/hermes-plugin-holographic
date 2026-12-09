@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.44.0 — 2026-12-09
+
+### Added
+
+- **`recall_workspace`** (off by default; #201, thanks to @friendly-neighborhood-coding-man). With it on, a fact
+  recalled before a turn that was written in another local Git worktree is labelled as a reference from there, so an
+  agent working in one checkout does not take another checkout's facts as its own. Only the pre-turn recall lines
+  are labelled; search, probe, related and reason are not, and ranking does not change. Each version written with
+  it on keeps `src_workspace`, the SHA-256 of the worktree's root path (a comparison key, not anonymisation).
+- **`revert` takes `expect`**, like every other write. A revert from a window that read the fact before someone
+  changed it again no longer undoes the newer text: nothing is reverted, and `changed_since` names the current
+  version.
+- **The version id `expect` takes is where the agent already has the fact.** `search`, `probe`, `related`, `reason`
+  and `list` give each fact's `version_id`, and so does the answer of `add`, `change`, `correct`, `end`, `revert`
+  and `update`, so a conditional write needs no `history` call first. Write answers still say `version`, the n-th
+  text of the fact; `expect` takes `version_id`, which before this release only `history` showed. Recall's hints in
+  the prompt do not carry it.
+
 ## 0.43.0 — 2026-12-09
 
 ### Added

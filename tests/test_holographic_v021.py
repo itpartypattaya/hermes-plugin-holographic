@@ -115,7 +115,8 @@ def test_add_reports_an_existing_fact(tmp_path):
     provider = _provider(tmp_path)
     first = _call(provider, action="add", content="Alice Smith lives in Paris")
     again = _call(provider, action="add", content="  Alice Smith lives in Paris ")
-    assert first["status"] == "added" and again == {"fact_id": first["fact_id"], "status": "exists"}
+    assert first["status"] == "added" and again == {"fact_id": first["fact_id"], "status": "exists",
+                                                    "version_id": first["version_id"]}
     provider.shutdown()
 
 

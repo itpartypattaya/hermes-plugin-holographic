@@ -85,8 +85,8 @@ def test_undoing_an_end_takes_the_ended_version(provider):
     fact_id = _call(provider, action="add", content="Mark owns the release checklist")["fact_id"]
     assert _call(provider, action="end", fact_id=fact_id, valid_to="2026-10-13")["status"] == "ended"
     ended = _head(provider, fact_id)
-    answer = _call(provider, action="revert", fact_id=fact_id, expect={str(fact_id): ended})
-    assert answer.get("status") == "reverted", answer
+    answer = _call(provider, action="revert", fact_id=fact_id, expect={str(fact_id): ended}, resume=True)
+    assert answer.get("status") == "reverted", answer  # resume: it read the fact as ended (0.45.0)
 
 
 @pytest.mark.parametrize("expect", [["1"], {"one": 1}, {"1": "x"}])
@@ -145,7 +145,7 @@ def test_each_write_answers_with_the_version_expect_takes_next(provider):
         ("update", {"keywords": ["ship date"]}),
         ("revert", {}),
         ("end", {"valid_to": "2026-10-19"}),
-        ("revert", {}),
+        ("revert", {"resume": True}),  # undoing an end it saw itself (0.45.0)
     ]
     version = added["version_id"]
     for action, extra in steps:  # each write passes what the last answer gave: none is refused

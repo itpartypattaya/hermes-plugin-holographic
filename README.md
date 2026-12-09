@@ -163,7 +163,7 @@ risk: [docs/two-topics.md](docs/two-topics.md).
 | Tool | Description |
 |------|-------------|
 | `fact_store` | add, search, probe, related, reason, contradict, change, end, correct, revert, merge, forget, history, update, remove, list, stats, export, review, entities, alias, rename, delete_entity, split, rebuild_entities, enrich |
-| `fact_feedback` | Rate a fact helpful or unhelpful (moves its trust score and counts the vote: `helpful_count`, `unhelpful_count` since 0.37.0), or record that the person confirmed it (0.15.0) |
+| `fact_feedback` | Rate a fact helpful or unhelpful (moves its trust score and counts the vote: `helpful_count`, `unhelpful_count` since 0.37.0), or record that the person confirmed it (0.15.0); `expect` as on `change` (0.43.0) |
 
 - **search**: keyword candidates in any word form (`Маши` finds `Маша`, `deploys` finds `deploy`, `kucingnya` finds
   `kucing`; see [Languages](#languages)), reranked by word overlap and HRR similarity, weighted by trust.
@@ -296,7 +296,7 @@ A fact that stops being current is not overwritten. The agent says what happened
 | `correct {fact_id, content?, valid_from?, keywords?, expect?}` | it was wrong | the wrong version is never shown as the past; keywords given replace the fact's, otherwise they stay |
 | `revert {fact_id}` | undo the last change, correction or end | the previous version is current again |
 | `merge {fact_id, from, keywords?, expect?, accept_loss?}` | two or more facts say the same thing (0.19.0) | the copies leave the present into the keep; each keeps its history under its own id; refused when a copy says a number, version, host, path or address the keep does not, or only one side says "not" (0.34.0) |
-| `forget {fact_id}` | the user asks to forget it | deleted for good, every version included; only a tombstone without text stays |
+| `forget {fact_id, expect?}` | the user asks to forget it | deleted for good, every version included; only a tombstone without text stays |
 
 - **Ordinary recall sees only the present.** Past versions live in their own table and index; `search` and `list`
   read them only with `as_of=YYYY-MM-DD` ("what held on that date"). The answer separates `results` (known to hold
@@ -308,7 +308,11 @@ A fact that stops being current is not overwritten. The agent says what happened
   as `merge` does: the write applies only while every named fact is still at that version (`version_id` is in
   `history`). Otherwise nothing is written and `changed_since` gives each fact's current version id (`null`:
   forgotten), so a window or agent that read a fact before someone corrected it cannot silently write over the
-  correction. Without `expect` a write is as before.
+  correction. Without `expect` a write is as before. Since 0.43.0 `forget`, `update` and `fact_feedback`
+  (`helpful`, `unhelpful`, `confirmed`) take it too, so what is forgotten, edited or rated is the text that was
+  read. A version is a text and its start: keywords and category change the current version in place, so `expect`
+  does not see another window's keyword edit. A forget with `expect` still rewrites the file (`scrub`), right after
+  the conditional write is committed.
 - **Source.** Each version records where it was written: via (`tool`, `auto_extract`, `mirror`), platform, chat
   type, chat and thread id, session, and the author of the turn. Chat names are not stored.
 - **Forget means gone.** The fact, its versions, links and orphaned entities are deleted, both search indexes are

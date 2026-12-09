@@ -1,4 +1,5 @@
-"""expect on change / correct / end (plans/2026-12-09-expect-change-correct.md; as merge has had it since 0.19.0).
+"""expect on change / correct / end (plans/2026-12-09-expect-change-correct.md; as merge has had it since 0.19.0),
+then on forget, update and fact_feedback (as holographic-memory has had it on every write since issue #2).
 
 Requirement, in the user's words: an agent (or another window) that read a fact before someone corrected it must not
 silently write over the correction. It passes expect {"<fact_id>": <version_id>} — the version ids `history` showed
@@ -77,8 +78,10 @@ WRITES = {
     "change": {"content": "The release deadline is Monday", "valid_from": "2026-10-13"},
     "correct": {"content": "The release deadline is Wednesday"},
     "end": {"valid_to": "2026-10-13"},
+    "forget": {},
+    "update": {"content": "The release deadline is Wednesday", "keywords": ["ship date", "launch"]},
 }
-VERB = {"change": "changed", "correct": "corrected", "end": "ended"}
+VERB = {"change": "changed", "correct": "corrected", "end": "ended", "forget": "forgotten", "update": "updated"}
 
 
 @pytest.mark.parametrize("action", list(WRITES))
@@ -92,7 +95,7 @@ def test_a_stale_expect_writes_nothing_and_names_the_current_version(provider, a
     assert (_versions(provider, fact_id), _row(provider, fact_id)) == before  # no version written or closed
 
 
-@pytest.mark.parametrize("action", list(WRITES))
+@pytest.mark.parametrize("action", ["change", "correct", "end"])
 def test_a_current_expect_writes_as_before(provider, action):
     fact_id, _, now = _moved_on(provider, "The release deadline is Friday")
     before = _versions(provider, fact_id)
@@ -181,3 +184,107 @@ def test_without_expect_a_write_is_as_before(provider):
     fact_id, _, _ = _moved_on(provider, "The release deadline is Friday")
     assert _call(provider, action="correct", fact_id=fact_id, content="The release deadline is Wednesday")["status"] \
         == "corrected"
+
+
+def _meta(provider, key: str):
+    rows = provider._store.read("SELECT value FROM meta WHERE key = ?", (key,))
+    return rows[0][0] if rows else None
+
+
+def test_forget_with_a_current_expect_forgets_and_rewrites_the_file(provider):
+    """Forget means gone: with a current expect the fact goes as without one, and the file rewrite that takes the
+    text out of free pages runs too. It cannot run inside the transaction expect holds (scrub() skips while one is
+    open), so the answer must not stay "pending" with nothing else in the way."""
+    fact_id, _, now = _moved_on(provider, "The release deadline is Friday")
+    answer = _call(provider, action="forget", fact_id=fact_id, expect={str(fact_id): now})
+    assert answer.get("forgotten") is True, answer
+    assert _row(provider, fact_id) is None
+    assert answer["scrub"] == "done", answer
+    assert _meta(provider, "scrub_pending") is None
+
+
+def test_a_stale_forget_leaves_no_tombstone(provider):
+    fact_id, seen, _ = _moved_on(provider, "The release deadline is Friday")
+    _call(provider, action="forget", fact_id=fact_id, expect={str(fact_id): seen})
+    assert not provider._store.read("SELECT 1 FROM forgotten WHERE fact_id = ?", (fact_id,))
+    assert _meta(provider, "scrub_pending") is None
+
+
+def test_update_with_a_current_expect_updates(provider):
+    fact_id, _, now = _moved_on(provider, "The release deadline is Friday")
+    answer = _call(provider, action="update", fact_id=fact_id, expect={str(fact_id): now},
+                   **WRITES["update"])
+    assert answer.get("updated") is True, answer
+    content, _, tags, _ = _row(provider, fact_id)
+    assert content == "The release deadline is Wednesday" and "launch" in tags
+
+
+def test_a_stale_update_of_keywords_alone_writes_nothing(provider):
+    """Keywords change the current version in place, without a new version: still a write on what was seen."""
+    fact_id, seen, now = _moved_on(provider, "The release deadline is Friday")
+    before = (_versions(provider, fact_id), _row(provider, fact_id))
+    answer = _call(provider, action="update", fact_id=fact_id, keywords=["ship date"], expect={str(fact_id): seen})
+    assert answer.get("changed_since") == {str(fact_id): now}, answer
+    assert (_versions(provider, fact_id), _row(provider, fact_id)) == before
+
+
+def _rate(provider, **args):
+    return json.loads(provider.handle_tool_call("fact_feedback", args))
+
+
+def _marks(provider, fact_id: int):
+    """What a rating writes: trust, the helpful / unhelpful counts and the confirmations."""
+    row = provider._store.read("SELECT trust_score, helpful_count, unhelpful_count FROM facts WHERE fact_id = ?",
+                               (fact_id,))[0]
+    confirmations = provider._store.read("SELECT COUNT(*) FROM fact_confirmations WHERE fact_id = ?", (fact_id,))[0][0]
+    return (*tuple(row), confirmations)
+
+
+RATE_VERB = {"helpful": "rated", "unhelpful": "rated", "confirmed": "confirmed"}
+
+
+@pytest.mark.parametrize("rating", list(RATE_VERB))
+def test_a_stale_rating_writes_nothing_and_names_the_current_version(provider, rating):
+    """A vote or a confirmation is about the text the agent read: after someone changed it, it would land on a text
+    nobody rated."""
+    fact_id, seen, now = _moved_on(provider, "The release deadline is Friday")
+    before = _marks(provider, fact_id)
+    answer = _rate(provider, action=rating, fact_id=fact_id, expect={str(fact_id): seen})
+    assert "error" in answer, answer
+    assert answer["changed_since"] == {str(fact_id): now}, answer
+    assert f"Not {RATE_VERB[rating]}" in answer["error"] and "Nothing was changed" in answer["error"], answer
+    assert _marks(provider, fact_id) == before
+
+
+@pytest.mark.parametrize("rating", list(RATE_VERB))
+def test_a_rating_with_a_current_expect_counts(provider, rating):
+    fact_id, _, now = _moved_on(provider, "The release deadline is Friday")
+    before = _marks(provider, fact_id)
+    answer = _rate(provider, action=rating, fact_id=fact_id, expect={str(fact_id): now})
+    assert "error" not in answer, answer
+    assert _marks(provider, fact_id) != before
+
+
+@pytest.mark.parametrize("expect", [[1, 2], {"one": 3}, {"1": "3"}, {"1": True}, "1:3"])
+@pytest.mark.parametrize("rating", list(RATE_VERB))
+def test_a_rating_takes_only_fact_ids_to_version_ids(provider, rating, expect):
+    fact_id = _add(provider, "The release deadline is Friday")
+    before = _marks(provider, fact_id)
+    answer = _rate(provider, action=rating, fact_id=fact_id, expect=expect)
+    assert "expect" in answer.get("error", ""), answer
+    assert _marks(provider, fact_id) == before
+
+
+def test_a_rating_naming_the_same_fact_twice_is_refused(provider):
+    fact_id, seen, now = _moved_on(provider, "The release deadline is Friday")
+    before = _marks(provider, fact_id)
+    answer = _rate(provider, action="helpful", fact_id=fact_id, expect={str(fact_id): now, "0" + str(fact_id): seen})
+    assert "expect" in answer.get("error", ""), answer
+    assert _marks(provider, fact_id) == before
+
+
+def test_the_schemas_offer_expect_on_these_writes():
+    from hermes_plugin_holographic import FACT_FEEDBACK_SCHEMA, FACT_STORE_SCHEMA
+    said = FACT_STORE_SCHEMA["parameters"]["properties"]["expect"]["description"]
+    assert all(f"'{action}'" in said for action in ("merge", "change", "correct", "end", "forget", "update")), said
+    assert "expect" in FACT_FEEDBACK_SCHEMA["parameters"]["properties"]

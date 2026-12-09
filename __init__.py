@@ -162,9 +162,10 @@ FACT_STORE_SCHEMA = {
                                            "the kept fact already says it in other words; the answer lists what "
                                            "was dropped."},
             "expect": {"type": "object", "additionalProperties": {"type": "integer"},
-                       "description": "'merge', 'change', 'correct', 'end', optional: {\"<fact_id>\": <version_id>} as "
-                                      "'history' shows them; the write happens only while each named fact is still "
-                                      "at that version (otherwise nothing is written: changed_since)."},
+                       "description": "'merge', 'change', 'correct', 'end', 'forget', 'update', optional: "
+                                      "{\"<fact_id>\": <version_id>} as 'history' shows them; the write happens only "
+                                      "while each named fact is still at that version (otherwise nothing is written: "
+                                      "changed_since)."},
             "category": {"type": "string", "enum": list(CATEGORIES),
                          "description": "What the fact is about. A write takes only these; search and list also "
                                         "filter by a category an older release stored."},
@@ -189,7 +190,11 @@ FACT_FEEDBACK_SCHEMA = {
     "parameters": {
         "type": "object",
         "properties": {"action": {"type": "string", "enum": ["helpful", "unhelpful", "confirmed"]},
-                       "fact_id": {"type": "integer", "description": "The fact ID to rate."}},
+                       "fact_id": {"type": "integer", "description": "The fact ID to rate."},
+                       "expect": {"type": "object", "additionalProperties": {"type": "integer"},
+                                  "description": "Optional {\"<fact_id>\": <version_id>} as fact_store 'history' "
+                                                 "shows them: the rating counts only while each named fact is still "
+                                                 "at that version (otherwise nothing is written: changed_since)."}},
         "required": ["action", "fact_id"],
     },
 }
@@ -2517,8 +2522,9 @@ class HolographicMemoryProvider(MemoryProvider):
             return _dumps({"updated": False, "duplicate_of": exc.fact_id,
                                "reason": "another fact already says exactly this; remove one of them instead"})
         except ChangedSince as exc:  # a conditional write: what the caller saw is not what is there (0.19.0, 0.42.0)
-            verb = {"merge": "merged", "change": "changed", "correct": "corrected", "end": "ended"}.get(
-                args.get("action"), "written")
+            verb = {"merge": "merged", "change": "changed", "correct": "corrected", "end": "ended",
+                    "forget": "forgotten", "update": "updated", "helpful": "rated", "unhelpful": "rated",
+                    "confirmed": "confirmed"}.get(args.get("action"), "written")
             return tool_error(f"Not {verb}: a fact changed since the versions in 'expect' were read; read history "
                               "again and decide anew. Nothing was changed.",
                               changed_since={str(f): v for f, v in exc.current.items()})
@@ -3169,8 +3175,15 @@ class HolographicMemoryProvider(MemoryProvider):
             return self._fact_call(a, lambda fact_id: _dumps(self._store.end_fact(fact_id, valid_to=a.get("valid_to"))))
 
     def _forget(self, a: dict) -> str:
+        expect = _expected(a)
+
         def run(fact_id):
-            result = self._store.forget_fact(fact_id)
+            with self._store.expecting(expect):
+                result = self._store.forget_fact(fact_id)
+            if expect and result.get("scrub") == "pending":
+                # The file rewrite cannot run inside the transaction expect holds (scrub() skips while one is open):
+                # it runs now that the forget is committed (as holographic-memory, issue #2)
+                result["scrub"] = "done" if self._store.scrub() else "pending"
             for gone in (fact_id, *result.get("merged_copies", ())):
                 self._drop_cached(gone)
             result["hint"] = ("Deleted from the fact store with its history. If a memory entry (MEMORY.md / USER.md) "
@@ -3446,6 +3459,7 @@ class HolographicMemoryProvider(MemoryProvider):
         return run()
 
     def _update(self, a: dict) -> str:
+        expect = _expected(a)
         problem = (_write_problem(a["content"], _said(a)) if a.get("content") is not None else "") \
             or self._label_problem(a)
         if problem:
@@ -3453,19 +3467,21 @@ class HolographicMemoryProvider(MemoryProvider):
         forgotten = self._cron_forgotten(a.get("content"), int(a["fact_id"]), a.get("_as_written"))
         if forgotten is not None:
             return forgotten
-        tags = a.get("tags")
-        if tags is not None or a.get("keywords") is not None:  # the other half of the tags column is kept
-            user_tags, keywords = _split_tags(self._store.fact_tags(int(a["fact_id"])))
-            tags = _join_tags(_split_tags(tags)[0] if tags is not None else user_tags,
-                              _keywords(a["keywords"]) if a.get("keywords") is not None else keywords)
         # Keywords alone are a search aid, not a change of the fact: its age (temporal decay, "recently changed") stays.
         only_keywords = a.get("keywords") is not None and all(
             a.get(k) is None for k in ("content", "tags", "category", "trust_delta", "entities"))
-        # A new text through update is a correction (0.7.0 prompts): the old text stays as a corrected version.
-        updated = self._store.update_fact(
-            int(a["fact_id"]), content=a.get("content"), trust_delta=float(a["trust_delta"]) if a.get("trust_delta") is not None else None,
-            tags=tags, category=a.get("category"), entities=self._entities(a), touch=not only_keywords,
-            source=self._source("tool", origin=a.get("origin") or None))
+        with self._store.expecting(expect):  # the tags read below and the write: one transaction under expect
+            tags = a.get("tags")
+            if tags is not None or a.get("keywords") is not None:  # the other half of the tags column is kept
+                user_tags, keywords = _split_tags(self._store.fact_tags(int(a["fact_id"])))
+                tags = _join_tags(_split_tags(tags)[0] if tags is not None else user_tags,
+                                  _keywords(a["keywords"]) if a.get("keywords") is not None else keywords)
+            # A new text through update is a correction (0.7.0 prompts): the old text stays as a corrected version.
+            updated = self._store.update_fact(
+                int(a["fact_id"]), content=a.get("content"),
+                trust_delta=float(a["trust_delta"]) if a.get("trust_delta") is not None else None,
+                tags=tags, category=a.get("category"), entities=self._entities(a), touch=not only_keywords,
+                source=self._source("tool", origin=a.get("origin") or None))
         if not updated:  # no current fact: say whether it ended or is gone, as merge does (H17: a bare updated false)
 
             def absent(fact_id):
@@ -3486,9 +3502,8 @@ class HolographicMemoryProvider(MemoryProvider):
     def _feedback(self, a: dict) -> str:
         if a["action"] not in ("helpful", "unhelpful", "confirmed"):
             return tool_error("action must be 'helpful', 'unhelpful' or 'confirmed'")
-        if a["action"] == "confirmed":  # the person said again, or agreed, that it is so (0.15.0)
-            return self._fact_call(a, lambda fact_id: _dumps(
-                self._store.record_confirmation(fact_id, self._source("feedback"))))
+        expect = _expected(a)  # a rating is of the text the agent read: with expect, only while it is still that one
+
         def vote(fact_id: int) -> str:
             result = self._store.record_feedback(fact_id, helpful=a["action"] == "helpful")
             # The vote that takes a fact below the recall floor says so (#159): recall never shows it again, so
@@ -3498,7 +3513,11 @@ class HolographicMemoryProvider(MemoryProvider):
                                   f"{self._min_trust}): recall at that floor no longer returns it. If it still holds, raise it "
                                   f"with update {{fact_id, trust_delta}}; review lists the facts below the floor.")
             return _dumps(result)
-        return self._fact_call(a, vote)
+        with self._store.expecting(expect):
+            if a["action"] == "confirmed":  # the person said again, or agreed, that it is so (0.15.0)
+                return self._fact_call(a, lambda fact_id: _dumps(
+                    self._store.record_confirmation(fact_id, self._source("feedback"))))
+            return self._fact_call(a, vote)
 
     def _stats(self, a: dict) -> str:
         """What is in the store and whether recall works: counts, categories, how many facts were ever recalled."""

@@ -291,9 +291,9 @@ A fact that stops being current is not overwritten. The agent says what happened
 
 | action | when | effect |
 |---|---|---|
-| `change {fact_id, content, valid_from?, keywords?}` | it changed (moved, new job, new price) | the old text becomes a past version of the **same** fact id; the old text's keywords go unless given again (the result names those dropped) |
-| `end {fact_id, valid_to?}` | it no longer holds and nothing replaces it | the fact leaves the current store; its history stays |
-| `correct {fact_id, content?, valid_from?, keywords?}` | it was wrong | the wrong version is never shown as the past; keywords given replace the fact's, otherwise they stay |
+| `change {fact_id, content, valid_from?, keywords?, expect?}` | it changed (moved, new job, new price) | the old text becomes a past version of the **same** fact id; the old text's keywords go unless given again (the result names those dropped) |
+| `end {fact_id, valid_to?, expect?}` | it no longer holds and nothing replaces it | the fact leaves the current store; its history stays |
+| `correct {fact_id, content?, valid_from?, keywords?, expect?}` | it was wrong | the wrong version is never shown as the past; keywords given replace the fact's, otherwise they stay |
 | `revert {fact_id}` | undo the last change, correction or end | the previous version is current again |
 | `merge {fact_id, from, keywords?, expect?, accept_loss?}` | two or more facts say the same thing (0.19.0) | the copies leave the present into the keep; each keeps its history under its own id; refused when a copy says a number, version, host, path or address the keep does not, or only one side says "not" (0.34.0) |
 | `forget {fact_id}` | the user asks to forget it | deleted for good, every version included; only a tombstone without text stays |
@@ -304,6 +304,11 @@ A fact that stops being current is not overwritten. The agent says what happened
   dates: a fact without `valid_from` is known to hold from the day it was recorded, and so is every fact stored
   before 0.8.0.
 - **`history {fact_id}`** lists the versions with their dates, status and source.
+- **A write on what you saw (0.42.0).** `change`, `correct` and `end` take `expect: {"<id>": <version_id>}`,
+  as `merge` does: the write applies only while every named fact is still at that version (`version_id` is in
+  `history`). Otherwise nothing is written and `changed_since` gives each fact's current version id (`null`:
+  forgotten), so a window or agent that read a fact before someone corrected it cannot silently write over the
+  correction. Without `expect` a write is as before.
 - **Source.** Each version records where it was written: via (`tool`, `auto_extract`, `mirror`), platform, chat
   type, chat and thread id, session, and the author of the turn. Chat names are not stored.
 - **Forget means gone.** The fact, its versions, links and orphaned entities are deleted, both search indexes are

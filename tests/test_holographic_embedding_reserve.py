@@ -233,3 +233,29 @@ def test_reserve_settings():
     same = {**ON, "embedding_reserve_url": f"https://{FIRST}/v1/", "embedding_reserve_model": "fake-1",
             "embedding_reserve_key_env": "FIRST_KEY"}
     assert embeddings.reserve_settings_from(same, embeddings.Settings(ON)) is None  # the first model is no reserve
+
+
+def test_reserve_vectors_survive_the_first_models_catch_up(tmp_path, servers, monkeypatch):
+    """fact_embeddings holds one vector per fact, and a vector of another tag there is overwritten by the next catch-up
+    (so 40 OpenAI vectors of a store went when it moved to gemini-embedding-2, 2026-12-10). The reserve's vectors,
+    made while the first model was out, must stay — the same rows, not made again — when the first model is back and
+    makes its own."""
+    servers.down.update({FIRST, SPARE})
+    p = _provider(tmp_path, **WITH_RESERVE)
+    fact, _ = _fill_with_decoy(p)
+    _embedded(p)
+    before = {r[0]: tuple(r[1:]) for r in p._store.read(
+        f"SELECT fact_id, model, text_hash, revision FROM {embeddings.RESERVE_VECTORS}")}
+    assert fact in before and _rows(p, embeddings.VECTORS) == {}
+    servers.down.clear()
+    later = embeddings._now() + 3600  # the first model's pause is over
+    monkeypatch.setattr(embeddings, "_now", lambda: later)
+    servers.requests.clear()
+    _embedded(p)
+    assert FIRST in servers.hosts() and RESERVE not in servers.hosts()  # nothing of the reserve made again
+    first = _rows(p, embeddings.VECTORS)
+    assert fact in first and set(first.values()) == {embeddings.Settings(ON).tag}
+    after = {r[0]: tuple(r[1:]) for r in p._store.read(
+        f"SELECT fact_id, model, text_hash, revision FROM {embeddings.RESERVE_VECTORS}")}
+    assert after == before
+    p.shutdown()

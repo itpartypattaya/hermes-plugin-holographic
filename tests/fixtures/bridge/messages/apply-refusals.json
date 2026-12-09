@@ -82,7 +82,9 @@
      "fact_id": 31,
      "version_id": 40,
      "fingerprint": "f1:4026ee2c88db37beaefb5f60f0246f80760a72da54acd162c957980f5ed6c8d2",
-     "status": "current"
+     "status": "current",
+     "digest": "093f22d8ded33756d15b2b229cb6f90dfbb681e27be58656a7a50efab9a3f50c",
+     "group": []
     }
    },
    "target": {

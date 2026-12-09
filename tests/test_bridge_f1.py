@@ -694,3 +694,17 @@ def test_an_empty_store_has_the_schema_of_the_fixture_and_identify_only_adds_to_
     for kind in ("tables", "indexes", "triggers", "virtual_tables"):
         assert {k: v for k, v in used[kind].items() if k in empty[kind]} == empty[kind]  # nothing it had changed
     assert {k: v for k, v in used["meta"].items() if k != STORE_KEY} == empty["meta"]
+
+
+def test_the_snapshot_of_a_receipt_has_the_fields_of_the_shared_messages(ready):
+    """repeat.then.target and lookup's receipt.target carry what the fixtures show (every *_after of 8.4)."""
+    messages = FIXTURES / "messages"
+    refusals = json.loads((messages / "apply-refusals.json").read_text(encoding="utf-8"))["results"]
+    shown_repeat = next(r for r in refusals if r["result"] == "repeat")["then"]["target"]
+    found = json.loads((messages / "lookup-answer.json").read_text(encoding="utf-8"))["items"]
+    shown_receipt = next(i for i in found if "op_id" in i)["receipt"]["target"]
+    _apply(ready, _add(OP_A))
+    repeat = _apply(ready, _add(OP_A))["then"]["target"]
+    receipt = bridge.lookup(ready.db_path, {"pair": PAIR, "items": [{"op_id": OP_A}]})["items"][0]["receipt"]["target"]
+    assert set(repeat) == set(shown_repeat) == set(receipt) == set(shown_receipt) == {
+        "fact_id", "version_id", "fingerprint", "status", "digest", "group"}

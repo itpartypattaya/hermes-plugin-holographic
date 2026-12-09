@@ -6,7 +6,8 @@ hrr_dim (1024), hrr_weight (0.3), mirror_memory_writes (false), prefetch_min_cov
 prefetch_repeat_turns (6), prefetch_presence_gate (false), prefetch_max_hints (0 = off), graph_expansion (false), recall_indicator (true), recall_source (off | short), cron_writes (true), scope (profile |
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
 embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score, embedding_floor_admits,
-embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds (embeddings.py, README).
+embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds, embedding_fallback_url,
+embedding_fallback_model, embedding_fallback_key_env (a spare endpoint of the same model) (embeddings.py, README).
 Rescoring by a cross-encoder (rerank.py, off by default; one mode — the pool is reordered, admission stays
 with coverage): rerank (off | on), rerank_url, rerank_model, rerank_top_k, rerank_weight, rerank_window,
 rerank_scale, rerank_timeout (README).
@@ -1164,10 +1165,14 @@ class HolographicMemoryProvider(MemoryProvider):
         self._absolute_dates = is_truthy_value(self._config.get("absolute_dates", "on"))
         # Search by meaning (online, off by default): settings and the endpoint, shared by every store opened here.
         self._embedding = embeddings.settings_from(self._config)
-        self._embedder = embeddings.Embedder(self._embedding) if self._embedding else None
+        # embedding_fallback_url adds a spare endpoint of the same model (embeddings.WithSpare)
+        self._embedder = embeddings.embedder_for(self._embedding, self._config) if self._embedding else None
         if self._embedder and self._embedder.unavailable():
             logger.warning("holographic: search by meaning is on but cannot run (%s); words only",
                            self._embedder.unavailable())
+        elif isinstance(self._embedder, embeddings.WithSpare) and self._embedder.spare_unavailable():
+            logger.warning("holographic: the spare embeddings endpoint cannot run (%s)",
+                           self._embedder.spare_unavailable())
         # Second-stage rescoring (offline-safe, off by default): the cross-encoder reorders the candidate pool after
         # the blend. Shared by every store; one synchronous call at recall time, backoff on failure (rerank.py).
         self._rerank = rerank.settings_from(self._config)
@@ -3641,7 +3646,9 @@ class HolographicMemoryProvider(MemoryProvider):
             return "off"
         counts = self._retriever.vector_index(self._embedding.tag).counts(
             allowed=_sendable)
-        return {"status": self._embedder.status(), "model": self._embedding.tag, **counts,
+        spare = ({"spare": self._embedder.spare.settings.tag} if isinstance(self._embedder, embeddings.WithSpare)
+                 else {})
+        return {"status": self._embedder.status(), "model": self._embedding.tag, **spare, **counts,
                 "after_turn": {"seconds": self._catch_up_seconds(), "last_batch": self._embedder.last_batch or "none yet"}}
 
     def _export(self, a: dict) -> str:

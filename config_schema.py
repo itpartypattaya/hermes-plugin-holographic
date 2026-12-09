@@ -33,6 +33,20 @@ CONFIG_SCHEMA = ProviderConfigSchema(
             description="Enter the name of the variable that holds the API key. Set its value in the profile's environment.",
         ),
         ProviderField(
+            "embedding_fallback_url", "Spare embeddings API URL", group=_ADVANCED,
+            description="Asked while the first endpoint cannot answer. It must serve the same model: its vectors are "
+                        "stored with the first endpoint's.",
+        ),
+        ProviderField(
+            "embedding_fallback_model", "Spare endpoint's model name", group=_ADVANCED,
+            description="The same model under the spare endpoint's name (openai/text-embedding-3-small on OpenRouter). "
+                        "Blank: the first endpoint's name.",
+        ),
+        ProviderField(
+            "embedding_fallback_key_env", "Spare endpoint's key variable", group=_ADVANCED,
+            description="The name of the variable that holds the spare endpoint's key. Blank: the first endpoint's.",
+        ),
+        ProviderField(
             "embedding_dimensions", "Vector dimensions", kind=KIND_NUMBER, group=_ADVANCED,
             description="1–65536. Leave blank unless the endpoint supports a requested vector size.",
         ),

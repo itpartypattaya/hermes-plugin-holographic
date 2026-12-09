@@ -1153,6 +1153,30 @@ per address, model, dimension and this label, so when a server starts serving an
 and name, change it and every vector is made again), `embedding_catch_up_seconds` (8, from 2 to 60: how long the
 fact vectors after a turn may take; below).
 
+**A spare endpoint of the same model** (0.46.0). An empty balance, a revoked key or a dead server leaves search by
+meaning on words only until someone fixes it. `embedding_fallback_url` names a second endpoint that serves the *same*
+model, asked while the first cannot answer (no key, or paused after an error); `embedding_fallback_model` is that
+model's name there (blank: the first's), `embedding_fallback_key_env` the variable that holds its key (blank: the
+first's). Every other setting is the first endpoint's.
+
+```yaml
+    embedding_fallback_url: https://openrouter.ai/api/v1
+    embedding_fallback_model: openai/text-embedding-3-small
+    embedding_fallback_key_env: OPENROUTER_API_KEY
+```
+
+The spare's vectors are stored and compared under the first endpoint's model, so nothing is made again when either
+comes back — and for that reason it **must serve the very same model**: OpenRouter's `openai/text-embedding-3-small`
+gave a vector at cosine 0.999999 to OpenAI's own for the same sentence (2026-12-10). A spare of another model would
+mix two vector spaces in one index, and the plugin cannot tell; to move to another model, change `embedding_model`
+(every vector is made again) instead. A message whose vector the first endpoint fails to give is asked of the spare
+at once, so before a reply the wait is at most two requests (2 × `embedding_timeout`; the core gives recall 8 s);
+fact vectors are not sent twice in one turn — the next turn finds the first endpoint paused and sends them to the
+spare. The first endpoint is tried again each time its pause runs out (60 s, doubling to 15 min), as without a spare.
+The log says when the spare takes over and when the first is back; `stats` shows `spare` and a status such as
+`paused after an error (HTTP 429); …; spare endpoint in use`. The texts that would go to the first endpoint go to the
+spare's provider instead (OpenRouter passes them on to OpenAI).
+
 A store that had embeddings from another deployment may carry a column of its own vectors in `facts` (e.g. a
 `facts.embedding` BLOB). Since 0.14.3 no column the plugin did not create reaches a tool result (0.14.2 dropped
 binary values only); nothing reads it either, and `ALTER TABLE facts DROP COLUMN embedding` (SQLite 3.35+) removes

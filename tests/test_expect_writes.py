@@ -127,15 +127,19 @@ def test_a_forgotten_fact_has_no_version(provider):
 
 
 def test_an_ended_fact_resumes_only_from_the_version_seen(provider):
-    """change of an ended fact makes it hold again: the version the agent saw is the ended one."""
+    """change of an ended fact makes it hold again: the version the agent saw is the ended one. With expect it says
+    it read the fact as ended (resume: true, 0.45.0: without it, another window's end was undone silently)."""
     fact_id = _add(provider, "The release deadline is Friday")
     assert _call(provider, action="end", fact_id=fact_id, valid_to="2026-10-12")["status"] == "ended"
     ended = _head(provider, fact_id)
     stale = _call(provider, action="change", fact_id=fact_id, content="The release deadline is Monday",
                   valid_from="2026-10-13", expect={str(fact_id): ended - 1})
     assert stale.get("changed_since") == {str(fact_id): ended}, stale
+    unsaid = _call(provider, action="change", fact_id=fact_id, content="The release deadline is Monday",
+                   valid_from="2026-10-13", expect={str(fact_id): ended})
+    assert "resume" in unsaid.get("error", ""), unsaid
     resumed = _call(provider, action="change", fact_id=fact_id, content="The release deadline is Monday",
-                    valid_from="2026-10-13", expect={str(fact_id): ended})
+                    valid_from="2026-10-13", expect={str(fact_id): ended}, resume=True)
     assert resumed.get("status") == "resumed", resumed
 
 

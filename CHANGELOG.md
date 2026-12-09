@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.45.0 — 2026-12-10
+
+### Changed
+
+- **`expect` no longer lets a stale write undo another window's `end`.** `end` closes the current version in place,
+  so the fact keeps the version id an agent read while it held. A `change` or `revert` with that id, sent after
+  another window ended the fact, brought it back without a word (`resumed`, `reverted`). Now such a write is refused
+  with `ended` (the day it ended), and nothing is written. An agent that read the fact as ended, and whose person
+  said it holds again, repeats the call with `resume: true`. Without `expect`, a `change` of an ended fact resumes it
+  as before. Found by a review of 0.44.0 (Fable, 2026-12-09).
+
 ## 0.44.1 — 2026-12-09
 
 ### Fixed

@@ -292,10 +292,10 @@ A fact that stops being current is not overwritten. The agent says what happened
 
 | action | when | effect |
 |---|---|---|
-| `change {fact_id, content, valid_from?, keywords?, expect?}` | it changed (moved, new job, new price) | the old text becomes a past version of the **same** fact id; the old text's keywords go unless given again (the result names those dropped) |
+| `change {fact_id, content, valid_from?, keywords?, expect?, resume?}` | it changed (moved, new job, new price) | the old text becomes a past version of the **same** fact id; the old text's keywords go unless given again (the result names those dropped) |
 | `end {fact_id, valid_to?, expect?}` | it no longer holds and nothing replaces it | the fact leaves the current store; its history stays |
 | `correct {fact_id, content?, valid_from?, keywords?, expect?}` | it was wrong | the wrong version is never shown as the past; keywords given replace the fact's, otherwise they stay |
-| `revert {fact_id, expect?}` | undo the last change, correction or end | the previous version is current again |
+| `revert {fact_id, expect?, resume?}` | undo the last change, correction or end | the previous version is current again |
 | `merge {fact_id, from, keywords?, expect?, accept_loss?}` | two or more facts say the same thing (0.19.0) | the copies leave the present into the keep; each keeps its history under its own id; refused when a copy says a number, version, host, path or address the keep does not, or only one side says "not" (0.34.0) |
 | `forget {fact_id, expect?}` | the user asks to forget it | deleted for good, every version included; only a tombstone without text stays |
 
@@ -316,8 +316,11 @@ A fact that stops being current is not overwritten. The agent says what happened
   write (`add`, `change`, `correct`, `end`, `revert`, `update`), so the next conditional write needs no `history`
   call. `version` in a write's answer is the n-th text of the fact; `expect` takes `version_id`. Recall's hints in the
   prompt do not carry it (they are paid on every turn). A version is a text and its start: keywords and category
-  change the current version in place, so `expect` does not see another window's keyword edit. A forget with
-  `expect` still rewrites the file (`scrub`), right after the conditional write is committed.
+  change the current version in place, so `expect` does not see another window's keyword edit. `end` closes the
+  version in place too, so its id stays the one read while the fact held: since 0.45.0 a `change` or `revert` with
+  `expect` of a fact that has ended is refused (`ended`) unless it says `resume: true` (the agent read the fact as
+  ended and the person said it holds again). Without `expect`, a `change` of an ended fact resumes it as before. A
+  forget with `expect` still rewrites the file (`scrub`), right after the conditional write is committed.
 - **Source.** Each version records where it was written: via (`tool`, `auto_extract`, `mirror`), platform, chat
   type, chat and thread id, session, and the author of the turn. Chat names are not stored.
 - **Forget means gone.** The fact, its versions, links and orphaned entities are deleted, both search indexes are

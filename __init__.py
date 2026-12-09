@@ -40,7 +40,7 @@ from . import rerank
 from .text import (  # they lived here, and tests import _split_tags from the package
     _KW_MARK, _MAX_KEYWORD_CHARS, _MAX_KEYWORDS, _join_tags, _keywords, _split_tags)
 from .entities import is_wiki_pointer
-from .history import ORIGINS, ChangedSince, DetailsLost, HistoryTooNew, NotFound, NotOwned, parse_day
+from .history import ORIGINS, ChangedSince, DetailsLost, EndedSince, HistoryTooNew, NotFound, NotOwned, parse_day
 from .store import DuplicateContentError, MemoryStore, unusable_names
 from .retrieval import FactRetriever, _warn_once, error_kind
 from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_floor, _fact_problem, _not_a_fact,
@@ -168,6 +168,10 @@ FACT_STORE_SCHEMA = {
                                       "the last write showed; the write happens only "
                                       "while each named fact is still at that version (otherwise nothing is written: "
                                       "changed_since)."},
+            "resume": {"type": "boolean",
+                       "description": "'change' / 'revert' with expect, optional: true only when you read the fact as "
+                                      "ended and the person said it holds again. Without it such a write of a fact "
+                                      "that has ended is refused (ended), since another window may have ended it."},
             "category": {"type": "string", "enum": list(CATEGORIES),
                          "description": "What the fact is about. A write takes only these; search and list also "
                                         "filter by a category an older release stored."},
@@ -2563,6 +2567,12 @@ class HolographicMemoryProvider(MemoryProvider):
             return tool_error(f"Not {verb}: a fact changed since the versions in 'expect' were read; read history "
                               "again and decide anew. Nothing was changed.",
                               changed_since={str(f): v for f, v in exc.current.items()})
+        except EndedSince as exc:  # expect on a fact that has ended, without resume (0.45.0)
+            verb = {"change": "changed", "revert": "reverted", "add": "stored"}.get(args.get("action"), "written")
+            return tool_error(f"Not {verb}: fact #{exc.fact_id} has ended ({exc.valid_to}). If you read it while it "
+                              "held, another window ended it: read history again and decide anew. If you read it "
+                              "as ended and the person said it holds again, repeat the call with resume: true. "
+                              "Nothing was changed.", ended={str(exc.fact_id): exc.valid_to})
         except UnicodeError as exc:  # a ValueError, but its text may hold a piece of a fact
             return self._failed(tool_name, args, exc)
         except (ValueError, RuntimeError) as exc:  # the plugin's own refusals, HistoryUnavailable, HistoryTooNew
@@ -3166,7 +3176,7 @@ class HolographicMemoryProvider(MemoryProvider):
         if stored is None and a.get("tags") is None and a.get("keywords") is None:
             tags = None  # an ended fact resumes with its last version's tags
         dropped = _split_tags(stored)[1] if a.get("keywords") is None else []
-        with self._store.expecting(expect):
+        with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True):
             return self._fact_call(a, lambda fact_id: _dumps(self._with_keyword_report(self._store.change_fact(
                 fact_id, a["content"], valid_from=a.get("valid_from"), category=a.get("category"), tags=tags,
                 entities=self._entities(a), source=self._source("tool", origin=a.get("origin") or None)), a, dropped)),
@@ -3235,7 +3245,7 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _revert(self, a: dict) -> str:
         expect = _expected(a)
-        with self._store.expecting(expect):
+        with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True):
             return self._fact_call(a, lambda fact_id: _dumps(self._store.revert_fact(fact_id, screen=_write_problem)))
 
     def _forget(self, a: dict) -> str:

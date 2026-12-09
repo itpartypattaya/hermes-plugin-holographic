@@ -185,6 +185,16 @@ class HistoryTooNew(RuntimeError):
     to open it (its migration would stamp the schema back and could mis-read new columns); readers still read."""
 
 
+class EndedSince(ValueError):
+    """A conditional write that would bring back a fact which has ended (0.45.0): `end` closes the version in place,
+    so its id is the one the caller may have read while the fact held. Nothing was written; *valid_to*: when it ended.
+    The caller that read it as ended says so with `resume`."""
+
+    def __init__(self, fact_id: int, valid_to):
+        super().__init__(f"fact #{fact_id} has ended ({valid_to})")
+        self.fact_id, self.valid_to = fact_id, valid_to
+
+
 class ChangedSince(ValueError):
     """A conditional write (`expect`: a merge, or a write in expecting()): a named fact's version is not the one the
     caller saw.
@@ -628,14 +638,17 @@ class HistoryMixin:
         return self._stamped({"fact_id": fact_id, "status": "resumed", "version": int(row["seq"])})
 
     @contextlib.contextmanager
-    def expecting(self, expect: dict | None):
+    def expecting(self, expect: dict | None, *, bring_back: int | None = None, resume: bool = False):
         """A conditional write (0.42.0, as holographic-memory issue #2): the writes in the block apply only while each
         fact in *expect* ({fact_id: version_id}, as `history` shows them) is still at that version: its head, the
         current version or the ended one of a fact that left the present (a forgotten fact has none: None). Checked
         in the block's own transaction, which the writes join, so no other process changes a fact between the check
         and the write; ChangedSince (nothing written) otherwise. A text an older release changed in place becomes its
         version first, in a transaction of its own: the caller saw the text before it, and the answer names a version
-        that stays. Without *expect* the block runs as it would without it."""
+        that stays. Without *expect* the block runs as it would without it.
+        *bring_back*: the fact a `change` or `revert` in the block would make hold again if it has ended (0.45.0). When
+        expect names it and its head is an ended version, EndedSince unless *resume*: the id an `end` leaves is the
+        one read while the fact held, so the version check alone let a stale write undo another window's end."""
         if not expect:
             yield
             return
@@ -652,6 +665,10 @@ class HistoryMixin:
                 current[f] = int(head["version_id"]) if head is not None else None
             if any(current[f] != seen[f] for f in seen):
                 raise ChangedSince({f: current[f] for f in seen if current[f] != seen[f]})
+            if bring_back is not None and not resume and int(bring_back) in seen:
+                head = self._head_version(int(bring_back))
+                if head is not None and head["status"] == "ended":
+                    raise EndedSince(int(bring_back), head["valid_to"])
             yield
 
     def end_fact(self, fact_id: int, *, valid_to=None) -> dict:

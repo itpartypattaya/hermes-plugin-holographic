@@ -7,6 +7,7 @@ only ``as_of`` reads."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -184,7 +185,8 @@ class HistoryTooNew(RuntimeError):
 
 
 class ChangedSince(ValueError):
-    """A conditional write (merge with `expect`): a participant's current version is not the one the caller saw.
+    """A conditional write (`expect`: a merge, or a write in expecting()): a named fact's version is not the one the
+    caller saw.
     Nothing was written; *current* maps each named fact to its current version id (None: no current version)."""
 
     def __init__(self, current: dict):
@@ -594,6 +596,33 @@ class HistoryMixin:
                               entities=entities)
         self._drop_confirmations(fact_id)  # they confirmed what it said before it ended
         return {"fact_id": fact_id, "status": "resumed", "version": int(row["seq"])}
+
+    @contextlib.contextmanager
+    def expecting(self, expect: dict | None):
+        """A conditional write (0.42.0, as holographic-memory issue #2): the writes in the block apply only while each
+        fact in *expect* ({fact_id: version_id}, as `history` shows them) is still at that version: its head, the
+        current version or the ended one of a fact that left the present (a forgotten fact has none: None). Checked
+        in the block's own transaction, which the writes join, so no other process changes a fact between the check
+        and the write; ChangedSince (nothing written) otherwise. A text an older release changed in place becomes its
+        version first, in a transaction of its own: the caller saw the text before it, and the answer names a version
+        that stays. Without *expect* the block runs as it would without it."""
+        if not expect:
+            yield
+            return
+        self.require_history()
+        self._require_writer()
+        with self._tx():
+            self._reconcile_history()
+        with self._tx():
+            self._reconcile_history()
+            seen = {int(f): (None if v is None else int(v)) for f, v in expect.items()}
+            current = {}
+            for f in seen:
+                head = self._head_version(f)
+                current[f] = int(head["version_id"]) if head is not None else None
+            if any(current[f] != seen[f] for f in seen):
+                raise ChangedSince({f: current[f] for f in seen if current[f] != seen[f]})
+            yield
 
     def end_fact(self, fact_id: int, *, valid_to=None) -> dict:
         """The fact stopped holding and nothing replaces it: the current version is closed as `ended` and the fact

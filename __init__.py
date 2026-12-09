@@ -162,8 +162,9 @@ FACT_STORE_SCHEMA = {
                                            "the kept fact already says it in other words; the answer lists what "
                                            "was dropped."},
             "expect": {"type": "object", "additionalProperties": {"type": "integer"},
-                       "description": "'merge', optional: {\"<fact_id>\": <version_id>} as 'history' shows them; the "
-                                      "merge happens only while each named fact is still at that version."},
+                       "description": "'merge', 'change', 'correct', 'end', optional: {\"<fact_id>\": <version_id>} as "
+                                      "'history' shows them; the write happens only while each named fact is still "
+                                      "at that version (otherwise nothing is written: changed_since)."},
             "category": {"type": "string", "enum": list(CATEGORIES),
                          "description": "What the fact is about. A write takes only these; search and list also "
                                         "filter by a category an older release stored."},
@@ -632,6 +633,23 @@ def _worded(fact: dict) -> str:
 def _said(a: dict) -> bool:
     """The text of a tool call is the person's own words (origin 'said' or 'confirmed')."""
     return a.get("origin") in ("said", "confirmed")
+
+
+def _expected(a: dict) -> dict | None:
+    """'expect' of a write ({"<fact_id>": <version_id>}) as {fact_id: version_id}; None without one (or an empty
+    one). ValueError for anything else, before anything is written: a list, a key that is not a number, a version
+    that is not an integer, or one fact named twice ("1" and "01": keeping one of the two would drop a condition)."""
+    expect, action = a.get("expect"), a.get("action")
+    if expect is None:
+        return None
+    if not isinstance(expect, dict) or not all(
+            str(k).strip().lstrip("-").isdigit() and isinstance(v, int) and not isinstance(v, bool)
+            for k, v in expect.items()):
+        raise ValueError(f"{action}: 'expect' must be an object {{\"<fact_id>\": <version_id>}}; nothing was changed.")
+    seen = {int(str(k).strip()): v for k, v in expect.items()}
+    if len(seen) != len(expect):
+        raise ValueError(f"{action}: 'expect' names the same fact twice; nothing was changed.")
+    return seen or None
 
 
 class _UnreadConfig(dict):
@@ -2498,8 +2516,10 @@ class HolographicMemoryProvider(MemoryProvider):
         except DuplicateContentError as exc:
             return _dumps({"updated": False, "duplicate_of": exc.fact_id,
                                "reason": "another fact already says exactly this; remove one of them instead"})
-        except ChangedSince as exc:  # a conditional merge: what the caller saw is not what is there (0.19.0)
-            return tool_error("Not merged: a fact changed since the versions in 'expect' were read; read history "
+        except ChangedSince as exc:  # a conditional write: what the caller saw is not what is there (0.19.0, 0.42.0)
+            verb = {"merge": "merged", "change": "changed", "correct": "corrected", "end": "ended"}.get(
+                args.get("action"), "written")
+            return tool_error(f"Not {verb}: a fact changed since the versions in 'expect' were read; read history "
                               "again and decide anew. Nothing was changed.",
                               changed_since={str(f): v for f, v in exc.current.items()})
         except UnicodeError as exc:  # a ValueError, but its text may hold a piece of a fact
@@ -3071,6 +3091,7 @@ class HolographicMemoryProvider(MemoryProvider):
             return tool_error(missing or f"fact #{fact_id} does not exist (it may have been forgotten); nothing was changed.")
 
     def _change(self, a: dict, missing: str = "") -> str:
+        expect = _expected(a)
         problem = _write_problem(a.get("content") or "", _said(a)) or self._label_problem(a)
         if not (a.get("content") or "").strip():
             return tool_error("change needs the new text in 'content'.")
@@ -3087,10 +3108,11 @@ class HolographicMemoryProvider(MemoryProvider):
         if stored is None and a.get("tags") is None and a.get("keywords") is None:
             tags = None  # an ended fact resumes with its last version's tags
         dropped = _split_tags(stored)[1] if a.get("keywords") is None else []
-        return self._fact_call(a, lambda fact_id: _dumps(self._with_keyword_report(self._store.change_fact(
-            fact_id, a["content"], valid_from=a.get("valid_from"), category=a.get("category"), tags=tags,
-            entities=self._entities(a), source=self._source("tool", origin=a.get("origin") or None)), a, dropped)),
-            missing)
+        with self._store.expecting(expect):
+            return self._fact_call(a, lambda fact_id: _dumps(self._with_keyword_report(self._store.change_fact(
+                fact_id, a["content"], valid_from=a.get("valid_from"), category=a.get("category"), tags=tags,
+                entities=self._entities(a), source=self._source("tool", origin=a.get("origin") or None)), a, dropped)),
+                missing)
 
     @staticmethod
     def _with_keyword_report(result: dict, a: dict, dropped: list[str] = ()) -> dict:
@@ -3110,6 +3132,7 @@ class HolographicMemoryProvider(MemoryProvider):
         return {**result, **_keyword_report(a["keywords"])}
 
     def _correct(self, a: dict) -> str:
+        expect = _expected(a)
         if a.get("content") is None and not a.get("valid_from"):
             new_keywords = (f" To set only the keywords: update {{fact_id: {a['fact_id']}, keywords}}."
                             if a.get("keywords") is not None else "")  # H17: the error said nothing of update
@@ -3137,7 +3160,13 @@ class HolographicMemoryProvider(MemoryProvider):
                     result = {**result, "keywords_not_set": "nothing was corrected, so the keywords were not written; "
                                                             f"update {{fact_id: {fact_id}, keywords}} replaces them"}
             return _dumps(result)
-        return self._fact_call(a, run)
+        with self._store.expecting(expect):
+            return self._fact_call(a, run)
+
+    def _end(self, a: dict) -> str:
+        expect = _expected(a)
+        with self._store.expecting(expect):
+            return self._fact_call(a, lambda fact_id: _dumps(self._store.end_fact(fact_id, valid_to=a.get("valid_to"))))
 
     def _forget(self, a: dict) -> str:
         def run(fact_id):
@@ -3168,11 +3197,7 @@ class HolographicMemoryProvider(MemoryProvider):
         problem = self._label_problem(a)
         if problem:
             return tool_error(f"Not merged: {problem}.")
-        expect = a.get("expect")
-        if expect is not None and (not isinstance(expect, dict) or not all(
-                str(k).strip().lstrip("-").isdigit() and isinstance(v, int) and not isinstance(v, bool)
-                for k, v in expect.items())):
-            return tool_error("merge: 'expect' must be an object {\"<fact_id>\": <version_id>}.")
+        expect = _expected(a)
         report: dict = {}
 
         def joined(keep_tags: str, copy_tags: list) -> str | None:
@@ -3564,8 +3589,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 category=a.get("category"), limit=_limit(a), min_trust=float(a.get("min_trust", 0.0)))),
             "update": lambda self, a: self._update(a),
             "change": lambda self, a: self._change(a),
-            "end": lambda self, a: self._fact_call(a, lambda fact_id: _dumps(
-                self._store.end_fact(fact_id, valid_to=a.get("valid_to")))),
+            "end": lambda self, a: self._end(a),
             "correct": lambda self, a: self._correct(a),
             "revert": lambda self, a: self._fact_call(a, lambda fact_id: _dumps(self._store.revert_fact(
                 fact_id, screen=_write_problem))),

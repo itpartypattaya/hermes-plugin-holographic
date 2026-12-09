@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.42.0 — 2026-12-09
+
+### Added
+
+- **`change`, `correct` and `end` take `expect`**, as `merge` has since 0.19.0 (#204). Pass
+  `{"<fact_id>": <version_id>}` with the version ids `history` shows. The write applies only while each named
+  fact is still at that version. Otherwise nothing is written, and `changed_since` gives each fact's current
+  version id (`null` if the fact was forgotten). An agent or window that read a fact before someone corrected it
+  can no longer silently write over the correction. Without `expect`, writes behave as before.
+
+### Changed
+
+- `expect` naming the same fact twice (`"1"` and `"01"`) is now refused, `merge` included. A refused conditional
+  write names its action (`Not changed`, `Not corrected`, `Not ended`) instead of always saying `Not merged`.
+
 ## 0.41.0 — 2026-12-07
 
 ### Added

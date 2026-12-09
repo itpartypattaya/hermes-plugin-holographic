@@ -59,8 +59,8 @@ if "hermes_plugin_holographic" not in sys.modules:  # in tests the package is al
     sys.modules["hermes_plugin_holographic"] = _mod
     _spec.loader.exec_module(_mod)
 
-from hermes_plugin_holographic import HolographicMemoryProvider  # noqa: E402
-from hermes_plugin_holographic import embeddings  # noqa: E402
+from hermes_plugin_holographic import HolographicMemoryProvider, _one_line  # noqa: E402
+from hermes_plugin_holographic import embeddings, rerank  # noqa: E402
 
 WORDS = "words"
 TOP = 5
@@ -145,8 +145,9 @@ def copy_store(src: Path, dst: Path) -> None:
         source.close()
 
 
-def _blocks(block: str | None) -> tuple[list[int], list[int]]:
-    """(fact ids offered, in order; those offered by meaning) of a prefetch block ("- #<id> [trust] text ...")."""
+def _blocks(block: str | None, contents: dict[int, str]) -> tuple[list[int], list[int]]:
+    """(fact ids offered, in order; those offered by meaning) of a prefetch block ("- #<id> [trust] text (by meaning)
+    ..."). The mark is looked for after the fact's own text (*contents*: the copy's), which may say "(by meaning)"."""
     ids, meaning = [], []
     for line in (block or "").splitlines()[1:]:
         if not line.startswith("- #"):
@@ -156,7 +157,9 @@ def _blocks(block: str | None) -> tuple[list[int], list[int]]:
         except ValueError:
             continue
         ids.append(fact_id)
-        if " (by meaning)" in line:
+        _, _, rest = line.partition("] ")
+        text = _one_line(contents.get(fact_id, ""))
+        if " (by meaning)" in (rest[len(text):] if text and rest.startswith(text) else rest):
             meaning.append(fact_id)
     return ids, meaning
 
@@ -183,10 +186,12 @@ def catch_up(config: dict, recorder: _Recorder, host: str) -> dict:
             stats = _meaning_stats(p)
             if not isinstance(stats, dict) or stats.get("waiting", 0) == 0:
                 break
-            stalled = stalled + 1 if stats.get("facts_with_vector") == made else 0
+            # progress: a vector made, or a text the endpoint refused set aside (the next round sends the older facts)
+            done = (stats.get("facts_with_vector") or 0) + (stats.get("refused_by_endpoint") or 0)
+            stalled = stalled + 1 if done == made else 0
             if stalled >= _STALL:
                 break
-            made = stats.get("facts_with_vector")
+            made = done
             p._catch_up_vectors()  # what the core runs after every turn, without the turn's extraction
         stats = _meaning_stats(p)
     finally:
@@ -198,7 +203,7 @@ def catch_up(config: dict, recorder: _Recorder, host: str) -> dict:
             "status": stats.get("status")}
 
 
-def ask(config: dict, questions: list[dict], name: str) -> dict:
+def ask(config: dict, questions: list[dict], name: str, contents: dict[int, str]) -> dict:
     """Every question through prefetch, each as the first turn of a session of its own."""
     p = _provider(config, f"compare-{name}")
     out = {"hit5": 0, "hit1": 0, "expected": 0, "meaning_right": 0, "meaning_wrong": 0, "noise": 0, "chit": 0,
@@ -209,7 +214,7 @@ def ask(config: dict, questions: list[dict], name: str) -> dict:
             started = time.perf_counter()
             block = p.prefetch(q["q"])
             out["ms"].append((time.perf_counter() - started) * 1000)
-            offered, meaning = _blocks(block)
+            offered, meaning = _blocks(block, contents)
             top, expect = offered[:TOP], set(q.get("expect") or [])
             if expect:
                 out["expected"] += 1
@@ -268,8 +273,10 @@ def _base_config(path: Path | None, sets: list[str]) -> dict:
         if not sep:
             raise SystemExit(f"--set {item}: expected key=value")
         config[key.strip()] = value.strip()
-    # the candidates decide everything about search by meaning; the database is the copy
-    return {k: v for k, v in config.items() if k != "db_path" and k != "embeddings" and not k.startswith("embedding_")}
+    # the candidates decide everything about search by meaning; the database is the copy, read as one store (a scope
+    # per user, chat or thread would open none here: no one is talking)
+    return {k: v for k, v in config.items()
+            if k not in ("db_path", "embeddings", "scope") and not k.startswith("embedding_")}
 
 
 def _table(results: dict, catch: dict) -> list[str]:
@@ -314,8 +321,15 @@ def main(argv: list[str] | None = None) -> int:
     questions = load_questions(args.questions)
     if args.env_file:
         _env_file(args.env_file, {c[3] for c in args.candidate})
+    if args.json and (args.json.resolve() == args.db.resolve()
+                      or (args.json.exists() and os.path.samefile(args.json, args.db))):
+        raise SystemExit("--json names the store itself: it would be overwritten")
     base = _base_config(args.config, args.set)
-    hosts = sorted({urllib.parse.urlsplit(c[1]).hostname or c[1] for c in args.candidate})
+    hosts = {urllib.parse.urlsplit(c[1]).hostname or c[1] for c in args.candidate}
+    reranker = rerank.settings_from(base)  # a reranker gets each question and the facts it reorders
+    if reranker is not None:
+        hosts.add(urllib.parse.urlsplit(reranker.url).hostname or reranker.url)
+    hosts = sorted(hosts)
     if hosts and not args.yes:
         print(f"The texts of the facts in {args.db} and of {len(questions)} questions would go to: {', '.join(hosts)}."
               " Run again with --yes to send them.", file=sys.stderr)
@@ -333,7 +347,9 @@ def main(argv: list[str] | None = None) -> int:
             snapshot = Path(tmp) / "snapshot.db"
             copy_store(args.db, snapshot)
             with contextlib.closing(sqlite3.connect(snapshot)) as con:
-                facts = {r[0] for r in con.execute("SELECT fact_id FROM facts")}
+                # the texts stay in memory, to tell the "(by meaning)" mark from a fact that says it; never printed
+                contents = dict(con.execute("SELECT fact_id, content FROM facts"))
+                facts = set(contents)
                 with contextlib.suppress(sqlite3.OperationalError):  # the size the store's HRR vectors were made at:
                     # another one would re-encode them all in each copy, and recall would not be the store's own
                     stored_dim = con.execute("SELECT value FROM meta WHERE key = 'hrr_dim'").fetchone()
@@ -357,7 +373,7 @@ def main(argv: list[str] | None = None) -> int:
                     config.update({"embeddings": "on", "embedding_url": url, "embedding_model": model,
                                    "embedding_key_env": key_env, "embedding_catch_up_seconds": 60})
                     catch[name] = catch_up(config, recorder, urllib.parse.urlsplit(url).hostname or "?")
-                results[name] = ask(config, questions, name)
+                results[name] = ask(config, questions, name, contents)
                 print(f"{name}: done", file=sys.stderr, flush=True)
     finally:
         embeddings._OPENER = recorder.inner

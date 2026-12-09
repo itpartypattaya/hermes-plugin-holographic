@@ -259,3 +259,31 @@ def test_reserve_vectors_survive_the_first_models_catch_up(tmp_path, servers, mo
         f"SELECT fact_id, model, text_hash, revision FROM {embeddings.RESERVE_VECTORS}")}
     assert after == before
     p.shutdown()
+
+
+# 0.47.1 — review of 0.47.0 (Codex, 2026-12-10)
+
+
+def test_spare_in_use_is_not_called_reserve_in_use(tmp_path, servers):
+    """With the first endpoint down but its spare answering, the first model still serves recall: stats must say the
+    spare is in use, not the reserve."""
+    p = _provider(tmp_path, **WITH_RESERVE)
+    _fill_with_decoy(p)
+    _embedded(p)
+    servers.down.add(FIRST)
+    p.prefetch("what is the weather in town today")
+    status = json.loads(p.handle_tool_call("fact_store", {"action": "stats"}))["search_by_meaning"]["status"]
+    assert "spare endpoint in use" in status and "reserve model" not in status
+    p.shutdown()
+
+
+def test_a_slow_first_model_does_not_take_the_reserves_turn(tmp_path, servers, monkeypatch):
+    """The first model's measured speed lets not even one fact fit in what is left of the turn: the reserve, another
+    endpoint, still gets its turn instead of the whole catch-up ending."""
+    p = _provider(tmp_path, **WITH_RESERVE)
+    fact, _ = _fill_with_decoy(p)
+    monkeypatch.setattr(p._embedder, "fact_batch", lambda *a, **k: 0)
+    p.sync_turn("x", "y")
+    assert _rows(p, embeddings.VECTORS) == {}
+    assert fact in _rows(p, embeddings.RESERVE_VECTORS)
+    p.shutdown()

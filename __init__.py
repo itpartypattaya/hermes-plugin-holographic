@@ -7,7 +7,8 @@ prefetch_repeat_turns (6), prefetch_presence_gate (false), prefetch_max_hints (0
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
 embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score, embedding_floor_admits,
 embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds, embedding_fallback_url,
-embedding_fallback_model, embedding_fallback_key_env (a spare endpoint of the same model) (embeddings.py, README).
+embedding_fallback_model, embedding_fallback_key_env (a spare endpoint of the same model), embedding_reserve_url,
+embedding_reserve_model, embedding_reserve_key_env (a reserve model with vectors of its own) (embeddings.py, README).
 Rescoring by a cross-encoder (rerank.py, off by default; one mode — the pool is reordered, admission stays
 with coverage): rerank (off | on), rerank_url, rerank_model, rerank_top_k, rerank_weight, rerank_window,
 rerank_scale, rerank_timeout (README).
@@ -1167,12 +1168,22 @@ class HolographicMemoryProvider(MemoryProvider):
         self._embedding = embeddings.settings_from(self._config)
         # embedding_fallback_url adds a spare endpoint of the same model (embeddings.WithSpare)
         self._embedder = embeddings.embedder_for(self._embedding, self._config) if self._embedding else None
+        # embedding_reserve_url adds a reserve model of another vector space, with fact vectors of its own (0.47.0)
+        self._reserve_embedding = embeddings.reserve_settings_from(self._config, self._embedding)
+        self._reserve = embeddings.Embedder(self._reserve_embedding) if self._reserve_embedding else None
         if self._embedder and self._embedder.unavailable():
-            logger.warning("holographic: search by meaning is on but cannot run (%s); words only",
-                           self._embedder.unavailable())
+            if self._reserve is not None and not self._reserve.unavailable():
+                logger.warning("holographic: the first embeddings model cannot run (%s); its reserve model is used",
+                               self._embedder.unavailable())
+            else:
+                logger.warning("holographic: search by meaning is on but cannot run (%s); words only",
+                               self._embedder.unavailable()
+                               + (f"; reserve model: {self._reserve.unavailable()}" if self._reserve else ""))
         elif isinstance(self._embedder, embeddings.WithSpare) and self._embedder.spare_unavailable():
             logger.warning("holographic: the spare embeddings endpoint cannot run (%s)",
                            self._embedder.spare_unavailable())
+        if self._reserve is not None and self._reserve.unavailable() and not self._embedder.unavailable():
+            logger.warning("holographic: the reserve embeddings model cannot run (%s)", self._reserve.unavailable())
         # Second-stage rescoring (offline-safe, off by default): the cross-encoder reorders the candidate pool after
         # the blend. Shared by every store; one synchronous call at recall time, backoff on failure (rerank.py).
         self._rerank = rerank.settings_from(self._config)
@@ -1587,11 +1598,19 @@ class HolographicMemoryProvider(MemoryProvider):
         retriever.graph_expansion = self._graph_expansion
         if self._embedding is None and self._tool_writable:  # off: no vector of an outside model stays in the file
             try:
-                dropped = store.drop_vectors()
+                dropped = store.drop_vectors() + store.drop_vectors(embeddings.RESERVE_VECTORS)
                 if dropped:
                     logger.info("holographic: search by meaning is off; deleted %d stored vectors from %s", dropped,
                                 db_path)
             except Exception as exc:  # noqa: BLE001 - the next writer open tries again; said, since the person expects them gone
+                _warn_once("could not delete stored vectors", exc)
+        elif self._reserve_embedding is None and self._tool_writable:  # no reserve model (any more): nor its vectors
+            try:
+                dropped = store.drop_vectors(embeddings.RESERVE_VECTORS)
+                if dropped:
+                    logger.info("holographic: no reserve embeddings model; deleted its %d stored vectors from %s",
+                                dropped, db_path)
+            except Exception as exc:  # noqa: BLE001 - as above
                 _warn_once("could not delete stored vectors", exc)
         if self._tool_writable:  # journal retention also with experience off: old outcome text does not stay (0.20.2)
             try:
@@ -1961,8 +1980,7 @@ class HolographicMemoryProvider(MemoryProvider):
             asked: list[int] = []  # one question a turn: the closest fact that needs the check, inside the time budget
 
             def confirmed(fact: dict) -> bool:
-                if check is None or meaning.standout(fact["fact_id"], embeddings.RECALL_MARGIN,
-                                                     self._embedding.min_score):
+                if check is None or meaning.standout(fact["fact_id"], embeddings.RECALL_MARGIN, self._floor(meaning)):
                     return True
                 if asked:
                     return False
@@ -1974,7 +1992,7 @@ class HolographicMemoryProvider(MemoryProvider):
             for fact in self._retriever.by_meaning(meaning, exclude=have, min_trust=self._min_trust,
                                                    limit=meaning_limit,
                                                    margin=margin,
-                                                   min_score=self._embedding.min_score):
+                                                   min_score=self._floor(meaning)):
                 if len(by_meaning) >= self._embedding.recall_facts:
                     break
                 if not (self._not_recent(key, fact, turn) and self._recallable(fact)
@@ -2221,15 +2239,31 @@ class HolographicMemoryProvider(MemoryProvider):
                 or not embeddings.worth_asking(query, before_turn=before_turn):
             return None
         try:
-            tag = self._embedding.tag
-            if not self._retriever.vector_index(tag).ready() or not self._embedder.usable():  # no vector, no numpy
+            settings, embedder, table = self._embedding, self._embedder, embeddings.VECTORS
+            if self._reserve is not None and not self._embedder.usable():
+                # Neither endpoint of the first model can answer (no key, or paused): the reserve model gives the
+                # message's vector, and it meets the reserve's own fact vectors only — another space (0.47.0).
+                # Asked only then: a first endpoint that fails on this very message is paused for the next one, so the
+                # reply waits for no third request.
+                settings, embedder, table = self._reserve_embedding, self._reserve, embeddings.RESERVE_VECTORS
+            tag = settings.tag
+            if not self._retriever.vector_index(tag, table).ready() or not embedder.usable():  # no vector, no numpy
                 return None
-            vector = self._embedder.query(query)
-            return self._retriever.meaning(vector, tag, self._embedding.weight, self._embedding.floor_admits) \
-                if vector is not None else None
+            vector = embedder.query(query)
+            return self._retriever.meaning(vector, tag, settings.weight, settings.floor_admits, settings.min_score,
+                                           table) if vector is not None else None
         except Exception as exc:  # noqa: BLE001 - never takes recall down; the endpoint's own failures are said by the Embedder
             _warn_once("search by meaning skipped", exc)
             return None
+
+    def _floor(self, meaning) -> float | None:
+        """embedding_min_score of the model whose similarities *meaning* holds: the reserve's own (none), or the first
+        model's when the meaning does not say (embeddings.FIRST_MODEL_FLOOR, or no such attribute: a closeness made
+        elsewhere, before 0.47.0's floor travelled with it)."""
+        floor = getattr(meaning, "min_score", embeddings.FIRST_MODEL_FLOOR)
+        if floor is embeddings.FIRST_MODEL_FLOOR:
+            return self._embedding.min_score if self._embedding is not None else None
+        return floor
 
     def _catch_up_vectors(self) -> None:
         """Vectors for the active store's facts that have none, or whose text changed since theirs was made: after a
@@ -2251,52 +2285,70 @@ class HolographicMemoryProvider(MemoryProvider):
             if not self._tool_writable or not self._store or not self._retriever:
                 return
             store, tag = self._store, self._embedding.tag
-            index = self._retriever.vector_index(tag)
+            # The first model's vectors, then the reserve model's (0.47.0) in what is left of the same budget: each
+            # into its own table, under its own tag. The reserve gets the whole budget while the first model's
+            # endpoints cannot answer, and what the first model's catch-up leaves otherwise.
+            spaces = [(self._embedder, self._retriever.vector_index(tag), tag, embeddings.VECTORS)]
+            if self._reserve is not None:
+                reserve_tag = self._reserve_embedding.tag
+                spaces.append((self._reserve, self._retriever.vector_index(reserve_tag, embeddings.RESERVE_VECTORS),
+                               reserve_tag, embeddings.RESERVE_VECTORS))
         finally:
             self._op_lock.release()
         try:
-            # A batch the endpoint refused as input goes again in halves, so the others get their vectors and the
-            # text it refuses is found and set aside (review 2026-11-17, H8); what is left of them waits for a turn.
-            halves: list = []
-            for turn_request in range(_CATCH_UP_REQUESTS):
-                if not self._embedder.usable() or not self._locked_until(deadline):
-                    return
-                try:  # may wait for a prefetch: the budget is checked after it
-                    if not self._open_here(store):
+            requests = iter(range(_CATCH_UP_REQUESTS))  # shared by both models: one turn's cap
+            for embedder, index, tag, table in spaces:
+                # A batch the endpoint refused as input goes again in halves, so the others get their vectors and the
+                # text it refuses is found and set aside (review 2026-11-17, H8); what is left of them waits for a turn.
+                halves: list = []
+                first = None
+                for turn_request in requests:
+                    if not embedder.usable():  # this model's endpoints cannot answer: the next model's turn
+                        break
+                    if not self._locked_until(deadline):
                         return
-                    todo = halves.pop(0) if halves else index.pending(embeddings.BATCH, allowed=_sendable)
-                finally:
-                    self._op_lock.release()
-                left = deadline - time.monotonic() - _CATCH_UP_RESERVE
-                if not todo or left < embeddings.MIN_REQUEST_SECONDS:
-                    return
-                # A fair test of the server: the turn's first request, with most of the budget (a wait for the
-                # provider lock may have taken the rest; review 0.16.3)
-                fair = turn_request == 0 and left >= 0.8 * (budget - _CATCH_UP_RESERVE)
-                todo = todo[:self._embedder.fact_batch([len(text) for _, text, _ in todo], left, probe=fair)]
-                if not todo:  # not even one fact fits in what is left: the next turn goes on
-                    return
-                vectors = self._embedder.embed_facts([text for _, text, _ in todo], budget=left, decisive=fair)
-                if vectors is embeddings.REFUSED and len(todo) > 1:
-                    halves[:0] = [todo[:len(todo) // 2], todo[len(todo) // 2:]]
-                    continue
-                if vectors is None or not self._locked_until(deadline):
-                    return
-                try:
-                    if not self._open_here(store):
+                    try:  # may wait for a prefetch: the budget is checked after it
+                        if not self._open_here(store):
+                            return
+                        todo = halves.pop(0) if halves else index.pending(embeddings.BATCH, allowed=_sendable)
+                    finally:
+                        self._op_lock.release()
+                    left = deadline - time.monotonic() - _CATCH_UP_RESERVE
+                    if left < embeddings.MIN_REQUEST_SECONDS:
                         return
-                    if vectors is embeddings.REFUSED:  # an empty vector of its present text: not sent until it changes
-                        logger.warning("holographic: fact #%s gets no vector: %s", todo[0][0],
-                                       self._embedder.last_batch)
-                        store.put_vectors(tag, [(todo[0][0], todo[0][2], b"")])
+                    if not todo:  # this model is done: the next one
+                        break
+                    # A fair test of the server: this model's first request of the turn, with most of the budget (a
+                    # wait for the provider lock, or the first model's requests, may have taken the rest; review 0.16.3)
+                    first = turn_request if first is None else first
+                    fair = turn_request == first and left >= 0.8 * (budget - _CATCH_UP_RESERVE)
+                    todo = todo[:embedder.fact_batch([len(text) for _, text, _ in todo], left, probe=fair)]
+                    if not todo:  # not even one fact fits in what is left: the next turn goes on
+                        return
+                    vectors = embedder.embed_facts([text for _, text, _ in todo], budget=left, decisive=fair)
+                    if vectors is embeddings.REFUSED and len(todo) > 1:
+                        halves[:0] = [todo[:len(todo) // 2], todo[len(todo) // 2:]]
                         continue
-                    written = store.put_vectors(tag, [(fact_id, digest, embeddings.to_blob(vector))
-                                                      for (fact_id, _, digest), vector in zip(todo, vectors)])
-                    if logger.isEnabledFor(logging.DEBUG):
-                        logger.debug("holographic: embed: %d of %d fact vector(s) written: %s", written, len(todo),
-                                     _trace_ids(fact_id for fact_id, _, _ in todo))
-                finally:
-                    self._op_lock.release()
+                    if vectors is None:  # failed (logged, paused): the next model's turn
+                        break
+                    if not self._locked_until(deadline):
+                        return
+                    try:
+                        if not self._open_here(store):
+                            return
+                        if vectors is embeddings.REFUSED:  # an empty vector of its present text: not sent until it changes
+                            logger.warning("holographic: fact #%s gets no vector: %s", todo[0][0], embedder.last_batch)
+                            store.put_vectors(tag, [(todo[0][0], todo[0][2], b"")], table)
+                            continue
+                        written = store.put_vectors(tag, [(fact_id, digest, embeddings.to_blob(vector))
+                                                          for (fact_id, _, digest), vector in zip(todo, vectors)],
+                                                    table)
+                        if logger.isEnabledFor(logging.DEBUG):
+                            logger.debug("holographic: embed: %d of %d fact vector(s) written%s: %s", written, len(todo),
+                                         "" if table == embeddings.VECTORS else " (reserve model)",
+                                         _trace_ids(fact_id for fact_id, _, _ in todo))
+                    finally:
+                        self._op_lock.release()
         except Exception as exc:  # noqa: BLE001 - a busy file, a broken connection: the next turn goes on
             _warn_once("making fact vectors stopped", exc)
 
@@ -3443,19 +3495,18 @@ class HolographicMemoryProvider(MemoryProvider):
                     results, words = reordered, list(reordered)
             except Exception as exc:  # noqa: BLE001 - as in _unified_stream: the results stay, the failure is counted
                 self._rescorer.note_failure(f"search: {error_kind(exc)}")
-        min_score = self._embedding.min_score if self._embedding is not None else None
         if meaning is not None and len(results) < limit:  # by meaning: after every fact that holds the words
             for fact in self._retriever.by_meaning(meaning, exclude={f["fact_id"] for f in results},
                                                    category=a.get("category"), min_trust=self._trust_floor(a),
                                                    limit=limit - len(results), margin=embeddings.SEARCH_MARGIN,
-                                                   min_score=min_score):
+                                                   min_score=self._floor(meaning)):
                 fact["match"] = "meaning"
                 results.append(fact)
         if meaning is not None and words:  # closer in meaning than anything the words found: shown too (0.14.4)
             for fact in self._retriever.beyond_words(meaning, a["query"], words, exclude={f["fact_id"] for f in results},
                                                      category=a.get("category"), min_trust=self._trust_floor(a),
                                                      k=embeddings.SEARCH_TOP_K, beat=embeddings.SEARCH_BEAT_WORDS,
-                                                     z_min=embeddings.SEARCH_Z_FLOOR, min_score=min_score):
+                                                     z_min=embeddings.SEARCH_Z_FLOOR, min_score=self._floor(meaning)):
                 fact["match"] = "meaning"
                 results.append(fact)
         if meaning is not None and logger.isEnabledFor(logging.DEBUG):  # stage trace: ids only, no fact text
@@ -3648,7 +3699,17 @@ class HolographicMemoryProvider(MemoryProvider):
             allowed=_sendable)
         spare = ({"spare": self._embedder.spare.settings.tag} if isinstance(self._embedder, embeddings.WithSpare)
                  else {})
-        return {"status": self._embedder.status(), "model": self._embedding.tag, **spare, **counts,
+        status, reserve = self._embedder.status(), {}
+        if self._reserve is not None:  # 0.47.0: the reserve model, its own vectors counted apart
+            reserve_status = self._reserve.status()
+            if status != "ready":
+                status += f"; reserve model {'in use' if reserve_status == 'ready' else reserve_status}"
+            reserve = {"reserve": {
+                "model": self._reserve_embedding.tag, "status": reserve_status,
+                **self._retriever.vector_index(self._reserve_embedding.tag, embeddings.RESERVE_VECTORS).counts(
+                    allowed=_sendable),
+                "last_batch": self._reserve.last_batch or "none yet"}}
+        return {"status": status, "model": self._embedding.tag, **spare, **counts, **reserve,
                 "after_turn": {"seconds": self._catch_up_seconds(), "last_batch": self._embedder.last_batch or "none yet"}}
 
     def _export(self, a: dict) -> str:

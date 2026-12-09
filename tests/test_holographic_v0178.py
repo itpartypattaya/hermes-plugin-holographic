@@ -255,7 +255,7 @@ def no_network(monkeypatch):
 
 def test_search_by_meaning_that_fails_here_is_warned(tmp_path, monkeypatch, caplog, no_network):
     p = _provider(tmp_path, **ON)
-    monkeypatch.setattr(p._retriever, "vector_index", lambda tag: _Broken())
+    monkeypatch.setattr(p._retriever, "vector_index", lambda tag, table=embeddings.VECTORS: _Broken())
     with caplog.at_level(logging.WARNING):
         assert p._meaning_of("what tea does Masha like in the morning", before_turn=False) is None
     assert "search by meaning skipped (OperationalError (SQLITE_ERROR))" in caplog.text and "4821" not in caplog.text
@@ -264,7 +264,7 @@ def test_search_by_meaning_that_fails_here_is_warned(tmp_path, monkeypatch, capl
 
 def test_fact_vectors_that_stop_here_are_warned(tmp_path, monkeypatch, caplog, no_network):
     p = _provider(tmp_path, **ON)
-    monkeypatch.setattr(p._retriever, "vector_index", lambda tag: _Broken())
+    monkeypatch.setattr(p._retriever, "vector_index", lambda tag, table=embeddings.VECTORS: _Broken())
     with caplog.at_level(logging.WARNING):
         p._catch_up_vectors()
     assert "making fact vectors stopped (OperationalError (SQLITE_ERROR))" in caplog.text and "4821" not in caplog.text

@@ -47,6 +47,19 @@ CONFIG_SCHEMA = ProviderConfigSchema(
             description="The name of the variable that holds the spare endpoint's key. Blank: the first endpoint's.",
         ),
         ProviderField(
+            "embedding_reserve_url", "Reserve model's API URL", group=_ADVANCED,
+            description="Another model, asked while neither endpoint of the first one can answer. Its fact vectors are "
+                        "kept apart and made after turns too.",
+        ),
+        ProviderField(
+            "embedding_reserve_model", "Reserve model's name", group=_ADVANCED,
+            description="The reserve model (text-embedding-3-small on OpenAI). Blank: text-embedding-3-small.",
+        ),
+        ProviderField(
+            "embedding_reserve_key_env", "Reserve model's key variable", group=_ADVANCED,
+            description="The name of the variable that holds the reserve endpoint's key. Blank: OPENAI_API_KEY.",
+        ),
+        ProviderField(
             "embedding_dimensions", "Vector dimensions", kind=KIND_NUMBER, group=_ADVANCED,
             description="1–65536. Leave blank unless the endpoint supports a requested vector size.",
         ),

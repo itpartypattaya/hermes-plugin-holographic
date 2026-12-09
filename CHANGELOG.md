@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.47.1 — 2026-12-10
+
+### Fixed
+
+Found by a review of 0.47.0 (Codex, 2026-12-10).
+
+- **A slow first model no longer takes the reserve's turn.** When not even one fact fitted in what was left of the
+  after-turn budget at the first model's measured speed, the whole catch-up ended, and the reserve (another endpoint)
+  got nothing that turn. Now the reserve gets its turn. Without a reserve nothing changes.
+- **`stats` no longer says `reserve model in use` while the first model's spare endpoint serves recall.** The note is
+  added only when neither endpoint of the first model can answer.
+- `tools/compare_embeddings.py`:
+  - `--json` naming the store itself is refused (it would have overwritten the database with the results);
+  - a reranker in `--config` counts as a place the texts go: its host is named, and the run needs `--yes`, also with
+    words only;
+  - `scope` from the settings is ignored: a per-user, chat or thread scope opened no store in the copy, so words
+    only scored nothing and a candidate crashed;
+  - the catch-up counts texts the endpoint refused as progress: it stopped after three rounds that only set them
+    aside, leaving older facts without a vector (false misses);
+  - a fact whose own text says "(by meaning)" is no longer counted as a find by meaning.
+
 ## 0.47.0 — 2026-12-10
 
 ### Added

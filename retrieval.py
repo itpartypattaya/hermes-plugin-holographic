@@ -16,7 +16,7 @@ from . import holographic as hrr
 from .entities import _MAX_COUNTED_IDS
 from .graph import GRAPH_MAX_ENTITY_DEGREE, GRAPH_NEIGHBOUR_CAP
 from . import text as _text
-from .embeddings import Meaning, VectorIndex
+from .embeddings import FIRST_MODEL_FLOOR, VECTORS, Meaning, VectorIndex
 from .history import CLOSED, error_kind, version_state
 from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_chars, contrastive, negators,
                    content_keys, content_stems, gram_coverage, is_chinese, is_greeting, is_sea, name_forms, name_lemmas,
@@ -246,7 +246,9 @@ class FactRetriever:
         self._current = _Corpus("facts", (), "facts_fts", "fact_id", {})
         self._version_cache: dict[int, tuple[str, object]] = {}
         self._glued_cache: tuple | None = None  # (facts_version, _glued_rows of the current facts)
-        self._vectors: VectorIndex | None = None  # search by meaning, built on first use
+        # search by meaning, built on first use: one index per (table, model) in use — the first model's, and the
+        # reserve model's when one is set (0.47.0)
+        self._vectors: dict[tuple[str, str], VectorIndex] = {}
         # prefetch_clause_coverage (an experiment, off by default): relevant() gives a fact it left out a second look
         # against each of a message's two questions (_clause_rescue)
         self.clause_coverage = False
@@ -704,17 +706,21 @@ class FactRetriever:
 
     # -- search by meaning (embeddings.py; optional, online) -----------------------------------------------------
 
-    def vector_index(self, tag: str) -> VectorIndex:
-        """This store's vectors of model *tag* (one index, kept between queries)."""
-        if self._vectors is None or self._vectors.tag != tag:
-            self._vectors = VectorIndex(self.store, tag)
-        return self._vectors
+    def vector_index(self, tag: str, table: str = VECTORS) -> VectorIndex:
+        """This store's vectors of model *tag* in *table* (an index per table, kept between queries)."""
+        index = self._vectors.get((table, tag))
+        if index is None:
+            # another model in this table (the config changed): its old index goes
+            self._vectors = {key: kept for key, kept in self._vectors.items() if key[0] != table}
+            index = self._vectors[(table, tag)] = VectorIndex(self.store, tag, table)
+        return index
 
-    def meaning(self, vector, tag: str, weight: float, floor_admits: bool = False) -> Meaning | None:
-        """Closeness of every current fact with a vector of *tag* to a message whose vector is *vector*; None when no
-        fact has one of that size yet."""
-        ids, matrix, hashes = self.vector_index(tag).matrix_with_hashes(int(vector.shape[0]))
-        return Meaning(ids, matrix @ vector, weight, hashes, floor_admits) if ids else None
+    def meaning(self, vector, tag: str, weight: float, floor_admits: bool = False, min_score=FIRST_MODEL_FLOOR,
+                table: str = VECTORS) -> Meaning | None:
+        """Closeness of every current fact with a vector of *tag* in *table* to a message whose vector is *vector* — a
+        vector of that same model; None when no fact has one of that size yet."""
+        ids, matrix, hashes = self.vector_index(tag, table).matrix_with_hashes(int(vector.shape[0]))
+        return Meaning(ids, matrix @ vector, weight, hashes, floor_admits, min_score) if ids else None
 
     @staticmethod
     def matched_words(query: str, content: str) -> list[str]:
@@ -839,8 +845,8 @@ class FactRetriever:
         """Forget what this retriever holds of a fact: its analysed text, every version's, and its vector (forget)."""
         self._current.cache.pop(fact_id, None)
         self._version_cache.clear()
-        if self._vectors is not None:
-            self._vectors.drop(fact_id)
+        for index in self._vectors.values():
+            index.drop(fact_id)
 
     def probe(self, entity: str, category: str | None = None, limit: int = 10, min_trust: float = 0.3) -> list[dict]:
         """Every fact linked to the entity (exact, by the entity index; name or alias, any letter case), most trusted

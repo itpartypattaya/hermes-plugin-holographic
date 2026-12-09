@@ -32,6 +32,10 @@ def test_desktop_schema_matches_runtime_and_cli_defaults(_isolated_hermes_home):
         "embedding_fallback_url": "",
         "embedding_fallback_model": "",
         "embedding_fallback_key_env": "",
+        # 0.47.0: a reserve model with vectors of its own; blank — none (reserve_settings_from)
+        "embedding_reserve_url": "",
+        "embedding_reserve_model": "",
+        "embedding_reserve_key_env": "",
         "embedding_dimensions": "" if defaults.dimensions is None else str(defaults.dimensions),
         "embedding_timeout": str(defaults.timeout),
         "embedding_min_score": "" if defaults.min_score is None else str(defaults.min_score),

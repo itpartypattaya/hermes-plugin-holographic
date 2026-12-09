@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.47.0 — 2026-12-10
+
+### Added
+
+- **A reserve model with vectors of its own** — `embedding_reserve_url`, `embedding_reserve_model`,
+  `embedding_reserve_key_env`. The spare endpoint of 0.46.0 must serve the same model; when both endpoints of that
+  model are out, search by meaning still fell back to words. Now a third level can be another model (for example
+  OpenAI `text-embedding-3-small` behind Google `gemini-embedding-2` and its OpenRouter spare). Its vectors live in
+  another space, so the plugin keeps a second set of fact vectors, under the reserve's own tag in a table of their own
+  (`fact_embeddings_reserve`); the first model's vectors are never overwritten. After each turn the fact vectors are
+  made for both models in the one `embedding_catch_up_seconds` budget, the first model first; no reply waits for them.
+  Before a turn the reserve is asked only while neither endpoint of the first model can answer (no key, or paused),
+  and its vector is compared with the reserve's fact vectors only. The reserve shares the request settings but not
+  the first model's calibration (`embedding_min_score`, `embedding_floor_admits`) or vector identity
+  (`embedding_dimensions`, `embedding_space`). `stats` shows `reserve`; the status says `reserve model in use`. Taking
+  the keys out deletes the reserve's vectors at the next writer open; forgetting or removing a fact deletes its
+  reserve vector through a trigger, also when an older version deletes it. Without the new keys nothing else changes
+  (prefetch, search, stats, requests and log compared with 0.46.0 on one scenario: identical); every writer creates
+  the new, empty table and its trigger, which older versions ignore.
+- **`tools/compare_embeddings.py` — choose a model on your own facts.** On a copy of your store (SQLite backup API;
+  the live file is opened read-only), every candidate endpoint makes the fact vectors through the plugin's own
+  catch-up, and your questions go through the real `prefetch`. Per candidate: hits in the five and first, finds by
+  meaning right and wrong, noise on chit-chat, median prefetch time, catch-up time, requests, tokens and cost when the
+  endpoint reports them; per pair: the discordant questions and the exact two-sided binomial p. Ids and numbers only.
+  The facts' texts go to every candidate: without `--yes` the tool says where and stops. README, "Choosing a model on
+  your own facts", says how to write the questions.
+
 ## 0.46.0 — 2026-12-10
 
 ### Added

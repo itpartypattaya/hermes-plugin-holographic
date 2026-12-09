@@ -1177,6 +1177,85 @@ The log says when the spare takes over and when the first is back; `stats` shows
 `paused after an error (HTTP 429); …; spare endpoint in use`. The texts that would go to the first endpoint go to the
 spare's provider instead (OpenRouter passes them on to OpenAI).
 
+**A reserve model with vectors of its own** (0.47.0). A spare must serve the same model; when both endpoints of that
+model are out (one provider's outage, or one balance behind both), a third level can be another model altogether.
+`embedding_reserve_url` names it, `embedding_reserve_model` its name (blank: `text-embedding-3-small`),
+`embedding_reserve_key_env` the variable that holds its key (blank: `OPENAI_API_KEY`):
+
+```yaml
+    embedding_url: https://generativelanguage.googleapis.com/v1beta/openai
+    embedding_model: gemini-embedding-2
+    embedding_key_env: GEMINI_API_KEY
+    embedding_fallback_url: https://openrouter.ai/api/v1          # the same model: its vectors join the first's
+    embedding_fallback_model: google/gemini-embedding-2
+    embedding_fallback_key_env: OPENROUTER_API_KEY
+    embedding_reserve_url: https://api.openai.com/v1               # another model: vectors of its own
+    embedding_reserve_model: text-embedding-3-small
+    embedding_reserve_key_env: OPENAI_API_KEY
+```
+
+Another model means another vector space: a reserve vector compared with the first model's would point at the wrong
+fact. So the plugin keeps a second set of fact vectors, under the reserve model's own tag in a table of their own
+(`fact_embeddings_reserve`; the first model's stay in `fact_embeddings`, never overwritten). After each turn the fact
+vectors are made for both models in the one `embedding_catch_up_seconds` budget: the first model's first, the reserve's
+in what is left — and in all of it while the first model cannot answer. No reply waits for them. Before a turn the
+reserve is asked only when neither endpoint of the first model can answer (no key, or paused after an error): the
+message's vector then comes from the reserve model and is compared with the reserve model's fact vectors only. A first
+endpoint that fails on this very message is paused for the next one, so the reply waits for no third request.
+
+The reserve shares `embedding_timeout`, `embedding_weight`, `embedding_prefetch_facts` and
+`embedding_catch_up_seconds` with the first model, but not its calibration or vector identity: `embedding_min_score`
+and `embedding_floor_admits` describe the first model's similarities (another model's sit elsewhere), and
+`embedding_dimensions` and `embedding_space` the first model's vectors. The reserve judges by standing out from the
+store alone. `stats` shows `reserve` (model, status, its own vector counts, last batch) and a status such as
+`paused after an error (HTTP 402); …; reserve model in use`. The texts of the facts go to the reserve model's provider
+too, every turn, not only while it is in use — that is how it stays ready. Take the keys out and the next writer open
+deletes the reserve's vectors; a fact forgotten or removed takes its reserve vector with it, also when an older version
+deletes it. The new table and its trigger are created by every writer, keys or not; an older version ignores them.
+
+**Choosing a model on your own facts** (0.47.0). Public benchmarks rank models on other people's texts; what matters
+is whether a model finds *your* facts from the way *you* ask. `tools/compare_embeddings.py` answers that on a copy of
+your store: it copies the database with SQLite's backup API (the live file is opened read-only) into a temporary
+folder, gives every candidate its own copy without stored vectors, lets the plugin's own after-turn catch-up make the
+fact vectors, and sends each question through the provider's real `prefetch`, as before a turn. Words only is always
+run as the baseline.
+
+```bash
+python tools/compare_embeddings.py --db ~/.hermes/memory_store.db --questions my_questions.json \
+    --candidate openai https://api.openai.com/v1 text-embedding-3-small OPENAI_API_KEY \
+    --candidate gemini2 https://generativelanguage.googleapis.com/v1beta/openai gemini-embedding-2 GEMINI_API_KEY \
+    --env-file ~/.hermes/.env --config my_plugin_settings.yaml --json result.json --yes
+```
+
+`--config` takes the plugin's other settings (a JSON or YAML mapping: rerank and the like; `embedding_*` keys and
+`db_path` are ignored, the candidates set them), `--set key=value` one more; `hrr_dim` comes from the store itself.
+`--env-file` reads only the candidates' key variables. Per candidate it prints hits in the five and in first place,
+facts offered by meaning that were and were not expected, noise, the median time of `prefetch`, and for the catch-up
+its time, requests, tokens and cost when the endpoint reports them (OpenAI reports tokens, OpenRouter also cost). Then
+every pair of candidates: on how many questions one finds an expected fact and the other does not, and the exact
+two-sided binomial p of that split — `0:6` gives p = 0.031, `0:3` only p = 0.25. Only ids and numbers are printed (and
+written with `--json`, per question), never the text of a fact or a question.
+
+The questions are a JSON file you write once:
+
+```json
+{"questions": [
+  {"id": "q01", "q": "Which machine copies our data while we sleep?", "expect": [42]},
+  {"id": "q02", "q": "thanks, see you tomorrow", "expect": []}
+]}
+```
+
+Ask the way you would in a chat, about facts you know are stored (`expect` holds their ids, from `fact_store search`
+or `list`): retellings that share **no** word with the fact — that is the case meaning is for; words already find the
+rest, and a set of such questions shows no difference. Add chit-chat and questions about subjects that are not in the
+store, with `"expect": []`: any fact offered there is noise. Thirty to forty retellings and a dozen of the others give
+p values worth reading; with fewer, a difference of two or three questions is chance. Keep the file to yourself: it
+quotes your life.
+
+**What leaves the machine:** the texts of your facts (those the plugin would send at all: no secrets, nothing recall
+would not inject) and of your questions go to **every** candidate's provider, each run. Without `--yes` the tool says
+which hosts and stops.
+
 A store that had embeddings from another deployment may carry a column of its own vectors in `facts` (e.g. a
 `facts.embedding` BLOB). Since 0.14.3 no column the plugin did not create reaches a tool result (0.14.2 dropped
 binary values only); nothing reads it either, and `ALTER TABLE facts DROP COLUMN embedding` (SQLite 3.35+) removes

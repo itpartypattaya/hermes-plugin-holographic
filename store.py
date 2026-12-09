@@ -9,7 +9,7 @@ import threading
 from pathlib import Path
 
 from . import holographic as hrr
-from .embeddings import text_hash, vector_text
+from .embeddings import RESERVE_VECTORS, VECTORS, text_hash, vector_text
 from .entities import _GIVEN_ALIAS, _MAX_COUNTED_IDS, _SPLITS, EntityMixin
 from .entity_names import _clean_given, entity_key, fold
 from .entity_names import (  # noqa: F401 - re-exported: they lived here, and the provider and tests import them from store
@@ -110,6 +110,24 @@ CREATE TABLE IF NOT EXISTS fact_embeddings (
     revision   TEXT NOT NULL DEFAULT '',  -- random, new with every write: a vector made again is read again
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+"""
+
+# 0.47.0 the reserve model's vectors (embedding_reserve_url): the same columns, a table of their own, so the first
+# model's vector of a fact is never replaced by the reserve's. Created by every writer, as fact_embeddings is; the
+# trigger takes a fact's reserve vector with the fact, also when the fact is deleted by a version that knows no
+# reserve (forget must not leave anything made from its text).
+_RESERVE_SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS {RESERVE_VECTORS} (
+    fact_id    INTEGER PRIMARY KEY,
+    model      TEXT NOT NULL,
+    text_hash  TEXT NOT NULL,
+    vector     BLOB NOT NULL,
+    revision   TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TRIGGER IF NOT EXISTS {RESERVE_VECTORS}_with_fact AFTER DELETE ON facts BEGIN
+    DELETE FROM {RESERVE_VECTORS} WHERE fact_id = old.fact_id;
+END;
 """
 
 SCHEMA_VERSION = 2  # 1 = 0.1.x-0.3.x layout, 2 = + meta, entities.name_key, entity_aliases
@@ -257,14 +275,15 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
         by the user) and the tombstones of deleted names. The entity index is rebuilt after the migration, by
         _maybe_rebuild_entities. An older version reads such a store as before; one that writes to it as well may
         create a deleted name again from a new fact's text (its next open by this version does not notice that)."""
-        self._conn.executescript(HISTORY_SCHEMA + _EMBEDDINGS_SCHEMA + _ENTITY_SCHEMA + GRAPH_SCHEMA
+        self._conn.executescript(HISTORY_SCHEMA + _EMBEDDINGS_SCHEMA + _RESERVE_SCHEMA + _ENTITY_SCHEMA + GRAPH_SCHEMA
                                  + VERSION_NAMES_TRIGGERS)
         with self._tx():
             if "source" not in {r[1] for r in self._conn.execute("PRAGMA table_info(entity_aliases)")}:
                 # 0.16.0. 'legacy': written before, or by an older release since; nothing says whether someone gave it
                 self._conn.execute("ALTER TABLE entity_aliases ADD COLUMN source TEXT DEFAULT 'legacy'")
             self._entry.pop("alias_source", None)
-            self._conn.execute("DELETE FROM fact_embeddings WHERE fact_id NOT IN (SELECT fact_id FROM facts)")
+            for table in (VECTORS, RESERVE_VECTORS):
+                self._conn.execute(f"DELETE FROM {table} WHERE fact_id NOT IN (SELECT fact_id FROM facts)")
             version_columns = {r[1] for r in self._conn.execute("PRAGMA table_info(fact_versions)")}
             if "src_origin" not in version_columns:
                 self._conn.execute("ALTER TABLE fact_versions ADD COLUMN src_origin TEXT")
@@ -600,16 +619,19 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
 
     # -- vectors of search by meaning (embeddings.py) -------------------------------------------------------------
 
-    def put_vectors(self, model: str, rows) -> int:
-        """Store vectors made by *model* from (fact_id, hash of its vector text, blob); a fact that is gone, or whose
-        vector text changed while its vector was being made, is skipped. Returns how many were stored."""
+    def put_vectors(self, model: str, rows, table: str = VECTORS) -> int:
+        """Store vectors made by *model* from (fact_id, hash of its vector text, blob) in *table* (VECTORS, or
+        RESERVE_VECTORS for the reserve model); a fact that is gone, or whose vector text changed while its vector was
+        being made, is skipped. Returns how many were stored."""
+        if table not in (VECTORS, RESERVE_VECTORS):
+            raise ValueError(f"no vector table {table!r}")
         stored = 0
         with self._tx():
             for fact_id, digest, blob in rows:
                 row = self._one("SELECT content, tags FROM facts WHERE fact_id = ?", (fact_id,))
                 if row is None or text_hash(vector_text(row["content"], row["tags"])) != digest:
                     continue
-                self._write("INSERT INTO fact_embeddings (fact_id, model, text_hash, vector, revision) "
+                self._write(f"INSERT INTO {table} (fact_id, model, text_hash, vector, revision) "
                             "VALUES (?, ?, ?, ?, ?) ON CONFLICT(fact_id) DO UPDATE SET model = excluded.model, "
                             "text_hash = excluded.text_hash, vector = excluded.vector, revision = excluded.revision, "
                             "created_at = CURRENT_TIMESTAMP", (fact_id, model, digest, blob, os.urandom(8).hex()))
@@ -619,16 +641,19 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin):
     def _drop_orphan_vectors(self) -> None:
         """Vectors of facts that are gone (an older version deleted them: it knows no vector table)."""
         with self._tx():
-            self._write("DELETE FROM fact_embeddings WHERE fact_id NOT IN (SELECT fact_id FROM facts)")
+            for table in (VECTORS, RESERVE_VECTORS):
+                self._write(f"DELETE FROM {table} WHERE fact_id NOT IN (SELECT fact_id FROM facts)")
 
-    def drop_vectors(self) -> int:
-        """Delete every vector (search by meaning is off: nothing derived from the facts by an outside model stays in
-        the file). Returns how many there were."""
+    def drop_vectors(self, table: str = VECTORS) -> int:
+        """Delete every vector of *table* (search by meaning is off, or the reserve model is: nothing derived from the
+        facts by a model no longer used stays in the file). Returns how many there were."""
+        if table not in (VECTORS, RESERVE_VECTORS):
+            raise ValueError(f"no vector table {table!r}")
         with self._lock:
-            if not self._entry.get("migrated") or not self._one("SELECT 1 FROM fact_embeddings LIMIT 1"):
+            if not self._entry.get("migrated") or not self._one(f"SELECT 1 FROM {table} LIMIT 1"):
                 return 0
             with self._tx():
-                return max(self._write("DELETE FROM fact_embeddings").rowcount, 0)
+                return max(self._write(f"DELETE FROM {table}").rowcount, 0)
 
     def list_facts(self, category: str | None = None, min_trust: float = 0.0, limit: int = 50) -> list[dict]:
         """Browse facts ordered by trust_score descending, optionally filtered by category / min trust."""

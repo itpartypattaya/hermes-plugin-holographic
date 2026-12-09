@@ -247,13 +247,11 @@ def _repeat(conn, row) -> dict:
 
 
 def open_read_only(path) -> sqlite3.Connection:
-    """A connection that can neither run DDL nor write (2.7). A WAL store nobody holds open has no -wal file beside it,
-    and a read-only connection would leave -wal and -shm behind (it may not delete them): then the file is read as
-    immutable, which creates nothing. While a -wal file is there, part of the store may be in it, and the plain
-    read-only connection reads both. A missing file raises sqlite3.OperationalError."""
-    db = Path(path).resolve()
-    held = Path(f"{db}-wal").exists()
-    conn = sqlite3.connect(db.as_uri() + ("?mode=ro" if held or not db.exists() else "?immutable=1"), uri=True)
+    """A connection that can neither run DDL nor write the store (2.7), with SQLite's locks, so that a writer in another
+    process cannot change what one read transaction sees (immutable=1 would drop the locks: review of F1). On a WAL
+    store that nobody holds open, SQLite leaves an empty -wal and a -shm beside the file: the store itself is not
+    touched. A missing file raises sqlite3.OperationalError."""
+    conn = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -275,7 +273,7 @@ def lookup(path, request: dict) -> dict:
     try:
         conn.execute("BEGIN")  # one snapshot for the whole answer
         head = _header(conn, request["pair"])
-        if request.get("store") is not None and request["store"] != head["base_id"]:
+        if request.get("store") != head["base_id"]:  # null only before the first identify (8.1)
             return {"protocol": PROTOCOL, "error": {"code": "wrong_store"}}
         items = []
         for item in request["items"]:
@@ -327,15 +325,18 @@ class BridgeMixin:
             for sql in _SCHEMA:
                 self._conn.execute(sql)
             self._write("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (STORE_ID, secrets.token_hex(16)))
-        with self._lock:
-            return _header(self._conn, pair)
+            return _header(self._conn, pair)  # read in the same transaction: one state of the store
 
     def bridge_apply(self, request: dict) -> dict:
         """`apply` (8.3) for the kinds of F1 (`begin_run`, `add`, `link`): each operation in its own write transaction,
         its receipt (refusals too) in the same one. Answers codes, ids and hashes, never text."""
         results = [self._bridge_op(op, request) for op in request["ops"]]
-        with self._lock:
-            head = _header(self._conn, request["pair"])
+        with self._lock:  # the header in one read transaction: another process may write between its queries
+            self._conn.execute("BEGIN")
+            try:
+                head = _header(self._conn, request["pair"])
+            finally:
+                self._conn.execute("COMMIT")
         return {k: head[k] for k in ("protocol", "side", "base_id", "epoch", "generation")} | {"results": results}
 
     def _bridge_op(self, op: dict, request: dict) -> dict:
@@ -343,6 +344,11 @@ class BridgeMixin:
         if kind not in ("begin_run", "add", "link"):
             raise ValueError(f"bridge operation {kind!r} is not supported by this release")
         self.require_history()
+        if kind != "begin_run":
+            with self._lock:
+                known = _receipt(self._conn, oid) is not None
+            if not known:  # what every write does first, in a transaction of its own: a refusal writes its receipt only
+                self.settle_history()
         with self._tx():
             # 8.3, in this order: the store, a repeat, the generation, the epoch (begin_run: 10.2)
             base = self._meta(STORE_ID)
@@ -361,7 +367,6 @@ class BridgeMixin:
             src = _SRC.fullmatch(str(op.get("src") or ""))
             if src is None:
                 raise ValueError("src must be base_id:fact_id@version_id")
-            self._reconcile_history()  # what every write does first: an older writer's rows get their versions
             if kind == "add":
                 result, target, before = self._bridge_add(op["revision"], oid, request["src_side"])
             else:
@@ -377,7 +382,8 @@ class BridgeMixin:
         oid, pair, asked = op["op_id"], request["pair"], int(request["generation"])
         if asked < generation:
             return {"op_id": oid, "result": "wrong_generation"}
-        if op.get("last_op") is not None and _receipt(self._conn, op["last_op"]) is None:
+        last = _receipt(self._conn, op["last_op"]) if op.get("last_op") is not None else None
+        if op.get("last_op") is not None and (last is None or last["pair"] != pair):  # this pair's, in this store
             return {"op_id": oid, "result": "rolled_back"}
         if int(op["expect_epoch"]) != epoch:
             return {"op_id": oid, "result": "epoch_mismatch", "epoch": epoch}
@@ -409,7 +415,8 @@ class BridgeMixin:
         if status == "ended":  # it arrives ended, with its end: a request without a usable one writes nothing
             start = parse_day(revision.get("valid_from"), field="valid_from", today=self._today())
             end = parse_day(revision.get("valid_to"), field="valid_to", today=self._today())
-            if end is None or (start is not None and end <= start):
+            exact = bool(revision.get("valid_to_exact", True))
+            if end is None or (start is not None and (end < start or (end == start and exact))):  # as end_fact allows
                 raise ValueError("an ended revision needs a valid_to after its valid_from")
         content = (revision["content"] or "").strip()
         origin = revision.get("origin") or None

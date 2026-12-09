@@ -56,7 +56,10 @@ def _request(store: MemoryStore, *ops, side="holomem", generation=1, epoch=1, ds
 
 
 def _apply(store: MemoryStore, op: dict, **header) -> dict:
-    return store.bridge_apply(_request(store, op, **header))["results"][0]
+    answer = store.bridge_apply(_request(store, op, **header))
+    if op.get("revision"):  # an answer never carries the text (2.2, 2.3)
+        _no_text(answer, op["revision"]["content"])
+    return answer["results"][0]
 
 
 def _begin(store: MemoryStore, oid=RUN_1, *, expect_epoch=0, last_op=None, generation=1) -> dict:
@@ -113,6 +116,14 @@ def _files(folder: Path) -> dict[str, bytes]:
     return {p.name: p.read_bytes() for p in sorted(folder.iterdir()) if p.is_file()}
 
 
+def _untouched(before: dict[str, bytes], after: dict[str, bytes], db: Path) -> None:
+    """Every file that was there is byte for byte the same; the only new ones are what a read-only connection to a WAL
+    store leaves (an empty -wal, a -shm), never a journal or anything holding data."""
+    assert {k: after.get(k) for k in before} == before
+    assert set(after) - set(before) <= {db.name + "-wal", db.name + "-shm"}
+    assert after.get(db.name + "-wal", b"") == b""
+
+
 def _closed(store: MemoryStore) -> Path:
     path = store.db_path
     store.close()
@@ -120,8 +131,12 @@ def _closed(store: MemoryStore) -> Path:
     return path
 
 
+def _lookup(store: MemoryStore, *items) -> list[dict]:
+    return bridge.lookup(store.db_path, {"pair": PAIR, "store": store.bridge_store_id(), "items": list(items)})["items"]
+
+
 def _state(store: MemoryStore, fact_id: int) -> dict:
-    return bridge.lookup(store.db_path, {"pair": PAIR, "items": [{"target": fact_id}]})["items"][0]["state"]
+    return _lookup(store, {"target": fact_id})[0]["state"]
 
 
 # -- T-ID-01: read paths on a store the bridge never wrote: base_id null, file unchanged ------------------------------
@@ -140,7 +155,7 @@ def test_check_and_lookup_of_a_store_without_identity_write_nothing(tmp_path):
     assert (answer["base_id"], answer["epoch"], answer["generation"], answer["last_op"]) == (None, 0, 0, None)
     assert answer["items"][0] == {"op_id": OP_A, "receipt": None}
     assert answer["items"][1]["state"]["status"] == "current"
-    assert _files(tmp_path) == before  # byte for byte, and no -wal / -shm / journal left behind
+    _untouched(before, _files(tmp_path), db)
     _no_text([lines, answer], TEXT)
 
 
@@ -148,14 +163,17 @@ def test_lookup_after_bridge_writes_still_writes_nothing(tmp_path):
     s = MemoryStore(str(tmp_path / "memory_store.db"), hrr_dim=DIM)
     _ready(s)
     target = _apply(s, _add(OP_A))["target"]["fact_id"]
+    base = s.bridge_store_id()
     db = _closed(s)
     before = _files(tmp_path)
-    answer = bridge.lookup(db, {"pair": PAIR, "store": None, "items": [{"op_id": OP_A}, {"target": target},
+    answer = bridge.lookup(db, {"pair": PAIR, "store": base, "items": [{"op_id": OP_A}, {"target": target},
                                                                         {"op_id": RUN_1}]})
     assert answer["items"][0]["receipt"]["result"] == "added"
     assert answer["items"][2] == {"op_id": RUN_1, "receipt": {"kind": "begin_run", "result": "epoch"}}  # no target
     assert answer["last_op"] == OP_A
-    assert _files(tmp_path) == before
+    _untouched(before, _files(tmp_path), db)
+    assert bridge.lookup(db, {"pair": PAIR, "store": None, "items": []}) == {
+        "protocol": "bridge/1", "error": {"code": "wrong_store"}}  # null only before the first identify (8.1)
 
 
 def test_check_shows_the_identity(tmp_path):
@@ -241,6 +259,12 @@ def test_begin_run_checks_generation_then_last_operation_then_epoch(ready):
     assert _begin(ready, "op1:" + "3" * 64, expect_epoch=5, last_op=RUN_1) == {
         "op_id": "op1:" + "3" * 64, "result": "epoch_mismatch", "epoch": 1}
     assert _dump(ready) == before  # refusals of begin_run write nothing
+    other = ready.bridge_apply({**_request(ready, {"op_id": "op1:" + "6" * 64, "kind": "begin_run", "expect_epoch": 0,
+                                                    "last_op": None}, epoch=1), "pair": "q"})["results"][0]
+    assert other["result"] == "epoch"
+    before = _dump(ready)
+    assert _begin(ready, "op1:" + "7" * 64, expect_epoch=1, last_op="op1:" + "6" * 64)["result"] == "rolled_back"
+    assert _dump(ready) == before  # refusals of begin_run write nothing; another pair's receipt is not this one's
     assert _begin(ready, "op1:" + "4" * 64, expect_epoch=1, last_op=RUN_1, generation=2) == {
         "op_id": "op1:" + "4" * 64, "result": "epoch", "epoch": 2, "generation": 2}  # a re-bind raises it
     assert _begin(ready, "op1:" + "4" * 64, expect_epoch=1, last_op=RUN_1, generation=2) == {
@@ -399,7 +423,16 @@ def test_add_of_an_ended_revision_arrives_ended(ready):
         status="ended", valid_from="2026-11-01", valid_to="2026-12-01", valid_to_exact=False), [])
 
 
-@pytest.mark.parametrize("dates", [{"valid_to": None}, {"valid_from": "2026-12-01", "valid_to": "2026-12-01"}])
+def test_add_of_a_revision_ended_on_the_day_it_began_as_end_fact_leaves_it(ready, tmp_path):
+    """end_fact without a date closes a fact that began today on today, inexactly: such a revision travels."""
+    today = ready.today()
+    answer = _apply(ready, _add(OP_A, revision=_revision(status="ended", valid_from=today, valid_to=today,
+                                                         valid_to_exact=False)))
+    assert answer["result"] == "added" and answer["target"]["status"] == "ended"
+
+
+@pytest.mark.parametrize("dates", [{"valid_to": None}, {"valid_from": "2026-12-01", "valid_to": "2026-12-01"},
+                                   {"valid_from": "2026-12-02", "valid_to": "2026-12-01", "valid_to_exact": False}])
 def test_add_of_an_ended_revision_without_a_usable_end_writes_nothing(ready, dates):
     before = _dump(ready)
     with pytest.raises(ValueError):
@@ -526,7 +559,7 @@ def test_repeat_writes_nothing_and_answers_then_and_now(ready):
     assert repeat["target"]["version_id"] != target["version_id"]
     assert repeat["target"]["fingerprint"] != target["fingerprint"]
     assert {r["content"] for r in ready.list_facts()} == {OTHER}
-    found = bridge.lookup(ready.db_path, {"pair": PAIR, "items": [{"op_id": OP_A}]})["items"][0]
+    found = _lookup(ready, {"op_id": OP_A})[0]
     assert found["receipt"] == {"kind": "add", "result": "added", "target": repeat["then"]["target"]}
     assert found["target_now"] == repeat["target"]
 
@@ -705,6 +738,18 @@ def test_the_snapshot_of_a_receipt_has_the_fields_of_the_shared_messages(ready):
     shown_receipt = next(i for i in found if "op_id" in i)["receipt"]["target"]
     _apply(ready, _add(OP_A))
     repeat = _apply(ready, _add(OP_A))["then"]["target"]
-    receipt = bridge.lookup(ready.db_path, {"pair": PAIR, "items": [{"op_id": OP_A}]})["items"][0]["receipt"]["target"]
+    receipt = _lookup(ready, {"op_id": OP_A})[0]["receipt"]["target"]
     assert set(repeat) == set(shown_repeat) == set(receipt) == set(shown_receipt) == {
         "fact_id", "version_id", "fingerprint", "status", "digest", "group"}
+
+
+def test_an_operation_and_its_receipt_are_one_transaction(ready, monkeypatch):
+    """A failure while the receipt is written leaves no fact either (8.4: the same transaction)."""
+    def broken(*_args, **_kwargs):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    before = _dump(ready)
+    monkeypatch.setattr(MemoryStore, "_bridge_receipt", broken)
+    with pytest.raises(sqlite3.OperationalError):
+        _apply(ready, _add(OP_A))
+    assert _dump(ready) == before

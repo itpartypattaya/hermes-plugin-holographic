@@ -22,7 +22,7 @@ from collections import Counter
 from pathlib import Path
 
 from .entity_names import entity_key
-from .history import ChangedSince, EndedSince, normalize, parse_day
+from .history import ChangedSince, DateRefused, EndedSince, normalize, parse_day
 from .text import _KW_MARK
 
 PROTOCOL, SIDE = "bridge/1", "hermes"
@@ -98,6 +98,7 @@ _RECEIPT_COLUMNS = ("op_id", "pair", "generation", "kind", "src_side", "src_base
 _SRC = re.compile(r"([0-9a-f]{32}):([0-9]+)@([0-9]+)")  # base_id:fact_id@version_id (3.2)
 _PAST = ("changed", "ended", "corrected")  # closed versions an add must not bring back (8.3)
 KINDS = ("begin_run", "add", "link", "change", "correct", "end", "resume", "revert", "forget")  # what this side applies
+_TO_A_SOURCE = ("begin_run", "forget")  # all a store without the receiver role takes (8.8: a forget carried back)
 
 
 class _Rejected(Exception):
@@ -424,17 +425,21 @@ def _export_fact(conn, key: bytes | None, fact_id: int, approvals: dict, rules: 
     if decided.get("exclude") or ("exclude_category", revision["category"]) in rules \
             or any(("exclude_entity", k) in rules for k in keys):
         return {"fact_id": fact_id, "status": "excluded"}
-    # An end of the agreed revision needs no approval of its own: only the status and dates changed (5.2)
-    sendable = fp in decided.get("send", ()) or (
-        agreed is not None and revision["status"] == "ended" and core == agreed["agreed_core_fingerprint"])
-    if not sendable and agreed is None:
+    # The text leaves only when its own fingerprint is approved. An end of the agreed revision needs no approval of
+    # its own (5.2) but travels without text: the orchestrator's word for the agreed core is no proof that the text
+    # ever left, so the entry carries the dates instead (7.2, revision 3; review of F2, T-APR-12)
+    approved = fp in decided.get("send", ())
+    an_end = agreed is not None and revision["status"] == "ended" and core == agreed["agreed_core_fingerprint"]
+    if not approved and not an_end and agreed is None:
         return {"fact_id": fact_id, "status": "changed_since_approval", "version_id": state["version_id"]}
-    if not sendable and fp != agreed["agreed_fingerprint"]:
+    if not approved and not an_end and fp != agreed["agreed_fingerprint"]:
         return {"fact_id": fact_id, "status": "newer_unapproved", "version_id": state["version_id"]}
     entry = {"fact_id": fact_id, "status": revision["status"], "version_id": state["version_id"], "fingerprint": fp,
              "core_fingerprint": core, "digest": digest(key, revision["content"])}
-    if sendable:
+    if approved:
         entry["revision"] = revision
+    elif an_end:
+        entry |= {"valid_to": revision["valid_to"], "valid_to_exact": revision["valid_to_exact"]}
     if agreed is not None:
         then = conn.execute("SELECT status FROM fact_versions WHERE version_id = ? AND fact_id = ?",
                             (agreed["agreed_version"], fact_id)).fetchone()
@@ -566,14 +571,18 @@ class BridgeMixin:
     def bridge_identify(self, pair: str, *, create: bool = False) -> dict:
         """`identify` (3.1): the tables, the triggers and the identity in one transaction (INSERT OR IGNORE: a repeat,
         or two first contacts at once, give the same base_id); no op_id, no receipt. *create*: the store receives for
-        *pair* (meta `bridge_role:<pair>` = receiver, 8.8); a store that already holds approvals of the pair is its
-        source, and the request is refused (Refusal bad_request, nothing written). Answers the header."""
+        *pair* (meta `bridge_role:<pair>` = receiver, 8.8), only while it holds no fact (a store that holds approvals
+        of the pair is its source, one with facts is an agent's own store): else Refusal bad_request, nothing written
+        (T-ID-08; the endpoint also checks the path). Answers the header."""
         self.require_history()  # the triggers of forget sit on its tombstones
         with self._tx():
             self._bridge_tables()
             self._write("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (STORE_ID, secrets.token_hex(16)))
-            if create:
-                if self._one("SELECT 1 FROM bridge_approvals WHERE pair = ? LIMIT 1", (pair,)):
+            if create and self._meta(f"bridge_role:{pair}") != "receiver":
+                # 8.8: only a store that holds no fact yet becomes a receiver — never a source of the pair, never a
+                # store the agent already keeps facts in (it would stop opening as one, T-ID-08)
+                if self._one("SELECT 1 FROM bridge_approvals WHERE pair = ? LIMIT 1", (pair,)) \
+                        or self._one("SELECT 1 FROM facts LIMIT 1") or self._one("SELECT 1 FROM fact_versions LIMIT 1"):
                     raise Refusal("bad_request")
                 self._write("INSERT OR IGNORE INTO meta (key, value) VALUES (?, 'receiver')", (f"bridge_role:{pair}",))
             return _header(self._conn, pair)  # read in the same transaction: one state of the store
@@ -721,11 +730,31 @@ class BridgeMixin:
             self._write("UPDATE bridge_batches SET state = 'resolved' WHERE batch_id = ?", (str(batch_id),))
         return {**done, **({"rule": rule} if rule else {})}
 
+    def bridge_undo(self, pair: str, batch_id: str) -> dict:
+        """The owner takes back what an answer kept here (5.2: a decision may be withdrawn): the batch's `exclude`
+        decisions and the rule its "never such" added go, in one transaction, so its facts wait again and are asked
+        anew. Its `send` approvals stay (withdrawing one stops new revisions only, T-APR-05; not this action's). Raises
+        Refusal(`unknown_batch`) for a batch of another pair or none. Answers counts."""
+        with self._tx():
+            self._bridge_source(pair)
+            if self._one("SELECT 1 FROM bridge_batches WHERE batch_id = ? AND pair = ? AND purpose = 'send'",
+                         (str(batch_id), pair)) is None:
+                raise Refusal("unknown_batch")
+            kept = self._write("DELETE FROM bridge_approvals WHERE pair = ? AND batch_id = ? AND decision = 'exclude'",
+                               (pair, str(batch_id))).rowcount
+            rules = self._write("DELETE FROM bridge_rules WHERE pair = ? AND direction = ? AND from_batch = ?",
+                                (pair, DIRECTION, str(batch_id))).rowcount
+        return {"excluded_lifted": kept, "rules_lifted": rules}
+
     # -- apply (8.3) -----------------------------------------------------------------------------------------------
 
     def bridge_apply(self, request: dict) -> dict:
         """`apply` (8.3): each operation in its own write transaction, its receipt (refusals too) in the same one.
         Answers codes, ids and hashes, never text. A forget's file rewrite runs once its transaction is committed."""
+        pair = request["pair"]
+        if self._meta(STORE_ID) == request["dst_base"] and self._meta(f"bridge_role:{pair}") != "receiver" \
+                and any(op["kind"] not in _TO_A_SOURCE for op in request["ops"]):
+            raise Refusal("not_a_receiver")  # 8.8: facts land only in the store meant for them (T-ID-08)
         results = []
         for op in request["ops"]:
             try:
@@ -784,10 +813,8 @@ class BridgeMixin:
                     result, target, before, extra = self._bridge_forget(op)
                 else:
                     result, target, before = self._bridge_change(op, oid, request["src_side"])
-            except ValueError as exc:  # the store's own handlers refused a value (parse_day, the order of dates)
-                if isinstance(exc, UnicodeError):  # a fault, not a value
-                    raise
-                raise _Rejected() from None
+            except DateRefused:  # the store refused a date (8.8: future, an end before the start, a start not
+                raise _Rejected() from None  # after the version it follows); any other ValueError is a fault
             state = _state(self._conn, target) if target is not None else None
             # the target as the operation left it, a refusal's too (8.4, 8.8); a receipt whose target is gone says so
             flags = "target_forgotten" if state is not None and state["status"] == "forgotten" else ""
@@ -877,12 +904,12 @@ class BridgeMixin:
         added to a fact already here."""
         status = revision.get("status", "current")
         if status not in ("current", "ended"):
-            raise ValueError("a revision is current or ended")
+            raise _Rejected()  # a revision is current or ended
         if status == "ended":  # it arrives ended, with its end: a request without a usable one writes nothing
             start = parse_day(revision.get("valid_from"), field="valid_from", today=self._today())
             end = parse_day(revision.get("valid_to"), field="valid_to", today=self._today())
             if end is None or (start is not None and end < start):  # ended on the day it began: accepted (8.8)
-                raise ValueError("an ended revision needs a valid_to not before its valid_from")
+                raise DateRefused("an ended revision needs a valid_to not before its valid_from")
         content = (revision["content"] or "").strip()
         origin = revision.get("origin") or None
         held = self._one("SELECT fact_id FROM facts WHERE content = ?", (content,))
@@ -949,7 +976,9 @@ class BridgeMixin:
         names = list(revision.get("entities") or ())
         source = {"via": "bridge", "platform": src_side, "session_id": oid, "origin": revision.get("origin") or None}
         if same and kind != "resume":  # nothing to version: the labels change in place (update_fact)
-            if kind == "correct" and (revision.get("valid_from") or None) != own["valid_from"]:
+            # the same text from another start: the plugin's own way is a correction of the date (change_fact refuses
+            # its own text); a change too, or it answered `changed` and the copies differed by the date (review of F2)
+            if (revision.get("valid_from") or None) != own["valid_from"]:
                 self.correct_fact(target, None, valid_from=revision.get("valid_from"), entities=names, source=source,
                                   tags=tags)
             self.update_fact(target, tags=tags, category=revision["category"], entities=names)
@@ -978,7 +1007,7 @@ class BridgeMixin:
         end = parse_day(op["valid_to"], field="valid_to", today=self._today())
         cur = self._current_version(target)
         if cur["valid_from"] and end < cur["valid_from"]:
-            raise ValueError("valid_to is before the target's start")
+            raise DateRefused("valid_to is before the target's start")
         self._end(self._one("SELECT * FROM facts WHERE fact_id = ?", (target,)), cur, end, bool(op["valid_to_exact"]))
         return "ended", target, before
 

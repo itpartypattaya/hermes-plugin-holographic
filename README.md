@@ -458,7 +458,14 @@ plugins:
   address `<base_id>:<fact_id>`. Passing `store: "received:pc"` runs any `fact_store` or `fact_feedback` call there.
 - **Where writes about it go.** A change, correction or add with `store: "received:pc"` writes there. Automatic
   extraction (`auto_extract`) writes a sentence there, not to the profile store, when recall would bring a received
-  fact for it (its words pass the coverage gate in that store); other sentences go where they always went.
+  fact for it (its words pass the coverage gate in that store); other sentences go where they always went — a
+  retelling of a received fact in other words is the owner's own sentence and goes to the profile store. A write or
+  rating by number without `store`, of a number this session showed only from the received store, is refused with a
+  hint: the same number in the profile store is another fact.
+- **Only its own file takes facts from the computer.** The endpoint writes a fact (`add`, `link`, `change`, …) only
+  into a store that has the receiving role (`not_a_receiver` otherwise, nothing written: a source takes `begin_run` and
+  carried-back forgets only), and gives that role only to `holographic-bridge/<pair>.db` of the profile, while it holds
+  no fact — never to the agent's own store.
 - **No outside service.** Search by meaning, the spare and reserve endpoints and rerank are off for it even when they
   are on for the profile: its facts are found by local text search only. Who does see a received fact's text: the
   model provider of the Hermes agent, when it is recalled or found in the owner's DM.
@@ -481,7 +488,10 @@ revision:
 - **The answers.** "All", "all but 3", "none", "never such" (a rule for the batch's name or category): `fact_bridge`
   `resolve` applies it to exactly the facts that were shown, as they were shown. A fact changed after it was shown is
   neither sent nor kept back: it comes back as a new question. An approval names the owner who gave it and never counts
-  as confirming that the fact is true (no confirmation, the origin stays).
+  as confirming that the fact is true (no confirmation, the origin stays). The answer must come in a later message than
+  the one that showed the batch: `resolve` in the same turn is `not_owner`, so the model cannot show and approve on its
+  own. `undo` takes back a batch's "none", "all but" and "never such": its facts wait again. An ended fact travels as
+  its dates only; its text leaves only when that revision itself was approved.
 - **Who may answer.** Only the owner of the pair, only in the DM with the agent (not in `inbox_chats`), checked from the
   gateway's context like the received store: a cron job, a subagent, a group, a topic, another person or a bot get
   `not_owner`, and nothing is shown or written. Without `send_from` the tool does not exist.

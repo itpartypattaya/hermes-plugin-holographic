@@ -96,7 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     if args is None:
         answer, code, said = _REFUSED, 2, "bad_request"
     else:
-        answer, code, said = _serve(args[0], lambda wire: wire.serve(data, args[1]))
+        answer, code, said = _serve(args[0], lambda wire: wire.serve(data, args[1], home=args[0]))
     return _write(out, err, answer, said, code)
 
 

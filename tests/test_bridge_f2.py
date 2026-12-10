@@ -40,10 +40,11 @@ def _open(path) -> MemoryStore:
     return MemoryStore(str(path), hrr_dim=DIM)
 
 
-def _serve(db, request) -> tuple[dict, int, str | None]:
-    """The endpoint in this process (bridge_wire.serve), with a store opened as the tests open theirs."""
+def _serve(db, request, home=None) -> tuple[dict, int, str | None]:
+    """The endpoint in this process (bridge_wire.serve), with a store opened as the tests open theirs; *home*: the
+    profile the launcher would name (default: the test's HERMES_HOME)."""
     data = request if isinstance(request, bytes) else json.dumps(request, ensure_ascii=False).encode("utf-8")
-    answer, code, said = bridge_wire.serve(data, db, opener=_open)
+    answer, code, said = bridge_wire.serve(data, db, opener=_open, home=home)
     return json.loads(answer.decode("utf-8")), code, said
 
 
@@ -57,8 +58,9 @@ def store(tmp_path):
 
 @pytest.fixture
 def ready(store):
-    """A receiving store after the first begin_run of the pair (3.1)."""
-    store.bridge_identify(PAIR)
+    """A receiving store after the first begin_run of the pair (3.1). Until 882ef1a this fixture identified the store
+    without `create` and the tests wrote facts into it anyway: 8.8 now refuses that (not_a_receiver, T-ID-08)."""
+    store.bridge_identify(PAIR, create=True)
     assert _begin(store)["result"] == "epoch"
     return store
 
@@ -164,10 +166,12 @@ def test_a_receiving_store_is_created_by_identify_and_refuses_export(tmp_path):
     answer, code, _ = _serve(db, {"protocol": "bridge/1", "op": "identify", "pair": PAIR})
     assert (answer, code) == ({"protocol": "bridge/1", "error": {"code": "no_store"}}, 3) and not db.exists()
 
-    answer, code, said = _serve(db, {"protocol": "bridge/1", "op": "identify", "pair": PAIR, "create": True})
+    answer, code, said = _serve(db, {"protocol": "bridge/1", "op": "identify", "pair": PAIR, "create": True},
+                                home=tmp_path)
     assert code == 0 and said is None and (answer["epoch"], answer["generation"], answer["last_op"]) == (0, 0, None)
     base = answer["base_id"]
-    assert _serve(db, {"protocol": "bridge/1", "op": "identify", "pair": PAIR, "create": True})[0]["base_id"] == base
+    assert _serve(db, {"protocol": "bridge/1", "op": "identify", "pair": PAIR, "create": True},
+                  home=tmp_path)[0]["base_id"] == base
     conn = sqlite3.connect(db)
     try:
         assert conn.execute("SELECT value FROM meta WHERE key = ?", (f"bridge_role:{PAIR}",)).fetchone() == (
@@ -286,9 +290,10 @@ def test_a_sent_fact_with_a_declared_name_ends_and_reverts_without_new_approval(
             source.revert_fact(fact_id)
     answer = _export(source, linked=[_agreed(sent)], candidates=False)
     entry = _entry(answer, fact_id)
-    if then == "end":  # only the status and dates changed: it travels (5.2)
+    if then == "end":  # only the status and dates changed: it travels (5.2), without text since 882ef1a (7.2)
         assert entry["status"] == "ended" and entry["fingerprint"] != sent["fingerprint"]
-        assert entry["revision"]["content"] == TEXT and entry["revision"]["entities"] == []
+        assert "revision" not in entry and (entry["valid_to"], entry["valid_to_exact"]) == (source.today(), True)
+        _no_text(answer, TEXT)
         assert (entry["agreed_now"], entry["history_since_agreed"]) == ("ended", [])
     elif then == "revert":  # back to the approved revision, names included: its approval row stands
         assert entry["status"] == "current" and entry["fingerprint"] == sent["fingerprint"]
@@ -353,8 +358,8 @@ def _malformed() -> list[tuple[str, bytes, str]]:
 
 @pytest.fixture
 def control_store(store):
-    """A store whose identity is the control request's dst_base, so that only the defect refuses it."""
-    store.bridge_identify(PAIR)
+    """A receiving store whose identity is the control request's dst_base, so that only the defect refuses it."""
+    store.bridge_identify(PAIR, create=True)
     store._set_meta(bridge.STORE_ID, "c" * 32)
     return store
 
@@ -680,9 +685,11 @@ def test_a_fact_an_older_release_left_unsettled_is_answered_unsettled_until_a_wr
     assert {k: v for k, v in _files(source.db_path.parent).items() if not k.endswith(("-wal", "-shm"))} == {
         k: v for k, v in before.items() if not k.endswith(("-wal", "-shm"))}  # read paths settle nothing
 
+    # any write settles first: a forget carried back, the one write a source takes (until 882ef1a this was a link,
+    # which a source now refuses as a whole: 8.8, T-ID-08)
     _begin(source)
-    _one(source, _op("link", 1, bare, {"fact_id": bare, "version_id": 0, "fingerprint": "f1:" + "0" * 64,
-                                       "status": "current"}, revision=_revision(THIRD)))  # any write settles first
+    _one(source, _op("forget", 1, 999, None, identity={"version_id": 1, "digest": source.digest(FOURTH)},
+                     expect_group=[]))
     settled = _state(source, changed)
     assert settled["status"] == "current" and settled["version_id"] != sent["version_id"]
     assert _state(source, bare)["status"] == "current"

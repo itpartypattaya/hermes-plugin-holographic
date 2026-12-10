@@ -144,6 +144,7 @@ def test_the_first_batch_tells_the_owner_where_the_text_goes_and_later_ones_do_n
     assert [f["text"] for f in first["facts"]] == QUILLON[:4]
     again = call(p, action="show")  # not answered: the same facts, the earlier batch expires
     assert "notice" not in again and [f["text"] for f in again["facts"]] == QUILLON[:4]
+    turn(p)  # the owner's reply comes in a later message (T-APR-11)
     assert call(p, action="resolve", batch_id=first["batch_id"], answer="all")["error"].startswith("expired:")
     assert call(p, action="resolve", batch_id=again["batch_id"], answer="all")["approved"] == [1, 2, 3, 4]
     second = call(p, action="show")
@@ -160,6 +161,7 @@ def test_apr01_approving_writes_no_confirmation_and_keeps_the_origin(home):
     facts = [add(p, t, category="user_pref", origin="inferred") for t in PREFS]
     trust = rows(p._store.db_path, "SELECT fact_id, trust_score FROM facts ORDER BY fact_id")
     shown = call(p, action="show")
+    turn(p)  # the owner's reply comes in a later message (T-APR-11)
     done = call(p, action="resolve", batch_id=shown["batch_id"], answer="all")
     assert done["approved"] == [1, 2, 3]
     db = p._store.db_path
@@ -185,6 +187,7 @@ def test_apr02_all_but_after_the_candidate_list_changed_applies_to_the_stored_it
     fp = {item[1]: item[2] for b in queued(p)["batches"] for item in b["items"]}
     p._store.bridge_decide(PAIR, first, fp[f"{base}:{first}"], decided_by=OWNER)
     newcomer = add(p, "Mirela fixed the bike on Friday", category="user_pref")
+    turn(p)  # the owner's reply comes in a later message (T-APR-11)
     done = call(p, action="resolve", batch_id=shown["batch_id"], answer="all_but", **{"except": [2]})
     assert (done["approved"], done["excluded"]) == ([1, 3], [2])
     decided = dict(rows(p._store.db_path, "SELECT fact_id, decision FROM bridge_approvals"))
@@ -199,6 +202,7 @@ def test_never_such_adds_a_rule_from_the_batch_and_its_facts_stop_waiting(home):
         add(p, t, names=["Quillon"])
     other = add(p, PREFS[0], category="user_pref")
     shown = call(p, action="show")
+    turn(p)  # the owner's reply comes in a later message (T-APR-11)
     done = call(p, action="resolve", batch_id=shown["batch_id"], answer="never", never="entity", name="Quillon")
     assert done["rule"] == {"kind": "exclude_entity", "value": "quillon"}
     assert rows(p._store.db_path, "SELECT kind, value_key, from_batch FROM bridge_rules") == [
@@ -217,6 +221,7 @@ def test_apr03_an_item_changed_after_showing_is_not_approved_and_asked_again(hom
     first, changed, last = (add(p, t, category="user_pref") for t in PREFS)
     shown = call(p, action="show")
     p._store.change_fact(changed, "Mirela takes the morning train to Ostrava")
+    turn(p)  # the owner's reply comes in a later message (T-APR-11)
     done = call(p, action="resolve", batch_id=shown["batch_id"], answer="all")
     assert (done["approved"], done["changed_since_approval"]) == ([1, 3], [2])
     assert sorted(r[0] for r in rows(p._store.db_path, "SELECT fact_id FROM bridge_approvals")) == [first, last]

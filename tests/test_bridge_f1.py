@@ -68,8 +68,9 @@ def _begin(store: MemoryStore, oid=RUN_1, *, expect_epoch=0, last_op=None, gener
 
 
 def _ready(store: MemoryStore) -> str:
-    """The first run of the pair (3.1): identify, then begin_run to epoch 1, generation 1."""
-    base = store.bridge_identify(PAIR)["base_id"]
+    """The first run of the pair (3.1) on its receiving store: identify (create, 8.8: only a receiver takes facts),
+    then begin_run to epoch 1, generation 1."""
+    base = store.bridge_identify(PAIR, create=True)["base_id"]
     assert _begin(store)["result"] == "epoch"
     return base
 

@@ -11,6 +11,7 @@ is `no_store` (only `identify` with `create: true` creates one), a history newer
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import date
 from pathlib import Path
@@ -305,13 +306,21 @@ def open_store(db: Path):
     return MemoryStore(db_path=str(db), default_trust=trust, hrr_dim=hrr_dim, tz=_hermes_timezone())
 
 
-def _dispatch(request: dict, db: Path, opener) -> tuple[dict, int]:
+def _receiving_path(home, pair: str) -> Path | None:
+    """Where this side keeps the pair's receiving store: $HERMES_HOME/holographic-bridge/<pair>.db (3.3)."""
+    from .received import RECEIVED_DIR
+    return (Path(home) / RECEIVED_DIR / f"{pair}.db").resolve() if home else None
+
+
+def _dispatch(request: dict, db: Path, opener, home=None) -> tuple[dict, int]:
     op = request["op"]
     create = op == "identify" and request.get("create") is True
     if not db.is_file() and not create:
         raise _Bad("no_store", UNUSABLE)
     if db.is_file():
         _usable(db)
+    if create and db.resolve() != _receiving_path(home, request["pair"]):
+        raise _Bad("bad_request")  # 8.8: a receiving store only where this side keeps it, never a shared one (T-ID-08)
     try:
         if op == "lookup":
             answer = bridge.lookup(db, request)
@@ -336,12 +345,13 @@ def _dispatch(request: dict, db: Path, opener) -> tuple[dict, int]:
         store.close()
 
 
-def serve(data: bytes, db, *, opener=open_store) -> tuple[bytes, int, str | None]:
+def serve(data: bytes, db, *, opener=open_store, home=None) -> tuple[bytes, int, str | None]:
     """(answer bytes, exit code, the code for stderr or None) of one request (6.1). *opener*: how the store is opened
-    for writing (open_store; a test passes its own)."""
+    for writing (open_store; a test passes its own). *home*: the profile's HERMES_HOME (the launcher's --hermes-home;
+    by default the environment's), where the pair's receiving store may be created."""
     try:
         request = validate(data)
-        answer, code = _dispatch(request, Path(db), opener)
+        answer, code = _dispatch(request, Path(db), opener, home or os.environ.get("HERMES_HOME"))
         return encode(answer), code, None if code == OK else answer["error"]["code"]
     except _Bad as bad:
         return encode(error(bad.code)), bad.exit_code, bad.code

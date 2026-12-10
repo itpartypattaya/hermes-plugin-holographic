@@ -215,6 +215,12 @@ class DetailsLost(ValueError):
         super().__init__("would drop: " + "; ".join(f"#{x['fact_id']}" for x in losses))
 
 
+class DateRefused(ValueError):
+    """A date the store refuses: not a date, one in its future, an end before the start, a start not after the
+    version it follows (the values 8.8 of docs/bridge.md names). A ValueError, as before, for every caller; the bridge
+    answers it `bad_request` and every other ValueError as a fault."""
+
+
 class NotOwned(ValueError):
     """A merge limited to one session's facts (a scheduled job, cron_writes): the current version of each fact in
     *ids* was not stored by that session. Checked inside the merge's transaction; nothing was written."""
@@ -238,11 +244,11 @@ def parse_day(value, *, field: str, today: str) -> str | None:
     try:
         day = date.fromisoformat(text)
     except ValueError:
-        raise ValueError(f"{field} must be a date as YYYY-MM-DD (got {text!r})") from None
+        raise DateRefused(f"{field} must be a date as YYYY-MM-DD (got {text!r})") from None
     if len(text) != 10:
-        raise ValueError(f"{field} must be a date as YYYY-MM-DD (got {text!r})")
+        raise DateRefused(f"{field} must be a date as YYYY-MM-DD (got {text!r})")
     if day.isoformat() > today:
-        raise ValueError(f"{field} {day.isoformat()} is in the future; only dates up to today ({today}) are accepted")
+        raise DateRefused(f"{field} {day.isoformat()} is in the future; only dates up to today ({today}) are accepted")
     return day.isoformat()
 
 
@@ -277,10 +283,10 @@ def _check_after_end(start: str | None, ended) -> None:
     if not start or ended is None:
         return
     if ended["valid_to_exact"] and ended["valid_to"] and start < ended["valid_to"]:
-        raise ValueError(f"valid_from {start} is before the fact ended ({ended['valid_to']}); use correct or revert to "
+        raise DateRefused(f"valid_from {start} is before the fact ended ({ended['valid_to']}); use correct or revert to "
                          "change how it ended")
     if ended["valid_from"] and start <= ended["valid_from"]:
-        raise ValueError(f"valid_from {start} is not after the ended version's start ({ended['valid_from']}): both "
+        raise DateRefused(f"valid_from {start} is not after the ended version's start ({ended['valid_from']}): both "
                          "would hold; use correct or revert to change how it ended")
 
 
@@ -566,7 +572,7 @@ class HistoryMixin:
         else:
             end, exact = change_point["recorded_on"], False
         if exact and prev["valid_from"] and end <= prev["valid_from"]:  # an upper bound may equal the start
-            raise ValueError(f"the previous version (#{prev['seq']}) started on {prev['valid_from']}: the date would leave "
+            raise DateRefused(f"the previous version (#{prev['seq']}) started on {prev['valid_from']}: the date would leave "
                              "it no time at all; correct that version's date first, or revert")
         self._write("UPDATE fact_versions SET valid_to = ?, valid_to_exact = ? WHERE version_id = ?",
                     (end, 1 if exact else 0, prev["version_id"]))
@@ -594,7 +600,7 @@ class HistoryMixin:
                 raise ValueError("this is already what the fact says: nothing changed. A wrong start date is fixed "
                                  "with correct {fact_id, valid_from}")
             if start and cur["valid_from"] and start <= cur["valid_from"]:
-                raise ValueError(f"valid_from {start} is not after the current version's start ({cur['valid_from']}): the "
+                raise DateRefused(f"valid_from {start} is not after the current version's start ({cur['valid_from']}): the "
                                  "current text never held then. If it was simply wrong, use correct")
             end, exact = (start, True) if start else (today, False)
             other = self._one("SELECT fact_id FROM facts WHERE content = ? AND fact_id != ?", (content, fact_id))
@@ -687,7 +693,7 @@ class HistoryMixin:
                 raise NotFound(f"fact_id {fact_id} not found")
             cur = self._current_version(fact_id)
             if end and cur["valid_from"] and end <= cur["valid_from"]:
-                raise ValueError(f"valid_to {end} is not after the fact's start ({cur['valid_from']})")
+                raise DateRefused(f"valid_to {end} is not after the fact's start ({cur['valid_from']})")
             self._end(fact, cur, end or today, end is not None)
             return self._stamped({"fact_id": fact_id, "status": "ended", "valid_to": end or today,
                                   "exact": end is not None})

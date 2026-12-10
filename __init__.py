@@ -237,12 +237,13 @@ FACT_BRIDGE_SCHEMA = {
                    "you; anywhere else it answers not_owner. show: the next batch of facts waiting for the owner's "
                    "decision (at most 10, one topic) — show every text whole with its number n and the topic, pass on "
                    "the notice when the answer has one, then ask: send all, all but some numbers, none, or never such "
-                   "(this topic). resolve: the owner's own answer to that batch_id; never answer for them. Sending is "
-                   "not confirming that a fact is true.",
+                   "(this topic). resolve: the owner's own answer to that batch_id, given in a later message than the "
+                   "one that showed it; never answer for them. undo: the owner takes back a batch's none / all but / "
+                   "never (its facts wait again). Sending is not confirming that a fact is true.",
     "parameters": {"type": "object", "properties": {
-        "action": {"type": "string", "enum": ["show", "resolve"]},
+        "action": {"type": "string", "enum": ["show", "resolve", "undo"]},
         "pair": {"type": "string", "description": "The pair's name; only when show named more than one."},
-        "batch_id": {"type": "string", "description": "resolve: the batch_id show gave."},
+        "batch_id": {"type": "string", "description": "resolve, undo: the batch_id show gave."},
         "answer": {"type": "string", "enum": ["all", "all_but", "none", "never"],
                    "description": "resolve: all = send every fact; all_but = all but the numbers in except; none = "
                                   "send none of them; never = never send such facts (a rule for the topic)."},
@@ -764,6 +765,8 @@ _IDENTITY = ("chat_id", "chat_type", "thread_id", "user_id", "user_name")
 # fact_store reads that add a received store's results for its owner in a private chat (docs/bridge.md 14)
 _MERGED_READS = frozenset({"search", "probe", "related", "reason", "list"})
 _LISTED = ("results", "facts", "undetermined")  # the lists of facts a read answers with
+_RECALLED_ID = re.compile(r"^- (?:#|received:[^#\s]+#)(\d+)\b", re.M)  # a recall line's number, either store
+_ID_READS = frozenset({"history"})  # fact_store actions that take a fact id and only read
 
 
 def _with_store_argument(schema: dict, labels: list[str]) -> dict:
@@ -1347,6 +1350,11 @@ class HolographicMemoryProvider(MemoryProvider):
         for problem in self._bridge_problems:
             logger.error("holographic: %s", problem)
         self._facts_seen: dict[str, tuple] = {}  # store key -> facts_version at its last read (_drop_gone, T-CLN-04)
+        # fact ids this session showed (recall, a read) from a received store, by its label, and from the usual store:
+        # a write by number without `store` of an id shown only from a received store is refused (review of F4)
+        self._shown_received: dict[str, set] = {}
+        self._shown_usual: set = set()
+        self._turn_seq, self._batch_turn = 0, {}  # turns seen; batch_id -> the turn fact_bridge showed it in
 
     def _number(self, key: str, default, kind=float):
         """A number from config.yaml, kind(value); a value that is not one gives *default* and a line in
@@ -1612,6 +1620,7 @@ class HolographicMemoryProvider(MemoryProvider):
         context = str(kwargs.get("agent_context") or "primary")
         self._context, self._profile = context, str(kwargs.get("agent_identity") or "").strip()
         self._facts_seen.clear()
+        self._shown_received, self._shown_usual = {}, set()
         self._writable = context in _WRITER_CONTEXTS
         self._tool_writable = self._writable or (
             context == "cron" and is_truthy_value(self._config.get("cron_writes", True)))
@@ -1625,6 +1634,7 @@ class HolographicMemoryProvider(MemoryProvider):
         self._ident = {k: str(kwargs.get(k) or "").strip() for k in _IDENTITY}
         self._author, self._author_bot = {}, False
         self._authors_seen = False
+        self._turn_seq, self._batch_turn = 0, {}  # turns seen; batch_id -> the turn fact_bridge showed it in
         if self._scope == "user":  # user_id_alt: the stable alternate id some platforms give instead
             self._init_key = self._user_key(kwargs.get("user_id") or kwargs.get("user_id_alt"))
             self._activate(self._init_key)
@@ -1797,7 +1807,14 @@ class HolographicMemoryProvider(MemoryProvider):
         try:
             if args.get("action") == "show":
                 return self._bridge_show(store, pair)
+            if args.get("action") == "undo":
+                return _dumps({"pair": pair.name, "batch_id": args.get("batch_id"),
+                               **store.bridge_undo(pair.name, str(args.get("batch_id") or ""))})
             if args.get("action") == "resolve":
+                if self._batch_turn.get(str(args.get("batch_id"))) == self._turn_seq:
+                    # 8.8: the owner's answer needs the owner's message — not the turn that showed the batch (T-APR-11)
+                    return tool_error("not_owner: this batch was shown in this very turn; only the owner's reply, in a "
+                                      "later message, can answer it. Show it and wait. Nothing was changed.")
                 but = args.get("except") or []
                 if not isinstance(but, list) or not all(_is_fact_id(n) for n in but):
                     return tool_error("except must be a list of the numbers n show gave; nothing was changed.")
@@ -1811,7 +1828,7 @@ class HolographicMemoryProvider(MemoryProvider):
             logger.warning("holographic: fact_bridge failed (%s)", error_kind(exc))
             return tool_error(f"The store could not be read or written just now ({type(exc).__name__}); nothing was "
                               "changed. Try again later.")
-        return tool_error("action is show or resolve.")
+        return tool_error("action is show, resolve or undo.")
 
     def _bridge_show(self, store, pair) -> str:
         from . import bridge
@@ -1831,6 +1848,7 @@ class HolographicMemoryProvider(MemoryProvider):
             if kind == "entity":  # the name as the facts declare it, not its key
                 value = next((n for item in shown["items"] for n in item["entities"]
                               if entity_key(n) == value), value)
+            self._batch_turn[shown["batch_id"]] = self._turn_seq
             answer = {"pair": pair.name, "batch_id": shown["batch_id"], "topic": {"kind": kind, "name": value},
                       "facts": [{"n": i["n"], "text": i["content"], "category": i["category"]}
                                 for i in shown["items"]],
@@ -1942,6 +1960,7 @@ class HolographicMemoryProvider(MemoryProvider):
         self._author = {"id": str(author_id), "name": str(kwargs.get("author_name") or "")} \
             if author_id not in (None, "") else {}
         self._author_bot = bool(kwargs.get("author_is_bot"))
+        self._turn_seq += 1  # a new message: what fact_bridge showed before may now be answered (T-APR-11)
         if self._author:
             self._authors_seen = True
         if self._scope != "user" or not self._home:
@@ -2016,12 +2035,17 @@ class HolographicMemoryProvider(MemoryProvider):
         self._drop_gone(self._scope_key)
         block = self._prefetch_store(query, session_id=session_id)
         recalled = self._last_recall
-        for handle in self._received_here():
+        handles = self._received_here()
+        if handles:  # what the usual store showed, apart from the received store's numbers (the guard of _by_number)
+            self._shown_usual.update(int(n) for n in _RECALLED_ID.findall(block))
+        for handle in handles:
             with self._on_received(handle):
                 extra = self._prefetch_store(query, session_id=session_id)
             recalled += self._last_recall
             if extra:
                 pair = handle[0]
+                self._shown_received.setdefault(pair.label, set()).update(
+                    int(n) for n in _RECALLED_ID.findall(extra))
                 lines = [f"- {pair.label}{line[2:]}" if line.startswith("- #") else line
                          for line in extra.split("\n")[1:]]
                 block += ("\n\n" if block else "") + "\n".join([
@@ -2874,15 +2898,56 @@ class HolographicMemoryProvider(MemoryProvider):
                     return tool_error("That store cannot be used here: a received store is read only by its owner, in "
                                       "the owner's private chat with the agent. Nothing was read or changed.")
                 with self._on_received(handle):
-                    return _labelled(self._handle_tool_call(tool_name, args), handle)
+                    answer = _labelled(self._handle_tool_call(tool_name, args), handle)
+                self._note_shown(answer)
+                return answer
+        handles = self._received_here() if self._pairs else []
+        if handles and isinstance(args, dict):
+            refused = self._by_number(tool_name, args, handles)
+            if refused:
+                return refused
         self._drop_gone(self._scope_key)
         answer = self._handle_tool_call(tool_name, args)
         if self._pairs and tool_name == "fact_store" and isinstance(args, dict) and args.get("action") in _MERGED_READS:
-            for handle in self._received_here():
+            for handle in handles:
                 with self._on_received(handle):
                     extra = self._handle_tool_call(tool_name, args)
                 answer = _with_received(answer, _labelled(extra, handle))
+        if handles:
+            self._note_shown(answer)
         return answer
+
+    def _note_shown(self, answer: str) -> None:
+        """Remember the fact ids a read showed, by the store they came from (`store` names a received one)."""
+        try:
+            found = json.loads(answer)
+        except ValueError:
+            return
+        for key in _LISTED if isinstance(found, dict) else ():
+            for item in found.get(key) if isinstance(found.get(key), list) else ():
+                if isinstance(item, dict) and _is_fact_id(item.get("fact_id")):
+                    where = item.get("store")
+                    (self._shown_received.setdefault(where, set()) if where else self._shown_usual).add(
+                        int(item["fact_id"]))
+
+    def _by_number(self, tool_name: str, args: dict, handles: list) -> str | None:
+        """A write or rating by number without `store`, in a turn a received store is attached to, of an id this
+        session showed from that received store and never from the usual store: the model most likely means the
+        received fact, and the same number in the usual store is another fact (review of F4: a change landed in a
+        shared fact and put a received text where a group reads it). Refused, nothing written, with the hint. An id
+        the usual store showed too, or never shown from a received store, goes through as always."""
+        if tool_name == "fact_store" and args.get("action") in _ID_READS:
+            return None
+        for key in _FACT_ID_ARGUMENTS.get(tool_name, ()):
+            if not _is_fact_id(args.get(key)) or int(args[key]) in self._shown_usual:
+                continue
+            for pair, _, _ in handles:
+                if int(args[key]) in self._shown_received.get(pair.label, ()):
+                    return tool_error(f"#{int(args[key])} was shown from {pair.label}, the store received from the "
+                                      f"owner's PC: pass store: \"{pair.label}\" to {args.get('action') or 'rate'} it "
+                                      "there. The same number in the usual store is another fact; search it first if "
+                                      "you mean that one. Nothing was changed.")
+        return None
 
     def _handle_tool_call(self, tool_name: str, args: Dict[str, Any]) -> str:
         if tool_name not in self._TOOL_HANDLERS:

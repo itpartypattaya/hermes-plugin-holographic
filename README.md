@@ -471,8 +471,8 @@ Hermes on the computer with the agents on a server, or both on one server, is no
 (a name most of them share, else the category). Nothing leaves before you answer:
 
 - The nightly dream of [hermes-dreaming](https://github.com/itpartypattaya/hermes-dreaming) counts the waiting facts
-  and tells you how many wait. In your DM with the agent, ask it to show them (the dream's question is «обмен»,
-  *exchange*): it calls `fact_bridge` (`show`) and reads you the batch with each fact's text and number.
+  and tells you how many wait. In your DM with the agent, ask it to show them (the dream's word is «мост»,
+  *bridge*; the older «обмен» works too): it calls `fact_bridge` (`show`) and reads you the batch with each fact's text and number.
 - You answer in your own words: **all**; **all but 3** (or several numbers); **none**; **never such** (a rule for the
   batch's topic: facts of that name or category are not asked about again). The agent applies it with `fact_bridge`
   `resolve` to exactly the facts that were shown, as they were shown.

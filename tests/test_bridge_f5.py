@@ -1,7 +1,8 @@
 """Phase F5 of the fact bridge on Hermes: the owner approves what may go to the PC (docs/bridge.md 5, 7, 14, 15).
 
 The requirement, in the owner's words: the facts of my profile store wait for my decision before anything of them may
-leave for my PC. My agent's dream asks about them in batches of at most ten facts of one topic. Only I can answer, and
+leave for my PC. My agent's dream counts them in batches of at most ten facts of one topic; my agent shows them
+to me all at once (revision 4, see test_bridge_preselect.py). Only I can answer, and
 only in my DM with the agent — not a cron job, not a subagent, not a group, not another person. My answer ("all", "all
 but 3", "none", "never such") applies to exactly the facts I was shown, as they were shown: a fact changed since then is
 asked again, one forgotten while its batch waited is not shown at all. The first batch tells me where the shown text
@@ -134,23 +135,24 @@ def test_approved_excluded_and_ruled_out_facts_are_no_candidates(home):
 
 def test_the_first_batch_tells_the_owner_where_the_text_goes_and_later_ones_do_not(home):
     p = owner(home)
-    for t in QUILLON[:4]:  # the larger topic is shown first
+    for t in QUILLON[:4]:  # the larger topic comes first in the batch
         add(p, t, names=["Quillon"])
     for t in PREFS:
         add(p, t, category="user_pref")
     first = call(p, action="show")
     assert "notice" in first and "history of this DM" in first["notice"]
-    assert [f["n"] for f in first["facts"]] == [1, 2, 3, 4] and first["topic"] == {"kind": "entity", "name": "Quillon"}
-    assert [f["text"] for f in first["facts"]] == QUILLON[:4]
+    # every waiting fact at once, topic after topic (revision 4: the agent picks from all of them)
+    assert [f["n"] for f in first["facts"]] == list(range(1, 8))
+    assert [f["text"] for f in first["facts"]] == QUILLON[:4] + PREFS
+    assert first["facts"][0]["topic"] == {"kind": "entity", "name": "Quillon"}
+    assert first["facts"][-1]["topic"] == {"kind": "category", "name": "user_pref"}
     again = call(p, action="show")  # not answered: the same facts, the earlier batch expires
-    assert "notice" not in again and [f["text"] for f in again["facts"]] == QUILLON[:4]
+    assert "notice" not in again and [f["text"] for f in again["facts"]] == QUILLON[:4] + PREFS
     turn(p)  # the owner's reply comes in a later message (T-APR-11)
     assert call(p, action="resolve", batch_id=first["batch_id"], answer="all")["error"].startswith("expired:")
-    assert call(p, action="resolve", batch_id=again["batch_id"], answer="all")["approved"] == [1, 2, 3, 4]
-    second = call(p, action="show")
-    assert "notice" not in second and second["topic"] == {"kind": "category", "name": "user_pref"}
-    assert rows(p._store.db_path, "SELECT state FROM bridge_batches ORDER BY rowid") == [
-        ("expired",), ("resolved",), ("open",)]
+    assert call(p, action="resolve", batch_id=again["batch_id"], answer="all")["approved"] == list(range(1, 8))
+    assert call(p, action="show")["waiting"] == 0
+    assert rows(p._store.db_path, "SELECT state FROM bridge_batches ORDER BY rowid") == [("expired",), ("resolved",)]
     p.shutdown()
 
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.50.0 — 2026-12-10
+
+### Changed
+
+- **The agent picks what is worth sending (`docs/bridge.md` revision 4).** In the pilot the owner said «мост» and got
+  40 facts in seven batches of one topic, technical ones included, one after another. Now `fact_bridge show` gives
+  the agent every waiting fact at once (up to 50, each with its topic); the new action `exclude` lets the agent keep
+  technical and unimportant facts back on its own in the same turn (`decided_by = agent`, never a send); the owner
+  is shown only what is left and answers once. `resolve` leaves what the agent kept back as it is (`already_decided`),
+  and `undo` takes it back with the owner's exclusions. "Never such" in a batch of several topics names the topic.
+  Sending still needs the owner's own later message (T-APR-11).
+
 ## 0.49.0 — 2026-12-10
 
 ### Added

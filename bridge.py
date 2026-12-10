@@ -482,7 +482,8 @@ def export(path, request: dict) -> dict:
 
 # -- candidates and batches (5.1, phase F5) ------------------------------------------------------------------------------
 
-BATCH_SIZE = 10  # facts of one topic shown at once (5.1)
+BATCH_SIZE = 10  # facts of one topic in a queued batch (5.1): the dream counts them
+REVIEW_SIZE = 50  # facts the owner's agent is shown at once to pick from (5.1, revision 4)
 ANSWERS = ("all", "all_but", "none", "never")  # "all", "all but 3", "none", "never such" (5.1)
 
 
@@ -694,12 +695,17 @@ class BridgeMixin:
             but = {int(n) for n in but}
             if (answer == "all_but") != bool(but) or not but <= {int(i[0]) for i in items}:
                 raise Refusal("bad_request")  # "all but" without numbers, or numbers the batch does not have
-            done = {"approved": [], "excluded": [], "changed_since_approval": [], "gone": []}
+            done = {"approved": [], "excluded": [], "changed_since_approval": [], "gone": [], "already_decided": []}
+            decided = {(int(r["fact_id"]), r["fingerprint"]) for r in self._conn.execute(
+                "SELECT fact_id, fingerprint FROM bridge_approvals WHERE pair = ? AND batch_id = ?",
+                (pair, str(batch_id))).fetchall()}
             live = []  # (ordinal, fact_id, fingerprint, revision, keys) of the items as they were shown
             for ordinal, address, fp in items:
                 fact_id = _address((ordinal, address, fp), base)
                 state, revision, keys = _fact_state(self._conn, fact_id) if fact_id is not None else ({}, None, [])
-                if revision is None or state["status"] != "current" or key is None:
+                if (fact_id, fp) in decided:  # the agent kept it back while showing (5.1): the answer leaves it so
+                    done["already_decided"].append(ordinal)
+                elif revision is None or state["status"] != "current" or key is None:
                     done["gone"].append(ordinal)
                 elif fingerprint(key, revision, keys) != fp:
                     done["changed_since_approval"].append(ordinal)
@@ -709,9 +715,14 @@ class BridgeMixin:
             if answer == "never":
                 if never == "category":
                     values = {r["category"] for _, _, _, r, _ in live}
+                    if name:  # a batch of several topics: the one the owner named, if a fact of it was shown
+                        values = {name} & values
                 elif never == "entity":
                     shared = set.intersection(*(set(k) for *_, k in live)) if live else set()
-                    values = {entity_key(name)} & shared if name else shared
+                    if name:
+                        values = {entity_key(name)} & {k for *_, keys in live for k in keys}
+                    else:
+                        values = shared
                 else:
                     raise Refusal("bad_request")
                 if len(values) != 1:  # the items share no such topic, or several names and none was picked
@@ -729,6 +740,46 @@ class BridgeMixin:
                     done["approved" if decision == "send" else "excluded"].append(ordinal)
             self._write("UPDATE bridge_batches SET state = 'resolved' WHERE batch_id = ?", (str(batch_id),))
         return {**done, **({"rule": rule} if rule else {})}
+
+    def bridge_exclude(self, pair: str, batch_id: str, numbers, *, decided_by: str) -> dict:
+        """The owner's agent keeps facts of a shown batch back on its own (5.1, revision 4): technical or unimportant
+        ones are never put to the owner. Only `exclude` — nothing is ever sent this way — and in the same turn that
+        showed the batch, which stays open for the owner's answer about the rest. An item changed or gone since showing
+        is left undecided. Raises Refusal(`bad_request`) for no numbers or numbers the batch does not have, and
+        `unknown_batch` / `resolved` / `expired` for a batch that is not open. Answers ordinals: `excluded`, the
+        `left` the owner still decides, `changed_since_approval`, `gone`."""
+        numbers = {int(n) for n in numbers}
+        with self._tx():
+            self._bridge_source(pair)
+            row = self._one("SELECT items, state FROM bridge_batches WHERE batch_id = ? AND pair = ? AND purpose = 'send'",
+                            (str(batch_id), pair))
+            if row is None:
+                raise Refusal("unknown_batch")
+            if row["state"] != "open":
+                raise Refusal("expired" if row["state"] == "expired" else "resolved")
+            items, base, key = json.loads(row["items"]), self._meta(STORE_ID), _key(self._conn)
+            if not numbers or not numbers <= {int(i[0]) for i in items}:
+                raise Refusal("bad_request")
+            done = {"excluded": [], "changed_since_approval": [], "gone": []}
+            for ordinal, address, fp in items:
+                if int(ordinal) not in numbers:
+                    continue
+                fact_id = _address((ordinal, address, fp), base)
+                state, revision, keys = _fact_state(self._conn, fact_id) if fact_id is not None else ({}, None, [])
+                if revision is None or state["status"] != "current" or key is None:
+                    done["gone"].append(ordinal)
+                elif fingerprint(key, revision, keys) != fp:
+                    done["changed_since_approval"].append(ordinal)
+                else:
+                    self._write("INSERT OR IGNORE INTO bridge_approvals (pair, fact_id, fingerprint, batch_id, "
+                                "decision, decided_at, decided_by) VALUES (?, ?, ?, ?, 'exclude', ?, ?)",
+                                (pair, fact_id, fp, str(batch_id), self._now(), str(decided_by)))
+                    done["excluded"].append(ordinal)
+            decided = {(int(r["fact_id"]), r["fingerprint"]) for r in self._conn.execute(
+                "SELECT fact_id, fingerprint FROM bridge_approvals WHERE pair = ? AND batch_id = ?",
+                (pair, str(batch_id))).fetchall()}
+            done["left"] = [o for o, address, fp in items if (_address((o, address, fp), base), fp) not in decided]
+        return done
 
     def bridge_undo(self, pair: str, batch_id: str) -> dict:
         """The owner takes back what an answer kept here (5.2: a decision may be withdrawn): the batch's `exclude`

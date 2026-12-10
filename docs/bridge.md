@@ -1,6 +1,7 @@
 # Fact bridge protocol `bridge/1`
 
-Status: **in implementation** (revision 2 after the review of 2026-12-10). Implemented: phase F1, the store side
+Status: **in implementation** (revision 3, 2026-12-10: `op_id` carries the run's epoch, F1's readings made
+normative, unsettled facts, see 8.8). Implemented: phase F1, the store side
 (identity, receipts, `begin_run`, `add`, `link`, `lookup`), in holomem 0.14.0 and holographic 0.48.0, and phase F6, the
 transport, in holomem 0.14.0; nothing is wired to a command or a tool yet. Each rule names the test that holds or will
 hold it (section 15). The same text goes to both plugins' `docs/bridge.md`;
@@ -160,10 +161,15 @@ Not transferred: trust, counters (`retrieval_count`, `helpful_count`, `unhelpful
 written records its own source fields: `via=bridge`, `platform=<side the operation comes from>`,
 `session_id=<op_id>`, `origin` from the revision (T-APL-08).
 
-**Names of an ended fact differ between the plugins.** Both remove an ended fact's entity links; Hermes keeps the
-names declared on the closed version (`version_names`, written on `end` too), holomem 0.13.1 writes `version_names`
-only when a change, correction or update closes a version. So the `entities` of an ended revision are not comparable
-across an `end`; that is why the `end` rule (5.2) uses the core fingerprint, which leaves names out (T-APR-04).
+**An ended revision carries no names: `entities` is `[]` on both sides.** Both plugins remove an ended fact's entity
+links; Hermes keeps the names declared on the closed version (`version_names`, written on `end` too), holomem 0.13.1
+writes `version_names` only when a change, correction or update closes a version. Taking those would make the same
+`end` give different revisions on the two sides, so neither does; the `end` rule (5.2) uses the core fingerprint,
+which leaves names out (T-APR-04).
+
+**Fields are taken as stored.** `content`, `category`, `tags` and each keyword are read and written byte for byte:
+no trimming, no case folding, no dropping of keywords equal but for case. Sorting the keywords (4.2) is done for the
+fingerprint only; the revision on the wire keeps the stored order (T-REV-04).
 
 ### 4.2 Fingerprints
 
@@ -532,8 +538,8 @@ CREATE INDEX IF NOT EXISTS idx_bridge_receipts_target ON bridge_receipts(dst_bas
 ```
 op_id = "op1:" + hex(HMAC-SHA256(pair_key, ser(items)))      ser: the serialisation of 4.2
 
-write operations: items = ["bridge-op/1", generation, src_base, dst_base, src_fact_id, src_version_id,
-                           src_fingerprint, kind, expected_target]
+write operations: items = ["bridge-op/2", generation, epoch, src_base, dst_base, src_fact_id, src_version_id,
+                           src_fingerprint, kind, expected_target]          epoch: the request header's (8.1)
 begin_run:        items = ["bridge-run/1", generation, base_id, expect_epoch + 1]   (the epoch it sets)
 
 expected_target = null                                                  for add, promote_add
@@ -545,10 +551,18 @@ expected_target = null                                                  for add,
 
 `src_fingerprint` is the fingerprint, in the source store's key, of the revision the operation stands for (for `end`,
 the ended revision; for `forget`, the last agreed one). `vectors.json` gives the exact bytes (`bytes_utf8`) and the
-result of six cases.
+result of each case.
 
 - Different for `add` and a later `end` of the same fact; for two source stores that both have `#12` at version 12
   (T-RCP-04); for a new revision of metadata at the same `version_id` (T-RCP-05); for the next generation.
+- **Different for the same transition in two runs** (revision 3). `end` and `revert` keep version ids, so a fact
+  ended, reverted and ended again with the same date gives the second `end` the same source version, fingerprint and
+  expected target as the first; without `epoch` the receiver would answer `repeat` and never end the fact again. The
+  header epoch rises once per run (10.1), so one run never carries one transition twice (row 21 of 11: only the last
+  state travels), and two runs never share an `op_id` (T-RCP-08).
+- **A retry uses the stored `op_id`, never a recomputed one.** An intent left `sent` is recovered in a later run by
+  `lookup` of the `op_id` the journal holds (9.5); only when no receipt answers is the operation planned again, and
+  then it gets the new run's `op_id` (the old one never reached the store, so nothing is applied twice).
 - A repeat with a known `op_id` writes nothing and answers `repeat`, the stored result (`then`) and the target's
   **current** state, `forgotten` included (T-RCP-06). That closes "the answer was lost, the target's text was changed
   since, the repeat brings the old text back" (T-RCP-07).
@@ -588,6 +602,49 @@ place; T-APL-02: `end` kept the head id). `forget` has no `expect` (12.2).
 | `no_store`, `store_too_new`, `not_a_source`, `not_owner`, `internal_error` | set-up and endpoint errors | nothing |
 | `bad_request`, `unknown_field`, `unknown_op`, `protocol_mismatch` | the request (6.1) | nothing |
 | `transport_failed`, `frozen`, `busy` | the orchestrator's own (no answer; pair frozen; another run holds the lock) | — |
+
+### 8.8 Shapes of answers (revision 3)
+
+The two F1 implementations agreed on these readings where revision 2 was silent; they are normative now.
+
+- **State of a fact**, wherever an answer carries one (`target`, `target_now`, `state`, `then.target`): `{fact_id,
+  version_id, fingerprint, status, digest, group}` for `current` / `ended`; `{fact_id, status: "merged", into:
+  "<base_id>:<fact_id>"}`; `{fact_id, status: "forgotten"}`, with `digests` only in `lookup` by target;
+  `{fact_id, status: "unknown"}` when the store holds neither versions nor a tombstone for it; `{fact_id, status:
+  "unsettled"}` (below). A receipt's snapshot (`then.target`, `lookup` by `op_id`) is all of its `*_after` columns.
+- **Unsettled facts.** A release older than the history schema may have written a `facts` row that its history does
+  not hold yet (a row without versions, or a text other than its head version's). Read paths cannot settle it (rule 7),
+  so `export` and `lookup` answer `status: unsettled` with no fingerprint and no text, and the orchestrator plans
+  nothing for that fact in this run; `check` counts them. A write transaction settles the history before its own
+  guards (8.3), so the next run sees the settled state (T-APL-09).
+- **Header refusals** (`wrong_store`, `wrong_generation`, `epoch_mismatch`, `rolled_back`) write no receipt and carry
+  no `target`. `epoch_mismatch` carries the store's `epoch`, for every kind, not only `begin_run`. A store without a
+  `bridge_store_id` answers `apply` with `wrong_store`: it needs `identify` first.
+- **`lookup` names its store.** `store` other than the store's `base_id` — including `null` once the store has one —
+  refuses the whole request with `wrong_store` (exit 2) (T-ID-07).
+- **`begin_run`'s receipt**: `src_base` = the store's own `base_id`, `src_fact_id`, `src_version_id` and every
+  `target_*` null, `result` = `epoch`. Its repeat answers `{"result": "repeat", "then": {"result": "epoch",
+  "generation": <the receipt's>}, "now": {"epoch", "generation"}}`; the epoch the lost `begin_run` set is
+  `expect_epoch + 1` of the journal's intent — the store keeps no copy of it.
+- **A refusal with a target** (`exists`, `changed_since`, `not_same_text`, `target_merged`, `target_forgotten`, …)
+  fills the receipt's `target_version_before` with the head before the operation and the `*_after` columns with the
+  target's state at the refusal, and the answer carries that state as `target`. `lookup` of a receipt without a
+  target (`forgotten_here`, `screened`, …) answers `receipt: {kind, result}` with neither `target` nor `target_now`.
+- **`link`** checks the whole `expect` first — a forgotten or merged target is `changed_since` with its state — and
+  then the text, compared literally (no trimming): `not_same_text`.
+- **`compare`** against a target with no revision (forgotten, merged, unknown, unsettled) is `different`.
+- **A receiving store knows it is one.** `identify` with `create: true` creates the store if missing and writes the
+  meta key `bridge_role:<pair>` = `receiver` with `INSERT OR IGNORE`, in the transaction that writes
+  `bridge_store_id`; `export` from a store with that key answers `not_a_source` (exit 2) unless the request has
+  `purpose: promote` and the side is holomem (T-ID-04). Without `create` the key is never written, so a source never
+  becomes a receiver by accident; `identify` with `create: true` on a store that already is a source of the pair
+  (it holds `bridge_approvals` rows of the pair) is `bad_request`.
+- **Read paths check no header.** `export` and `lookup` carry `generation` for the record only: they answer from any
+  generation and report the store's own in the header; the orchestrator compares.
+- **`add` of an ended revision** (an approved fact that ended before it was first sent) adds the fact and ends it with
+  the revision's `valid_to` / `valid_to_exact` in the same transaction. `valid_to` missing, or earlier than
+  `valid_from`, is `bad_request` with nothing written; a fact ended on the day it started (`valid_to = valid_from`) is
+  accepted.
 
 ## 9. The orchestrator
 
@@ -865,9 +922,11 @@ Every test asserts the absence of **all** fixture texts (as bytes, UTF-8 and the
 | T-ID-04 | F2 | `export` from a receiving store (not promote) | `not_a_source` |
 | T-ID-05 | F3 | the receiver file replaced by another store at the same path | `wrong_store`, pair frozen, nothing written |
 | T-ID-06 | F1 | first run: `identify` twice at once, then `begin_run` | one `base_id`; epoch 0 → 1, generation 0 → 1 |
+| T-ID-07 | F2 | `lookup` naming another store, or `null` after `identify` | `wrong_store`, exit 2 |
 | T-REV-01 | F2 | category, keywords, a name changed in place | new fingerprint, same `version_id` |
 | T-REV-02 | F2 | same revision in two stores | fingerprints differ (keyed) |
 | T-REV-03 | F1 | `vectors.json` | every fingerprint, core fingerprint, digest and `op_id` reproduced byte for byte |
+| T-REV-04 | F2 | stored keywords `room, Room, Shelf`, tags with edge spaces | the revision on the wire keeps them as stored; only the fingerprint sorts |
 | T-APR-01 | F5 | approve sending | no confirmation row, origin kept |
 | T-APR-02 | F5 | "all but 3" after the candidate list changed | resolved against stored `items` |
 | T-APR-03 | F2 | approved item edited before export | `changed_since_approval`, no text |
@@ -894,6 +953,7 @@ Every test asserts the absence of **all** fixture texts (as bytes, UTF-8 and the
 | T-APL-06 | F2 | `link` | no new version, no confirmation, no new names; another text → `not_same_text` |
 | T-APL-07 | F2 | screen refuses | `screened`, no reason text |
 | T-APL-08 | F1 | any write | `via=bridge`, `session_id=op_id`, no `confirmed` |
+| T-APL-09 | F2 | a `facts` row an older release wrote without its version / with another text | `export` and `lookup`: `unsettled`, no fingerprint; the next `apply` settles first |
 | T-RCP-01 | F1 | refusal | receipt written, repeat returns it |
 | T-RCP-02 | F1 | forget of a target | receipt stays, `target_forgotten` |
 | T-RCP-03 | F1 | store with the new tables opened by the previous release | opens, reads, writes |
@@ -901,6 +961,7 @@ Every test asserts the absence of **all** fixture texts (as bytes, UTF-8 and the
 | T-RCP-05 | F3 | metadata revision after a lost answer | new `op_id`, sent once |
 | T-RCP-06 | F1 | repeat `op_id` | nothing written; `then` and current state |
 | T-RCP-07 | F3 | answer lost, target text edited, repeat | old text not back |
+| T-RCP-08 | F3 | `end` → `revert` → `end` with the same date, over three runs | the second `end` gets a new `op_id` and ends the fact on the receiver |
 | T-RUN-01 | F3 | two runs at once | second `busy` |
 | T-RUN-02 | F3 | packet with an add of a fact forgotten meanwhile | forget first; add refused |
 | T-RUN-03 | F3 | repeat after success | `0 operations` |

@@ -8,7 +8,7 @@
  "dst_base": "cccccccccccccccccccccccccccccccc",
  "ops": [
   {
-   "op_id": "op1:478675b8df035c500577ac5915998245caf9b5ad2c90e7bf808bd093881b04be",
+   "op_id": "op1:9f076e9566565fbea801841674f2263d9d2415394b356fef1af69069012814b2",
    "kind": "promote_bind",
    "src": "cccccccccccccccccccccccccccccccc:31@40",
    "src_fingerprint": "f1:4026ee2c88db37beaefb5f60f0246f80760a72da54acd162c957980f5ed6c8d2",
@@ -20,7 +20,7 @@
     "status": "current"
    },
    "main": "dddddddddddddddddddddddddddddddd:77@90",
-   "main_op": "op1:f9a81aa111f84d35eb1c5b88c32a1cd775afbe15188980881a84a8d18142e238"
+   "main_op": "op1:09592496d6804a7b5e9e8e6ef4f1720fc2ee26be8aa1ff75b3e285f1710438a4"
   }
  ]
 }

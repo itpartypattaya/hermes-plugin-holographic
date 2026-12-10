@@ -9,11 +9,11 @@
   surgery on his right eye" after "prefers dark mode in terminal apps") scores exactly 0.0 and is dropped, so the
   writer is told nothing and the stale preference stays the top answer. The same paper the issue cites moves the same
   models from 5 % to 67 % by lowering the standing of the *first* statement, which is a property of the stored text.
-  The bullet now says a `user_pref` keeps the condition the person actually stated ("prefers X for as long as Y") and
-  that a reported change of circumstance is a reason to look for the preference it retires. No code, no retrieval
-  path; the writer still decides. Part B (an advisory `standing_preferences` list in `write_check`) is not shipped:
-  the measured pair set fires on 6 of 10 cue-carrying negatives and buries the voided preference at 15 of 16 in a
-  crowded entity, see #202.
+  The bullet now says a preference keeps the condition the person gave with it ("prefers X for as long as Y") and
+  that a reported change of circumstance means looking for the preference it retires and changing or ending it. No
+  code, no retrieval path; the writer still decides. Part B (an advisory `standing_preferences` list in `write_check`)
+  is not shipped: the measured pair set fires on 6 of 10 cue-carrying negatives and buries the voided preference at
+  15 of 16 in a crowded entity, see #202.
 
 ## 0.50.1 — 2026-12-11
 

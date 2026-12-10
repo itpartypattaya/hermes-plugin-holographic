@@ -68,8 +68,9 @@ def _begin(store: MemoryStore, oid=RUN_1, *, expect_epoch=0, last_op=None, gener
 
 
 def _ready(store: MemoryStore) -> str:
-    """The first run of the pair (3.1): identify, then begin_run to epoch 1, generation 1."""
-    base = store.bridge_identify(PAIR)["base_id"]
+    """The first run of the pair (3.1) on its receiving store: identify (create, 8.8: only a receiver takes facts),
+    then begin_run to epoch 1, generation 1."""
+    base = store.bridge_identify(PAIR, create=True)["base_id"]
     assert _begin(store)["result"] == "epoch"
     return base
 
@@ -274,6 +275,47 @@ def test_begin_run_checks_generation_then_last_operation_then_epoch(ready):
                                     "now": {"epoch": 2, "generation": 2}}  # then is that run's, now the store's
 
 
+# -- review of PR #212: an older writer's change waits for an operation allowed to write ---------------------------------
+
+def _older_writer_changes(store: MemoryStore, fact_id: int, content: str) -> None:
+    """What another program without history does to a fact: `facts` gets the new text in place, no version."""
+    con = sqlite3.connect(store.db_path)
+    try:
+        con.execute("UPDATE facts SET content = ? WHERE fact_id = ?", (content, fact_id))
+        con.commit()
+    finally:
+        con.close()
+
+
+def _versions(store: MemoryStore, fact_id: int) -> list[tuple]:
+    return [tuple(r) for r in store.read("SELECT version_id, status FROM fact_versions WHERE fact_id = ? "
+                                         "ORDER BY version_id", (fact_id,))]
+
+
+def test_a_request_refused_or_repeated_writes_nothing_even_after_another_writer(ready):
+    """3.1: a request for another store writes nothing to this one; 8.3: an operation out of step is refused before
+    anything is written; 8.5: a repeat writes nothing. Also when another program changed a fact in place and the
+    store's history waits to be brought in line (review of PR #212, P2: the version count went from one to two)."""
+    fact_id = ready.add_fact_status(TEXT, source={"via": "tool", "origin": "said"})[0]
+    link = _link("op1:" + "1" * 64, fact_id, _state(ready, fact_id))
+    assert _apply(ready, link)["result"] == "linked"
+    _older_writer_changes(ready, fact_id, OTHER)
+    versions = _versions(ready, fact_id)
+    assert _apply(ready, _add(OP_A), dst="c" * 32)["result"] == "wrong_store"
+    assert _apply(ready, _add(OP_A), generation=2)["result"] == "wrong_generation"
+    assert _apply(ready, _add(OP_A), epoch=0)["result"] == "epoch_mismatch"
+    assert _apply(ready, link)["result"] == "repeat"
+    assert _versions(ready, fact_id) == versions
+
+
+def test_an_add_of_a_text_another_writer_replaced_is_a_past_version_here(ready):
+    """The text another program replaced in place is a past version of this store: `add` refuses it."""
+    fact_id = ready.add_fact_status(TEXT, source={"via": "tool", "origin": "said"})[0]
+    _older_writer_changes(ready, fact_id, OTHER)
+    assert _apply(ready, _add(OP_A))["result"] == "past_version_here"
+    assert ready.read("SELECT COUNT(*) FROM facts WHERE content = ?", (TEXT,))[0][0] == 0
+
+
 # -- T-APL-08: a bridge write is marked as such and confirms nothing ---------------------------------------------------
 
 def test_add_writes_the_bridge_source_and_no_confirmation(ready):
@@ -431,12 +473,12 @@ def test_add_of_a_revision_ended_on_the_day_it_began_as_end_fact_leaves_it(ready
     assert answer["result"] == "added" and answer["target"]["status"] == "ended"
 
 
-@pytest.mark.parametrize("dates", [{"valid_to": None}, {"valid_from": "2026-12-01", "valid_to": "2026-12-01"},
+@pytest.mark.parametrize("dates", [{"valid_to": None},  # ended on the day it began is accepted (revision 3, 8.8)
                                    {"valid_from": "2026-12-02", "valid_to": "2026-12-01", "valid_to_exact": False}])
 def test_add_of_an_ended_revision_without_a_usable_end_writes_nothing(ready, dates):
-    before = _dump(ready)
-    with pytest.raises(ValueError):
-        _apply(ready, _add(OP_A, revision=_revision(status="ended", **dates)))
+    before = _dump(ready)  # a value the store refuses: bad_request, rolled back, no receipt (8.8, revision 3 F2)
+    assert _apply(ready, _add(OP_A, revision=_revision(status="ended", **dates))) == {"op_id": OP_A,
+                                                                                       "result": "bad_request"}
     assert _dump(ready) == before
 
 
@@ -631,7 +673,7 @@ def test_identify_creates_the_tables_of_the_specification(store):
                                            "decided_by"]
     assert [r[1] for r in sorted(store.read("PRAGMA table_info(bridge_approvals)"), key=lambda r: r[5]) if r[5]] == [
         "pair", "fact_id", "fingerprint", "decision"]  # the primary key of 5.2
-    assert columns["bridge_batches"] == ["batch_id", "pair", "items", "shown_at", "state"]
+    assert columns["bridge_batches"] == ["batch_id", "pair", "purpose", "items", "shown_at", "state"]  # 5.1
     assert columns["bridge_rules"] == ["pair", "direction", "kind", "value_key", "added_at", "from_batch"]
     assert store.read("SELECT 1 FROM sqlite_master WHERE name = 'idx_bridge_receipts_target'")
 

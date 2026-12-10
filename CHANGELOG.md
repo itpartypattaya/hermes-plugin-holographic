@@ -15,6 +15,75 @@
   the measured pair set fires on 6 of 10 cue-carrying negatives and buries the voided preference at 15 of 16 in a
   crowded entity, see #202.
 
+## 0.50.1 — 2026-12-11
+
+### Fixed
+
+- **"Approved" is not "sent".** After the owner's answer the agent said it had sent the facts to the PC, while nothing
+  leaves before the PC's next sync. A `fact_bridge resolve` that approves facts now answers with `delivery`, telling
+  the agent to say they are approved and will reach the PC at its next sync.
+
+## 0.50.0 — 2026-12-10
+
+### Changed
+
+- **The agent picks what is worth sending (`docs/bridge.md` revision 4).** In the pilot the owner said «мост» and got
+  40 facts in seven batches of one topic, technical ones included, one after another. Now `fact_bridge show` gives
+  the agent every waiting fact at once (up to 50, each with its topic); the new action `exclude` lets the agent keep
+  technical and unimportant facts back on its own in the same turn (`decided_by = agent`, never a send); the owner
+  is shown only what is left and answers once. `resolve` leaves what the agent kept back as it is (`already_decided`),
+  and `undo` takes it back with the owner's exclusions. "Never such" in a batch of several topics names the topic.
+  Sending still needs the owner's own later message (T-APR-11).
+
+## 0.49.0 — 2026-12-10
+
+### Added
+
+The **fact bridge with holographic-memory** works end to end (protocol `bridge/1`, `docs/bridge.md` revision 3, a byte
+copy of holographic-memory 0.15.0's). Nothing changes until a pair is configured under `bridge_received` (README,
+"Fact bridge with holographic-memory").
+
+- **Endpoint (phase F2).** `python -m bridge_endpoint endpoint --hermes-home <dir> --db <path>`, run from the plugin
+  directory, answers the PC's orchestrator over a pipe or ssh: request checks in a fixed order, exit codes 0/2/3, no
+  fact text outside the answer. `export` reads facts, approvals and rules in one snapshot and sends text only for a
+  revision the owner approved; an end travels as dates only. Every receiving operation (`change`, `correct`, `end`,
+  `resume`, `revert`, `forget`) goes through the plugin's own write paths and leaves a receipt. The endpoint writes
+  only into the pair's received store, never into a shared one.
+- **Received store (phase F4).** Facts that came from the PC live in `$HERMES_HOME/holographic-bridge/<pair>.db`,
+  apart forever. Only the owner sees them, only in private chats (the DM, or private chats listed in `inbox_chats`;
+  groups and topics are refused when the config is read and again at every read). No embeddings, spare route,
+  reserve model or rerank for them. A forget written by another process drops cached rows on the next read.
+- **Approvals (phase F5).** Tool `fact_bridge` (show / resolve / undo), owner-only in the DM: batches of up to 10
+  facts of one topic; answers all / all but N / none / never such; resolve is refused in the turn that showed the
+  batch. Opt-in per pair with `send_from: [profile]`.
+
+### Changed
+
+- Tags and keywords are read and written by the bridge exactly as stored (no case folding, no trimming).
+- `bridge_batches` gains the `purpose` column of the specification (stores made by 0.48.0 get it on open).
+
+### Review
+
+Reviewed by Fable 5.2 before release: one blocker (the endpoint accepted writes into a shared store) and four
+important findings fixed, each with a test that fails without the fix.
+
+## 0.48.0 — 2026-12-10
+
+### Added
+
+The first piece of the **fact bridge with holographic-memory** (protocol `bridge/1`, specification in `docs/bridge.md`,
+shared with holographic-memory byte for byte together with `tests/fixtures/bridge/`): the memory of Claude Code and
+Codex on a PC will be able to exchange approved facts with this store. Nothing is wired to a tool or a command yet, so
+nothing changes for an agent in this release.
+
+- **Store side (phase F1), `bridge.py`.** A store gets a lasting identity (`bridge_store_id` in `meta`) on its first
+  contact with the bridge; until then opening it adds nothing to the schema. Every bridge operation and every refusal
+  leaves a receipt without fact text; repeating an operation writes nothing and answers how it ended then and where
+  the fact is now. `begin_run` refuses a store that was rolled back; `add` goes through the same checks and screens as
+  `fact_store` and writes `via=bridge` (never counted as the person's confirmation); `link` only marks an existing
+  fact as a copy; `lookup` reads without writing. Forget clears the bridge's approvals by triggers in the database
+  file, so it works even when an older release forgets.
+
 ## 0.47.1 — 2026-12-10
 
 ### Fixed

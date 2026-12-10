@@ -1018,6 +1018,11 @@ class VectorIndex:
             self._hashes = {k: v for k, v in self._hashes.items() if k in alive}
         return out
 
+    def held_ids(self) -> set[int]:
+        """The facts this index holds a hash or a vector of."""
+        with self._lock:
+            return set(self._hashes) | set(self._vectors)
+
     def drop(self, fact_id: int) -> None:
         """Forget what this index holds of a fact (forget)."""
         with self._lock:

@@ -28,6 +28,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -37,7 +38,21 @@ from hermes_plugin_holographic import HolographicMemoryProvider
 from hermes_plugin_holographic.memory_map import SCHEMA_VERSION, export_map
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-NOW = datetime.now(timezone.utc).replace(microsecond=0)
+NOW = datetime.now(timezone.utc).replace(microsecond=0)  # taken again at the start of every test: _one_day
+
+
+@pytest.fixture(autouse=True)
+def _one_day():
+    """A test reads "today" from NOW, and the store stamps the writes the test makes (a forget, a confirmation) with
+    the real clock. NOW taken once, when the module was imported, gave yesterday to every test that ran after
+    midnight UTC (CI of 10.12.2026 started at 23:59). So NOW is taken at the start of each test, and a test that
+    would start in the last minute of a day waits for the next one: no test of this file runs that long."""
+    global NOW
+    now = datetime.now(timezone.utc)
+    left = (datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), timezone.utc) - now).total_seconds()
+    if left < 60:
+        time.sleep(left + 1)
+    NOW = datetime.now(timezone.utc).replace(microsecond=0)
 
 # What must never reach the map
 FORGOTTEN = ("Гоша Крапивин одолжил насос до весны.", "Крапивин", "насос", "крапивник")

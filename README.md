@@ -431,6 +431,42 @@ store of their own, shown to their owner in private chats only (never in a group
 meaning, the spare and reserve embedding endpoints and external rerank off for them; every operation leaves a receipt
 that holds no fact text, so a repeated or interrupted run writes nothing twice.
 
+**The received store (phase F4).** Facts from the computer live in `$HERMES_HOME/holographic-bridge/<pair>.db`, never
+in the profile's store and never where per-user or per-chat stores are listed. Off until a pair is configured:
+
+```yaml
+plugins:
+  hermes-memory-store:
+    bridge_received:
+      pc:                        # the pair: holographic-bridge/pc.db
+        owner_platform: telegram
+        owner_user_id: "123456"  # the owner, as the gateway names the author of a message
+        owner_profile: default   # optional: only this Hermes profile
+        dm_chat_id: "123456"     # optional: the DM with the agent (default: owner_user_id)
+        inbox_chats: []          # optional: other private chats of the owner
+```
+
+- **Who reads it.** Only the owner (platform and user id from the gateway's context, never from the text of a
+  message), only in the DM with the agent or a listed private chat, only in the main agent: every read checks it
+  again — recall before a turn, every `fact_store` read, a call by number, rating, extraction. Cron jobs, subagents, a
+  group, a supergroup, a channel, a topic, another person, a bot: nothing. An id in `inbox_chats` that is not a
+  private chat (a minus sign, a topic `chat:topic`) refuses the whole pair when the configuration is read, and the
+  log names the id; the chat type the gateway gives is checked at every read as well. `db_path` set to a received
+  store does not open.
+- **How it shows.** Recall adds a block of its own whose lines read `received:pc#12`; `fact_store` search, probe,
+  related, reason and list add its facts after the profile store's, each with `"store": "received:pc"` and its
+  address `<base_id>:<fact_id>`. Passing `store: "received:pc"` runs any `fact_store` or `fact_feedback` call there.
+- **Where writes about it go.** A change, correction or add with `store: "received:pc"` writes there. Automatic
+  extraction (`auto_extract`) writes a sentence there, not to the profile store, when recall would bring a received
+  fact for it (its words pass the coverage gate in that store); other sentences go where they always went.
+- **No outside service.** Search by meaning, the spare and reserve endpoints and rerank are off for it even when they
+  are on for the profile: its facts are found by local text search only. Who does see a received fact's text: the
+  model provider of the Hermes agent, when it is recalled or found in the owner's DM.
+- **Forgets from elsewhere.** A forget the bridge writes from its own process is not recalled by a running gateway:
+  its next read of any store sees the change and drops what it held of the facts gone.
+- **Not covered yet.** `mirror_memory_writes` (built-in memory notes copied into the profile store) does not look at
+  received facts; the dream does not ask about them (F5).
+
 ### Memory map (experimental)
 
 `memory_map.py` exports one store as a read-only JSON snapshot a person can read: the facts with who said them and

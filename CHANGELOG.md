@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.49.0 — 2026-12-10
+
+### Added
+
+The **fact bridge with holographic-memory** works end to end (protocol `bridge/1`, `docs/bridge.md` revision 3, a byte
+copy of holographic-memory 0.15.0's). Nothing changes until a pair is configured under `bridge_received` (README,
+"Fact bridge with holographic-memory").
+
+- **Endpoint (phase F2).** `python -m bridge_endpoint endpoint --hermes-home <dir> --db <path>`, run from the plugin
+  directory, answers the PC's orchestrator over a pipe or ssh: request checks in a fixed order, exit codes 0/2/3, no
+  fact text outside the answer. `export` reads facts, approvals and rules in one snapshot and sends text only for a
+  revision the owner approved; an end travels as dates only. Every receiving operation (`change`, `correct`, `end`,
+  `resume`, `revert`, `forget`) goes through the plugin's own write paths and leaves a receipt. The endpoint writes
+  only into the pair's received store, never into a shared one.
+- **Received store (phase F4).** Facts that came from the PC live in `$HERMES_HOME/holographic-bridge/<pair>.db`,
+  apart forever. Only the owner sees them, only in private chats (the DM, or private chats listed in `inbox_chats`;
+  groups and topics are refused when the config is read and again at every read). No embeddings, spare route,
+  reserve model or rerank for them. A forget written by another process drops cached rows on the next read.
+- **Approvals (phase F5).** Tool `fact_bridge` (show / resolve / undo), owner-only in the DM: batches of up to 10
+  facts of one topic; answers all / all but N / none / never such; resolve is refused in the turn that showed the
+  batch. Opt-in per pair with `send_from: [profile]`.
+
+### Changed
+
+- Tags and keywords are read and written by the bridge exactly as stored (no case folding, no trimming).
+- `bridge_batches` gains the `purpose` column of the specification (stores made by 0.48.0 get it on open).
+
+### Review
+
+Reviewed by Fable 5.2 before release: one blocker (the endpoint accepted writes into a shared store) and four
+important findings fixed, each with a test that fails without the fix.
+
 ## 0.48.0 — 2026-12-10
 
 ### Added

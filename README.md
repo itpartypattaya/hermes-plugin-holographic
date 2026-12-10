@@ -416,7 +416,7 @@ here, and after a `forget` the dream removes its own copies of the fact (cache, 
 tombstone's id. Use hermes-dreaming 2.4.0 or later with this release: cron jobs may write facts only from 0.8.0 on
 (`cron_writes`).
 
-### Fact bridge with holographic-memory (0.48.0)
+### Fact bridge with holographic-memory (0.49.0)
 
 [holographic-memory](https://github.com/itpartypattaya/holographic-memory) (`holomem`) is the same kind of memory for
 Claude Code, Codex and other agents on your computer. The bridge lets **chosen** facts pass between the two memories

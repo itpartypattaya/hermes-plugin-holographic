@@ -416,20 +416,103 @@ here, and after a `forget` the dream removes its own copies of the fact (cache, 
 tombstone's id. Use hermes-dreaming 2.4.0 or later with this release: cron jobs may write facts only from 0.8.0 on
 (`cron_writes`).
 
-### Fact bridge with holographic-memory (in progress, 0.48.0)
+### Fact bridge with holographic-memory (0.48.0)
 
 [holographic-memory](https://github.com/itpartypattaya/holographic-memory) (`holomem`) is the same kind of memory for
-Claude Code, Codex and other agents on a person's computer. `bridge/1` ([docs/bridge.md](docs/bridge.md), the same
-text in both repositories) is a protocol for passing chosen facts between the two, on one machine or over `ssh`.
-0.48.0 carries the store side of it here (`bridge.py`: store identity, receipts without fact text, `add`, `link`,
-`lookup`); **nothing is wired to a tool or a command yet**, so no fact leaves the store and none arrives. Opening a
-store adds nothing to it until the bridge first contacts it.
+Claude Code, Codex and other agents on your computer. The bridge lets **chosen** facts pass between the two memories
+and keeps the copies in step: a change reaches the copy, and so does `forget`, whichever side it is made on. Nothing
+passes on its own: you approve each fact (or a whole topic) first, and approving is not saying that the fact is true.
+The protocol (`bridge/1`) is in [docs/bridge.md](docs/bridge.md), the same text in both repositories.
 
-What it is built to do, by the specification: a fact goes across only after a person approves it; a change of a passed
-fact reaches its copy, and so does `forget`, whichever side it is made on; facts that come from the computer go to a
-store of their own, shown to their owner in private chats only (never in a group or a topic of one), with search by
-meaning, the spare and reserve embedding endpoints and external rerank off for them; every operation leaves a receipt
-that holds no fact text, so a repeated or interrupted run writes nothing twice.
+The bridge is off until you configure a pair. Opening a store adds nothing to it until the bridge first contacts it.
+
+**Two set-ups are supported.**
+
+1. Hermes and Claude Code / Codex on one computer.
+2. Hermes on a server (a VPS), Claude Code / Codex on your computer. The computer reaches the server by `ssh` with a
+   key, with no password prompt.
+
+Hermes on the computer with the agents on a server, or both on one server, is not supported yet.
+
+**Setting it up**
+
+1. Install the plugin (see [Install](#install)) and use the version with the bridge. On a server, do this on the server.
+2. On the computer, install holographic-memory and run `holomem bridge setup`. It asks where Hermes runs (or takes
+   flags) and **prints** what to do next; it writes nothing itself. What it prints: the block for Hermes's
+   `config.yaml` (step 3), for set-up 2 an `ssh` test line, and one JSON file per direction to give to
+   `holomem bridge pair-add <pair> --config <file>.json`. "Both ways" are two pairs, `<name>-in` (Hermes to the
+   computer) and `<name>-out` (the computer to Hermes). The Hermes side uses the same pair names.
+3. In Hermes's `config.yaml`, add the pairs under the plugin's section and restart the gateway:
+
+   ```yaml
+   plugins:
+     hermes-memory-store:
+       bridge_received:
+         my-bridge-out:             # the computer sends here: holographic-bridge/my-bridge-out.db
+           owner_platform: telegram
+           owner_user_id: "<user id>"   # you, as the gateway names the author of a message
+           owner_profile: default       # optional: only this Hermes profile
+           dm_chat_id: "<user id>"      # optional: your DM with the agent (default: owner_user_id)
+           inbox_chats: []              # optional: other private chats of yours; never a group or a topic
+         my-bridge-in:              # Hermes sends from here
+           owner_platform: telegram
+           owner_user_id: "<user id>"
+           send_from: [profile]         # optional: the stores Hermes sends from (only `profile` in v1)
+   ```
+
+   Without `send_from` the pair only receives and the tool `fact_bridge` does not exist. With only one direction, one
+   pair is enough.
+4. On the computer: `holomem bridge sync <pair> --dry-run` shows what a run would do and changes nothing;
+   `holomem bridge sync <pair>` runs it. Put the runs on a schedule (Task Scheduler, cron) to keep the copies in step.
+   For set-up 2, the endpoint on the server is `python <plugin dir>/bridge_endpoint.py endpoint --hermes-home <home>
+   --db <store>`; `holomem bridge setup` writes the exact line, and so does the `ssh` test.
+
+**Approving what goes to the computer.** Facts of the profile store wait in batches of at most 10 facts of one topic
+(a name most of them share, else the category). Nothing leaves before you answer:
+
+- The nightly dream of [hermes-dreaming](https://github.com/itpartypattaya/hermes-dreaming) counts the waiting facts
+  and tells you how many wait. In your DM with the agent, ask it to show them (the dream's question is «обмен»,
+  *exchange*): it calls `fact_bridge` (`show`) and reads you the batch with each fact's text and number.
+- You answer in your own words: **all**; **all but 3** (or several numbers); **none**; **never such** (a rule for the
+  batch's topic: facts of that name or category are not asked about again). The agent applies it with `fact_bridge`
+  `resolve` to exactly the facts that were shown, as they were shown.
+- The answer must come in a **later message** than the one that showed the batch. In the same message `resolve` is
+  refused, so the model cannot show a batch and approve it on its own.
+- A fact changed after it was shown is neither sent nor kept back: it comes back as a new question. An ended fact
+  travels as its dates only; its text leaves only if that version was approved.
+- Changed your mind: ask to undo that batch. `undo` takes back its "none", "all but" and "never such"; its facts wait
+  again. A fact already sent is taken back by `forget`.
+- Only the owner can do any of this, and only in the DM with the agent: a group, a topic, another person, a bot, a
+  cron job or a subagent get `not_owner` and nothing is shown or changed.
+
+Approving only lets the computer take the approved versions: the sending itself is the next `holomem bridge sync`.
+Facts you excluded (`none`, `never such`) and facts nobody has answered about never leave.
+
+**Facts that come from the computer.** They live in their own file, `holographic-bridge/<pair>.db` in the Hermes
+home, never in the profile's store. Only you see them, and only in your DM with the agent (or another **private** chat
+you listed in `inbox_chats`); a group, a supergroup, a channel and a topic never, and an id like that in the
+configuration is refused. Search by meaning, the spare and reserve endpoints and rerank are off for this file.
+
+**Who receives the text of a fact, at each step**
+
+- Shown for your decision: the model provider of the Hermes agent, and the history of your DM.
+- Read on Hermes (a received fact recalled or found in your DM): the same model provider.
+- Moved into the computer's memory: that memory's embeddings provider, if you turned search by meaning on there.
+- On the way between the computer and the server: `ssh`, encrypted; no copy is kept on the way. The bridge's own
+  files (journal, receipts, approvals, batches, rules) hold ids, codes and keyed hashes, never a fact's text.
+
+**Forgetting.** A `forget` on either side reaches the copy on the next run. If the computer was off, or a run failed
+halfway, the forget waits (`holomem bridge status <pair>` shows it) and the next `holomem bridge sync` run from the
+computer delivers it; Hermes does not start runs itself. Not covered: text an embeddings or rerank service already
+received, old model answers, session transcripts and `hermes backup` archives.
+
+**Limits of this version.** Only the latest state between two runs travels. Facts with the same text that were never
+linked are not matched. Received facts never reach a store Hermes shares with others and are never read in a group.
+Nothing is judged relevant without your answer. On Windows a launcher that exits before its child, and an endpoint
+that never reads its input, are outside the transport's timeout handling: the call returns with `transport_failed`
+and the next run recovers (`docs/bridge.md` 6.4, 17).
+
+The rest of this section is the detail of how the plugin enforces the above.
 
 **The received store (phase F4).** Facts from the computer live in `$HERMES_HOME/holographic-bridge/<pair>.db`, never
 in the profile's store and never where per-user or per-chat stores are listed. Off until a pair is configured:
@@ -444,6 +527,7 @@ plugins:
         owner_profile: default   # optional: only this Hermes profile
         dm_chat_id: "123456"     # optional: the DM with the agent (default: owner_user_id)
         inbox_chats: []          # optional: other private chats of the owner
+        # send_from: [profile]   # optional: turns on sending to the computer (phase F5, below)
 ```
 
 - **Who reads it.** Only the owner (platform and user id from the gateway's context, never from the text of a
@@ -498,8 +582,8 @@ revision:
 - **Who sees the text.** Showing a batch puts its texts into the agent's context — the model provider of the Hermes
   agent — and into the history of the DM; the first batch says so. Approvals, batches, rules and the dream's count hold
   addresses and keyed fingerprints only.
-- **Not covered yet.** Sending itself runs from the computer (`holomem bridge sync`, a later phase of holographic-memory);
-  approving here only lets it take the approved revisions.
+- **Sending.** Sending itself runs from the computer (`holomem bridge sync`); approving here only lets it take the
+  approved revisions.
 
 ### Memory map (experimental)
 
@@ -1641,6 +1725,9 @@ for commercial use. The plugin ships neither model.
   `rescore` — the pool and the candidates the cross-encoder would score and its `#id=score` answer, or why no
   made. Set `logging.level: DEBUG` in `config.yaml` to see them in `logs/agent.log`; at the normal level they are
   not emitted, and there is no extra switch for them.
+- The fact bridge (off until a pair is configured) sends a fact to the computer only after its owner approves that
+  version in the DM, and receives facts into a file of its own that only the owner reads, in private chats; see [Fact
+  bridge](#fact-bridge-with-holographic-memory-0480) for who receives the text at each step.
 - Each version keeps its source: platform, chat type, chat / thread / session id, the author of the turn (id and
   display name) and, from 0.15.0, its origin (said / confirmed / inferred). Chat names are not kept. Each confirmation
   keeps its time, session id and the person's id, no text. `forget` deletes the source and the confirmations with

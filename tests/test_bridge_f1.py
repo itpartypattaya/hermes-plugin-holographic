@@ -472,7 +472,7 @@ def test_add_of_a_revision_ended_on_the_day_it_began_as_end_fact_leaves_it(ready
     assert answer["result"] == "added" and answer["target"]["status"] == "ended"
 
 
-@pytest.mark.parametrize("dates", [{"valid_to": None}, {"valid_from": "2026-12-01", "valid_to": "2026-12-01"},
+@pytest.mark.parametrize("dates", [{"valid_to": None},  # ended on the day it began is accepted (revision 3, 8.8)
                                    {"valid_from": "2026-12-02", "valid_to": "2026-12-01", "valid_to_exact": False}])
 def test_add_of_an_ended_revision_without_a_usable_end_writes_nothing(ready, dates):
     before = _dump(ready)
@@ -672,7 +672,7 @@ def test_identify_creates_the_tables_of_the_specification(store):
                                            "decided_by"]
     assert [r[1] for r in sorted(store.read("PRAGMA table_info(bridge_approvals)"), key=lambda r: r[5]) if r[5]] == [
         "pair", "fact_id", "fingerprint", "decision"]  # the primary key of 5.2
-    assert columns["bridge_batches"] == ["batch_id", "pair", "items", "shown_at", "state"]
+    assert columns["bridge_batches"] == ["batch_id", "pair", "purpose", "items", "shown_at", "state"]  # 5.1
     assert columns["bridge_rules"] == ["pair", "direction", "kind", "value_key", "added_at", "from_batch"]
     assert store.read("SELECT 1 FROM sqlite_master WHERE name = 'idx_bridge_receipts_target'")
 

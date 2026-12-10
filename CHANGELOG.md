@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.50.1 — 2026-12-11
+
+### Fixed
+
+- **"Approved" is not "sent".** After the owner's answer the agent said it had sent the facts to the PC, while nothing
+  leaves before the PC's next sync. A `fact_bridge resolve` that approves facts now answers with `delivery`, telling
+  the agent to say they are approved and will reach the PC at its next sync.
+
 ## 0.50.0 — 2026-12-10
 
 ### Changed

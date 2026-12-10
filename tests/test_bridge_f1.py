@@ -475,9 +475,9 @@ def test_add_of_a_revision_ended_on_the_day_it_began_as_end_fact_leaves_it(ready
 @pytest.mark.parametrize("dates", [{"valid_to": None},  # ended on the day it began is accepted (revision 3, 8.8)
                                    {"valid_from": "2026-12-02", "valid_to": "2026-12-01", "valid_to_exact": False}])
 def test_add_of_an_ended_revision_without_a_usable_end_writes_nothing(ready, dates):
-    before = _dump(ready)
-    with pytest.raises(ValueError):
-        _apply(ready, _add(OP_A, revision=_revision(status="ended", **dates)))
+    before = _dump(ready)  # a value the store refuses: bad_request, rolled back, no receipt (8.8, revision 3 F2)
+    assert _apply(ready, _add(OP_A, revision=_revision(status="ended", **dates))) == {"op_id": OP_A,
+                                                                                       "result": "bad_request"}
     assert _dump(ready) == before
 
 

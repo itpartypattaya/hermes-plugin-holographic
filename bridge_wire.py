@@ -22,6 +22,8 @@ MAX_REQUEST = 8 * 1024 * 1024  # bytes (6.1)
 OK, REFUSED, UNUSABLE = 0, 2, 3  # exit codes (6.1)
 
 _HEX32, _HEX64 = re.compile(r"[0-9a-f]{32}"), re.compile(r"[0-9a-f]{64}")
+_PAIR = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")  # 8.8
+_KEYWORD = re.compile(r"[^,\r\n\s](?:[^,\r\n]*[^,\r\n\s])?")  # non-empty, no comma, line break or edge space
 _OP_ID, _FP, _CORE = re.compile(r"op1:[0-9a-f]{64}"), re.compile(r"f1:[0-9a-f]{64}"), re.compile(r"c1:[0-9a-f]{64}")
 
 _HEADERS = {
@@ -170,9 +172,12 @@ def _fields(obj: dict, required: set, optional: set = frozenset()) -> None:
 
 def _check_revision(rev) -> None:
     _fields(rev, _REVISION)
-    _need(_str(rev["content"]) and rev["content"].strip() and _str(rev["category"]) and _str(rev["tags"]))
+    # stored stripped by both plugins: another text could not round-trip byte for byte (8.8)
+    _need(_str(rev["content"]) and rev["content"] != "" and rev["content"] == rev["content"].strip())
+    _need(_str(rev["category"]) and rev["category"] != "" and _str(rev["tags"]))
     for field in ("keywords", "entities"):
         _need(isinstance(rev[field], list) and all(_str(v) for v in rev[field]))
+    _need(all(_KEYWORD.fullmatch(k) for k in rev["keywords"]))  # the stored separator is ", " (4.1, 8.8)
     _need(rev["origin"] is None or rev["origin"] in ("said", "confirmed", "inferred"))
     _need(all(rev[f] is None or _day(rev[f]) for f in ("valid_from", "valid_to")))
     _need(isinstance(rev["valid_to_exact"], bool) and rev["status"] in ("current", "ended"))
@@ -180,10 +185,10 @@ def _check_revision(rev) -> None:
         _need(rev["valid_to"] is not None and (rev["valid_from"] is None or rev["valid_to"] >= rev["valid_from"]))
 
 
-def _check_expect(expect, status: tuple) -> None:
+def _check_expect(expect, status: tuple, target) -> None:
     _fields(expect, _EXPECT)
     _need(_int(expect["fact_id"]) and _int(expect["version_id"]) and _str(expect["fingerprint"], _FP)
-          and expect["status"] in status)
+          and expect["status"] in status and expect["fact_id"] == target)
 
 
 def _check_op(op) -> None:
@@ -203,11 +208,11 @@ def _check_op(op) -> None:
     if "restore_of" in op:
         _need(_int(op["restore_of"]))
     if kind in ("link", "change", "correct", "end"):
-        _check_expect(op["expect"], ("current",))
+        _check_expect(op["expect"], ("current",), op["target"])
     elif kind == "resume":
-        _check_expect(op["expect"], ("ended",))  # the ended head (8.3)
+        _check_expect(op["expect"], ("ended",), op["target"])  # the ended head (8.3)
     elif kind == "revert":
-        _check_expect(op["expect"], ("current", "ended"))
+        _check_expect(op["expect"], ("current", "ended"), op["target"])
     if kind == "end":
         _need(_day(op["valid_to"]) and isinstance(op["valid_to_exact"], bool))
     if kind == "forget":
@@ -219,7 +224,7 @@ def _check_op(op) -> None:
 def _check(request: dict) -> None:
     op = request["op"]
     _fields(request, *_HEADERS[op])
-    _need(_str(request["pair"]) and request["pair"] != "")
+    _need(_str(request["pair"], _PAIR))
     if "generation" in request:
         _need(_int(request["generation"]))
     if op == "identify":

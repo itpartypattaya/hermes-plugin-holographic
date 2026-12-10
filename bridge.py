@@ -99,6 +99,11 @@ _PAST = ("changed", "ended", "corrected")  # closed versions an add must not bri
 KINDS = ("begin_run", "add", "link", "change", "correct", "end", "resume", "revert", "forget")  # what this side applies
 
 
+class _Rejected(Exception):
+    """A value the store refuses inside one operation (8.8): a date in its future, an end before the start, a start
+    not after the current version's. The operation is rolled back, receipt included, and answered `bad_request`."""
+
+
 class Refusal(Exception):
     """A request refused as a whole (8.7: `bad_request`, `not_a_source`, `wrong_store`): nothing was written. Carries
     the code only, never a part of the request."""
@@ -414,7 +419,8 @@ def _export_fact(conn, key: bytes | None, fact_id: int, approvals: dict, rules: 
         return {"fact_id": fact_id, "status": status if revision is None else "unsettled"}
     fp, core = fingerprint(key, revision, keys), core_fingerprint(key, revision)
     decided = approvals.get(fact_id, {})
-    if fp in decided.get("exclude", ()) or ("exclude_category", revision["category"]) in rules \
+    # the owner said no to the fact, not to one wording: any exclude decision of the pair (8.8)
+    if decided.get("exclude") or ("exclude_category", revision["category"]) in rules \
             or any(("exclude_entity", k) in rules for k in keys):
         return {"fact_id": fact_id, "status": "excluded"}
     # An end of the agreed revision needs no approval of its own: only the status and dates changed (5.2)
@@ -553,7 +559,10 @@ class BridgeMixin:
         Answers codes, ids and hashes, never text. A forget's file rewrite runs once its transaction is committed."""
         results = []
         for op in request["ops"]:
-            result = self._bridge_op(op, request)
+            try:
+                result = self._bridge_op(op, request)
+            except _Rejected:  # rolled back with its transaction: no receipt; the next operations still run
+                result = {"op_id": op["op_id"], "result": "bad_request"}
             if result["result"] == "forgotten":
                 result["scrub"] = "done" if self.scrub() else "pending"
             results.append(result)
@@ -593,18 +602,23 @@ class BridgeMixin:
             if src is None:
                 raise ValueError("src must be base_id:fact_id@version_id")
             extra: dict = {}
-            if kind == "add":
-                result, target, before = self._bridge_add(op["revision"], oid, request["src_side"])
-            elif kind == "link":
-                result, target, before = self._bridge_link(op)
-            elif kind == "end":
-                result, target, before = self._bridge_end(op)
-            elif kind == "revert":
-                result, target, before = self._bridge_revert(op)
-            elif kind == "forget":
-                result, target, before, extra = self._bridge_forget(op)
-            else:
-                result, target, before = self._bridge_change(op, oid, request["src_side"])
+            try:
+                if kind == "add":
+                    result, target, before = self._bridge_add(op["revision"], oid, request["src_side"])
+                elif kind == "link":
+                    result, target, before = self._bridge_link(op)
+                elif kind == "end":
+                    result, target, before = self._bridge_end(op)
+                elif kind == "revert":
+                    result, target, before = self._bridge_revert(op)
+                elif kind == "forget":
+                    result, target, before, extra = self._bridge_forget(op)
+                else:
+                    result, target, before = self._bridge_change(op, oid, request["src_side"])
+            except ValueError as exc:  # the store's own handlers refused a value (parse_day, the order of dates)
+                if isinstance(exc, UnicodeError):  # a fault, not a value
+                    raise
+                raise _Rejected() from None
             state = _state(self._conn, target) if target is not None else None
             # the target as the operation left it, a refusal's too (8.4, 8.8); a receipt whose target is gone says so
             flags = "target_forgotten" if state is not None and state["status"] == "forgotten" else ""
@@ -833,7 +847,7 @@ class BridgeMixin:
         if state["status"] in ("forgotten", "unknown"):
             if identity["digest"] in state.get("digests", ()):
                 return "already", target, before, {}
-            return ("target_forgotten" if state["status"] == "unknown" else "not_same_fact"), target, before, {}
+            return "not_same_fact", target, before, {}  # neither its versions nor its tombstone: not the fact (8.8)
         held = self._one("SELECT content FROM fact_versions WHERE version_id = ? AND fact_id = ?",
                          (identity["version_id"], target))
         if held is None or self.digest(held["content"]) != identity["digest"]:

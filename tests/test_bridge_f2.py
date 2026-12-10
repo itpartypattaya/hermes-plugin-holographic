@@ -617,15 +617,17 @@ def test_link_through_the_endpoint_adds_nothing_and_compares_literally(ready):
     names = ready.read("SELECT entity_id FROM fact_entities WHERE fact_id = ?", (fact_id,))
     versions = _versions(ready, fact_id)
 
-    def link(n, revision):
+    def link(n, revision, expected_code=0):
         request = {"protocol": "bridge/1", "op": "apply", "pair": PAIR, "generation": 1, "epoch": 1,
                    "src_side": "holomem", "dst_base": ready.bridge_store_id(),
                    "ops": [_op("link", n, fact_id, state, revision=revision)]}
         answer, code, _ = _serve(ready.db_path, request)
-        assert code == 0
-        return answer["results"][0]
+        assert code == expected_code
+        return answer["results"][0] if code == 0 else answer["error"]["code"]
 
-    assert link(1, _revision(TEXT + " "))["result"] == "not_same_text"  # compared as stored, not trimmed
+    # a text with edge spaces is no revision a store keeps (8.8, step 5); the store compares literally (F1 test)
+    assert link(1, _revision(TEXT + " "), 2) == "bad_request"
+    assert link(3, _revision(TEXT + ", the top shelf"))["result"] == "not_same_text"
     assert link(2, _revision(origin="confirmed", entities=["Zeta"])) == {"op_id": _oid(2), "result": "linked",
                                                                          "target": state}
     assert _versions(ready, fact_id) == versions
@@ -747,3 +749,74 @@ def test_the_bridge_reads_stores_never_tool_output():
         assert not used & banned, name
         modules = {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         assert not {m for m in modules if "tools" in m.split(".")}, name
+
+
+# -- alignment of the two F2 implementations (8.8, holographic-memory 41794aa) -----------------------------------------
+
+def _control(**revision) -> dict:
+    request = json.loads((DIRTY / "control-valid.json").read_text(encoding="utf-8"))
+    request["ops"][0]["revision"].update(revision)
+    return request
+
+
+@pytest.mark.parametrize("request_", [
+    _control(content=" Marker 9e2d: padded."), _control(content="Marker 9e2d: padded.\n"), _control(category=""),
+    _control(keywords=["router", ""]), _control(keywords=["a,b"]), _control(keywords=["a\nb"]),
+    _control(keywords=[" router"]), {**_control(), "pair": "-p1"}, {**_control(), "pair": "p/1"},
+    {**_control(), "pair": "p" * 65},
+], ids=["content-lead", "content-trail", "category", "kw-empty", "kw-comma", "kw-newline", "kw-edge", "pair-dash",
+        "pair-slash", "pair-long"])
+def test_a_revision_or_pair_the_store_cannot_keep_as_sent_is_bad_request(control_store, request_):
+    before = _dump(control_store)
+    assert _serve(control_store.db_path, request_) == ({"protocol": "bridge/1", "error": {"code": "bad_request"}}, 2,
+                                                       "bad_request")
+    assert _dump(control_store) == before
+
+
+def test_expect_naming_another_fact_than_the_target_is_bad_request(control_store):
+    request = _control()
+    request["ops"][1]["expect"]["fact_id"] = 8  # target 7
+    assert _serve(control_store.db_path, request)[:2] == ({"protocol": "bridge/1", "error": {"code": "bad_request"}}, 2)
+
+
+def _ahead(days: int) -> str:
+    from datetime import date, timedelta
+    return (date.today() + timedelta(days=days)).isoformat()
+
+
+@pytest.mark.parametrize("refused", ["end_in_future", "end_before_start", "start_not_after"])
+def test_a_value_the_store_refuses_rolls_back_that_operation_alone(ready, refused):
+    target = _add(ready, 1, valid_from="2026-11-01")
+    other = _add(ready, 2, THIRD)
+    if refused == "end_in_future":
+        op = _op("end", 3, target["fact_id"], target, valid_to=_ahead(2), valid_to_exact=True)
+    elif refused == "end_before_start":
+        op = _op("end", 3, target["fact_id"], target, valid_to="2026-10-01", valid_to_exact=True)
+    else:
+        op = _op("change", 3, target["fact_id"], target, revision=_revision(OTHER, valid_from="2026-10-01"))
+    after = _op("end", 4, other["fact_id"], other, valid_to=ready.today(), valid_to_exact=True)
+    request = {"protocol": "bridge/1", "op": "apply", "pair": PAIR, "generation": 1, "epoch": 1, "src_side": "holomem",
+               "dst_base": ready.bridge_store_id(), "ops": [op, after]}
+    versions = _versions(ready, target["fact_id"])
+    answer, code, said = _serve(ready.db_path, request)
+    assert (code, said) == (0, None)
+    assert answer["results"][0] == {"op_id": _oid(3), "result": "bad_request"}
+    assert answer["results"][1]["result"] == "ended"  # the next operation still runs
+    assert _versions(ready, target["fact_id"]) == versions
+    assert not ready.read("SELECT 1 FROM bridge_receipts WHERE op_id = ?", (_oid(3),))  # no receipt: planned again
+
+
+def test_forget_of_a_target_with_neither_versions_nor_tombstone_is_not_same_fact(ready):
+    result = _one(ready, _op("forget", 1, 77, None, identity={"version_id": 77, "digest": ready.digest(TEXT)},
+                             expect_group=[]))
+    assert result == {"op_id": _oid(1), "result": "not_same_fact", "target": {"fact_id": 77, "status": "unknown"}}
+
+
+def test_any_exclude_decision_of_the_pair_excludes_the_fact_whatever_its_wording(source):
+    fact_id = source.add_fact_status(TEXT, source={"via": "tool", "origin": "said"})[0]
+    source.bridge_decide(PAIR, fact_id, _state(source, fact_id)["fingerprint"], decided_by="owner", decision="exclude")
+    source.change_fact(fact_id, OTHER)  # a new wording of the same fact, then approved by a later batch
+    source.bridge_decide(PAIR, fact_id, _state(source, fact_id)["fingerprint"], decided_by="owner")
+    answer = _export(source)
+    assert _entry(answer, fact_id) == {"fact_id": fact_id, "status": "excluded"}
+    _no_text(answer, TEXT, OTHER)

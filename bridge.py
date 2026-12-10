@@ -18,6 +18,7 @@ import json
 import re
 import secrets
 import sqlite3
+from collections import Counter
 from pathlib import Path
 
 from .entity_names import entity_key
@@ -474,6 +475,76 @@ def export(path, request: dict) -> dict:
         conn.close()
 
 
+# -- candidates and batches (5.1, phase F5) ------------------------------------------------------------------------------
+
+BATCH_SIZE = 10  # facts of one topic shown at once (5.1)
+ANSWERS = ("all", "all_but", "none", "never")  # "all", "all but 3", "none", "never such" (5.1)
+
+
+def candidate_batches(conn, pair: str) -> tuple[int, list[dict]]:
+    """(how many facts wait, their batches) of a source store, read on *conn* in one snapshot: its current facts whose
+    revision has no `send` approval of the pair, that no `exclude` decision and no rule of the pair covers (5.2, 5.4).
+    Each batch holds at most BATCH_SIZE facts of one topic: the name most of the waiting facts share (when at least two
+    share it), else the category. A batch is {"topic": (kind, value), "items": [[ordinal, address, fingerprint], …]}.
+    The topic's value is the store's own (a name key, a category): for this side's tool, never for an answer that
+    leaves the process (candidates). A store the bridge never identified has no addresses yet: no batches, the count
+    only. The Hermes side keeps no link: a fact sent and changed since waits again, as its new revision needs its own
+    approval (5.2, `newer_unapproved`)."""
+    if _meta(conn, f"bridge_role:{pair}") == "receiver":
+        raise Refusal("not_a_source")
+    key = _key(conn)
+    if key is None or not _has_table(conn, "facts"):
+        return 0, []
+    approvals, rules, waiting = _approvals(conn, pair), _rules(conn, pair), []
+    for (fact_id,) in conn.execute("SELECT fact_id FROM facts ORDER BY fact_id").fetchall():
+        state, revision, keys = _fact_state(conn, int(fact_id))
+        if revision is None or state["status"] != "current":  # unsettled (8.8): nothing to approve yet
+            continue
+        decided, fp = approvals.get(int(fact_id), {}), fingerprint(key, revision, keys)
+        if decided.get("exclude") or fp in decided.get("send", ()) \
+                or ("exclude_category", revision["category"]) in rules \
+                or any(("exclude_entity", k) in rules for k in keys):
+            continue
+        waiting.append((int(fact_id), fp, revision["category"], keys))
+    base = _meta(conn, STORE_ID)
+    if base is None:
+        return len(waiting), []
+    shared = Counter(k for _, _, _, keys in waiting for k in keys)
+    groups: dict[tuple[str, str], list] = {}
+    for fact_id, fp, category, keys in waiting:
+        name = min(keys, key=lambda k: (-shared[k], k)) if keys else None
+        topic = ("entity", name) if name is not None and shared[name] > 1 else ("category", category)
+        groups.setdefault(topic, []).append((fact_id, fp))
+    batches = []
+    for topic, members in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0])):
+        for start in range(0, len(members), BATCH_SIZE):
+            chunk = members[start:start + BATCH_SIZE]
+            batches.append({"topic": topic, "items": [[n, f"{base}:{fact_id}", fp]
+                                                      for n, (fact_id, fp) in enumerate(chunk, 1)]})
+    return len(waiting), batches
+
+
+def candidates(path, pair: str) -> dict:
+    """`candidates` of a source store, read-only (2.7): the header, how many facts wait (`pending`) and their batches
+    as addresses and fingerprints — what the dream queues (5.1, T-APR-09). No text, no name, no category: a batch says
+    only whether its topic is a name or a category."""
+    conn = open_read_only(path)
+    try:
+        conn.execute("BEGIN")  # one snapshot: facts, approvals and rules
+        head = _header(conn, pair)
+        pending, batches = candidate_batches(conn, pair)
+        return {**head, "pair": pair, "pending": pending,
+                "batches": [{"topic": b["topic"][0], "items": b["items"]} for b in batches]}
+    finally:
+        conn.close()
+
+
+def _address(item, base: str) -> int | None:
+    """The fact id of a stored batch item [ordinal, "base_id:fact_id", fingerprint] of this store, else None."""
+    found = re.fullmatch(r"([0-9a-f]{32}):([0-9]+)", str(item[1]))
+    return int(found.group(2)) if found and found.group(1) == base else None
+
+
 # -- writing: the store's own write handlers, one transaction per operation ---------------------------------------------
 
 class BridgeMixin:
@@ -551,6 +622,104 @@ class BridgeMixin:
             self._write("INSERT OR IGNORE INTO bridge_rules (pair, direction, kind, value_key, added_at, from_batch) "
                         "VALUES (?, ?, ?, ?, ?, ?)", (pair, DIRECTION, kind, value_key, self._now(), from_batch))
         return value_key
+
+    def bridge_show(self, pair: str, items) -> dict:
+        """Show a queued batch (5.1): in one transaction each item [ordinal, "base_id:fact_id", "f1:…"] is read again,
+        and only a fact that is still current with the queued fingerprint is shown — a fact forgotten, merged or ended
+        while the batch waited drops out, and one changed since waits for a batch of its own (T-APR-09). The text is
+        loaded here and nowhere before. What is shown is numbered 1… and recorded as the batch, items fixed; a batch of
+        the pair shown before and still unanswered expires (one open question at a time, 5.1: open / resolved /
+        expired), so its facts are what the next show offers again. Answers
+        {"batch_id" (None when nothing is left to show), "first" (no batch of the pair was shown before: the owner is
+        told where the text goes, 5.1), "items": [{"n", "address", "fingerprint", "content", "category", "entities"}],
+        "dropped": how many queued items were not shown}."""
+        with self._tx():
+            self._bridge_source(pair)
+            base, key = self._meta(STORE_ID), _key(self._conn)
+            first = self._one("SELECT 1 FROM bridge_batches WHERE pair = ? LIMIT 1", (pair,)) is None
+            shown, queued = [], list(items)
+            for item in queued:
+                fact_id = _address(item, base)
+                if fact_id is None or key is None:
+                    continue
+                state, revision, keys = _fact_state(self._conn, fact_id)
+                if revision is None or state["status"] != "current" or fingerprint(key, revision, keys) != item[2]:
+                    continue
+                shown.append({"n": len(shown) + 1, "address": f"{base}:{fact_id}", "fingerprint": item[2],
+                              "content": revision["content"], "category": revision["category"],
+                              "entities": revision["entities"]})
+            if not shown:
+                return {"batch_id": None, "first": first, "items": [], "dropped": len(queued)}
+            batch = secrets.token_hex(16)
+            # one question open at a time: a batch shown before and not answered expires, its facts wait again
+            self._write("UPDATE bridge_batches SET state = 'expired' WHERE pair = ? AND purpose = 'send' AND "
+                        "state = 'open'", (pair,))
+            self._write("INSERT INTO bridge_batches (batch_id, pair, purpose, items, shown_at) VALUES (?, ?, 'send', ?, "
+                        "?)", (batch, pair, json.dumps([[s["n"], s["address"], s["fingerprint"]] for s in shown]),
+                               self._now()))
+        return {"batch_id": batch, "first": first, "items": shown, "dropped": len(queued) - len(shown)}
+
+    def bridge_resolve(self, pair: str, batch_id: str, answer: str, *, decided_by: str, but=(),
+                       never: str | None = None, name: str | None = None) -> dict:
+        """The owner's answer to a shown batch (5.1), resolved against its `items` as stored at showing, never against a
+        batch built again (T-APR-02), in one transaction. *answer*: `all` (send every item), `all_but` (send all but the
+        ordinals in *but*, which are excluded), `none` (exclude every item), `never` (a rule of the pair: *never* =
+        `entity` or `category`, the topic every item still shown shares; *name* picks one when the items share several
+        names). An item whose fingerprint now differs from the stored one is decided neither way: it is
+        `changed_since_approval` and comes back as a new question (T-APR-03); a fact gone since (forgotten, merged,
+        ended) is `gone`. Each decision names *decided_by*, the owner who answered; nothing here confirms a fact or
+        touches its origin (2.5, T-APR-01). Raises Refusal(`bad_request`) for an answer the batch cannot take, and
+        Refusal(`unknown_batch`) / `resolved` / `expired` for a batch that is not open. Answers ordinals and codes, and the
+        rule's kind and key when one was added (the name the owner excluded, 14)."""
+        if answer not in ANSWERS:
+            raise Refusal("bad_request")
+        with self._tx():
+            self._bridge_source(pair)
+            row = self._one("SELECT items, state FROM bridge_batches WHERE batch_id = ? AND pair = ? AND purpose = 'send'",
+                            (str(batch_id), pair))
+            if row is None:
+                raise Refusal("unknown_batch")
+            if row["state"] != "open":
+                raise Refusal("expired" if row["state"] == "expired" else "resolved")
+            items, base, key = json.loads(row["items"]), self._meta(STORE_ID), _key(self._conn)
+            but = {int(n) for n in but}
+            if (answer == "all_but") != bool(but) or not but <= {int(i[0]) for i in items}:
+                raise Refusal("bad_request")  # "all but" without numbers, or numbers the batch does not have
+            done = {"approved": [], "excluded": [], "changed_since_approval": [], "gone": []}
+            live = []  # (ordinal, fact_id, fingerprint, revision, keys) of the items as they were shown
+            for ordinal, address, fp in items:
+                fact_id = _address((ordinal, address, fp), base)
+                state, revision, keys = _fact_state(self._conn, fact_id) if fact_id is not None else ({}, None, [])
+                if revision is None or state["status"] != "current" or key is None:
+                    done["gone"].append(ordinal)
+                elif fingerprint(key, revision, keys) != fp:
+                    done["changed_since_approval"].append(ordinal)
+                else:
+                    live.append((ordinal, fact_id, fp, revision, keys))
+            rule = None
+            if answer == "never":
+                if never == "category":
+                    values = {r["category"] for _, _, _, r, _ in live}
+                elif never == "entity":
+                    shared = set.intersection(*(set(k) for *_, k in live)) if live else set()
+                    values = {entity_key(name)} & shared if name else shared
+                else:
+                    raise Refusal("bad_request")
+                if len(values) != 1:  # the items share no such topic, or several names and none was picked
+                    raise Refusal("bad_request")
+                rule = {"kind": f"exclude_{never}", "value": values.pop()}
+                self._write("INSERT OR IGNORE INTO bridge_rules (pair, direction, kind, value_key, added_at, "
+                            "from_batch) VALUES (?, ?, ?, ?, ?, ?)",
+                            (pair, DIRECTION, rule["kind"], rule["value"], self._now(), str(batch_id)))
+            else:
+                for ordinal, fact_id, fp, _, _ in live:
+                    decision = "send" if answer == "all" or (answer == "all_but" and ordinal not in but) else "exclude"
+                    self._write("INSERT OR IGNORE INTO bridge_approvals (pair, fact_id, fingerprint, batch_id, "
+                                "decision, decided_at, decided_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (pair, fact_id, fp, str(batch_id), decision, self._now(), str(decided_by)))
+                    done["approved" if decision == "send" else "excluded"].append(ordinal)
+            self._write("UPDATE bridge_batches SET state = 'resolved' WHERE batch_id = ?", (str(batch_id),))
+        return {**done, **({"rule": rule} if rule else {})}
 
     # -- apply (8.3) -----------------------------------------------------------------------------------------------
 

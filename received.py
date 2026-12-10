@@ -16,6 +16,11 @@ Configuration, under plugins.hermes-memory-store in config.yaml, off while absen
         owner_profile: default     # optional: the Hermes profile the pair belongs to
         dm_chat_id: "123456"       # optional: the chat id of the DM with the agent (default: owner_user_id)
         inbox_chats: []            # optional: other private chats of the owner on that platform
+        send_from: [profile]       # optional: the stores this side may send from to the PC (phase F5); absent: none
+
+`send_from` turns the other direction on: the profile store's facts wait for the owner's decision, batch by batch, in
+the owner's DM with the agent (the tool fact_bridge, docs/bridge.md 5). Only `profile` in v1: stores set apart per
+user or chat are never sent (3.3). Without it nothing of the sending side appears: no tool, no question.
 
 Nothing here holds or logs fact text: problems name the pair, the key and the id only."""
 
@@ -31,7 +36,8 @@ _PAIR_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 # A private chat's id: one plain token. A leading minus is a group, supergroup or channel on Telegram; a separator
 # (`:`, `/`, `#`, a space) names a topic or thread of a chat, or a room of a server: never a place for received facts.
 _PRIVATE_ID = re.compile(r"[A-Za-z0-9_.@+=]{1,128}")
-_KEYS = frozenset({"owner_platform", "owner_user_id", "owner_profile", "dm_chat_id", "inbox_chats"})
+_KEYS = frozenset({"owner_platform", "owner_user_id", "owner_profile", "dm_chat_id", "inbox_chats", "send_from"})
+SOURCES = ("profile",)  # the stores a pair may send from in v1 (3.3: the profile store; scoped stores never)
 PRIVATE_CHAT_TYPES = frozenset({"dm"})  # the gateway's chat type of a private chat (Telegram "private" -> "dm")
 
 
@@ -43,6 +49,7 @@ class Pair:
     profile: str
     dm_chat_id: str
     inbox_chats: frozenset
+    send_from: tuple = ()  # the stores this side sends from (SOURCES); empty: the pair only receives
 
     @property
     def label(self) -> str:
@@ -108,11 +115,17 @@ def pairs_from(config: dict) -> tuple[list[Pair], list[str]]:
             said.append(f"{CONFIG_KEY}.{name}.inbox_chats must be a list of private chat ids")
             chats = []
         said += [p for p in (_chat_problem(name, "inbox_chats", chat) for chat in chats) if p]
+        sources = settings.get("send_from") or []
+        sources = [sources] if isinstance(sources, str) else sources
+        if not isinstance(sources, (list, tuple)) or any(s not in SOURCES for s in sources):
+            said.append(f"{CONFIG_KEY}.{name}.send_from names the stores to send from: only {', '.join(SOURCES)}")
+            sources = []
         if said:
             problems += [f"{line}; the pair is refused" for line in said]
             continue
         pairs.append(Pair(name=name, platform=platform, user_id=user_id, profile=_plain(profile) or "",
-                          dm_chat_id=_plain(dm), inbox_chats=frozenset(_plain(c) for c in chats)))
+                          dm_chat_id=_plain(dm), inbox_chats=frozenset(_plain(c) for c in chats),
+                          send_from=tuple(dict.fromkeys(sources))))
     return pairs, problems
 
 
@@ -127,3 +140,10 @@ def readers(pairs: list[Pair], *, context: str, platform: str, profile: str, cha
         return []
     return [p for p in pairs if p.platform == (platform or "").lower() and p.user_id == author_id
             and (not p.profile or p.profile == profile) and (chat_id == p.dm_chat_id or chat_id in p.inbox_chats)]
+
+
+def owners(pairs: list[Pair], **turn) -> list[Pair]:
+    """The sending pairs whose owner may see and answer the bridge's questions in this turn (docs/bridge.md 5.3): the
+    check of `readers` (a primary agent, the author the gateway named is the owner, a private chat), and the chat is
+    the owner's DM with the agent itself — not another private chat of inbox_chats."""
+    return [p for p in readers(pairs, **turn) if p.send_from and turn.get("chat_id") == p.dm_chat_id]

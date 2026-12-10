@@ -45,6 +45,7 @@ from . import rerank
 from .text import (  # they lived here, and tests import _split_tags from the package
     _KW_MARK, _MAX_KEYWORD_CHARS, _MAX_KEYWORDS, _join_tags, _keywords, _split_tags)
 from .entities import is_wiki_pointer
+from .entity_names import entity_key
 from .history import ORIGINS, ChangedSince, DetailsLost, EndedSince, HistoryTooNew, NotFound, NotOwned, parse_day
 from .store import DuplicateContentError, MemoryStore, unusable_names
 from .retrieval import FactRetriever, _warn_once, error_kind
@@ -228,6 +229,39 @@ FACT_EXPERIENCE_SCHEMA = {
             "fact_id": {"type": "integer"}, "version_id": {"type": "integer"}},
             "required": ["fact_id", "version_id"], "additionalProperties": False}},
     }, "required": ["action"]},
+}
+# Offered only while a pair of the fact bridge sends from this side (bridge_received.<pair>.send_from, docs/bridge.md 5)
+FACT_BRIDGE_SCHEMA = {
+    "name": "fact_bridge",
+    "description": "Facts that may go to the owner's PC (the fact bridge). Only for the owner, in the owner's DM with "
+                   "you; anywhere else it answers not_owner. show: the next batch of facts waiting for the owner's "
+                   "decision (at most 10, one topic) — show every text whole with its number n and the topic, pass on "
+                   "the notice when the answer has one, then ask: send all, all but some numbers, none, or never such "
+                   "(this topic). resolve: the owner's own answer to that batch_id; never answer for them. Sending is "
+                   "not confirming that a fact is true.",
+    "parameters": {"type": "object", "properties": {
+        "action": {"type": "string", "enum": ["show", "resolve"]},
+        "pair": {"type": "string", "description": "The pair's name; only when show named more than one."},
+        "batch_id": {"type": "string", "description": "resolve: the batch_id show gave."},
+        "answer": {"type": "string", "enum": ["all", "all_but", "none", "never"],
+                   "description": "resolve: all = send every fact; all_but = all but the numbers in except; none = "
+                                  "send none of them; never = never send such facts (a rule for the topic)."},
+        "except": {"type": "array", "items": {"type": "integer"},
+                   "description": "all_but: the numbers n the owner keeps back."},
+        "never": {"type": "string", "enum": ["entity", "category"],
+                  "description": "never: the topic's kind, as show gave it."},
+        "name": {"type": "string", "description": "never with entity: the topic's name, as show gave it."},
+    }, "required": ["action"]},
+}
+_BRIDGE_NOTICE = ("The texts of this batch now enter your context (the model provider that runs you) and the history of "
+                  "this DM. Tell the owner so, in their language, before the texts.")
+_BRIDGE_REFUSALS = {  # what a refused fact_bridge call says (codes of bridge.py; no fact text)
+    "unknown_batch": "no open batch of this pair has that batch_id; show gives one.",
+    "resolved": "that batch was answered already; show gives the next one.",
+    "expired": "a later show replaced that batch; answer the batch shown last (show shows it again).",
+    "bad_request": "the answer does not fit the batch: all_but needs the numbers it keeps back (numbers of this "
+                   "batch), never needs the topic's kind the batch's facts share (and the name, for a name).",
+    "not_a_source": "this store receives from the PC and sends nothing.",
 }
 # The arguments each tool takes: a KeyError naming one of them is a missing argument, any other a fault (0.17.8)
 _ARGUMENTS = {schema["name"]: frozenset(schema["parameters"]["properties"])
@@ -1721,14 +1755,90 @@ class HolographicMemoryProvider(MemoryProvider):
         of the owner, in a primary agent. Never the text of a message; nothing known, nothing attached (T-PRIV-01)."""
         if not self._pairs or self._closed or self._config_problems or not self._home:
             return []
+        return [handle for handle in map(self._open_received, self._pair_turn(received.readers, author)) if handle]
+
+    def _pair_turn(self, check, author: dict | None = None) -> list:
+        """The pairs *check* (received.readers or received.owners) lets this turn have, by the gateway's trusted
+        context only: the author it named for this turn (*author*; else on_turn_start's; else, in a conversation
+        that never had authors, the user Hermes named at start), the platform, profile, chat type and chat id. A bot
+        author is nobody."""
         who = author if author is not None else {**self._author, "is_bot": self._author_bot}
         if who.get("is_bot"):
             return []
         author_id = str(who.get("id") or "").strip() or ("" if self._authors_seen else self._ident.get("user_id", ""))
-        pairs = received.readers(self._pairs, context=self._context, platform=self._platform, profile=self._profile,
-                                 chat_type=self._ident.get("chat_type", ""), chat_id=self._ident.get("chat_id", ""),
-                                 author_id=author_id)
-        return [handle for handle in map(self._open_received, pairs) if handle]
+        return check(self._pairs, context=self._context, platform=self._platform, profile=self._profile,
+                     chat_type=self._ident.get("chat_type", ""), chat_id=self._ident.get("chat_id", ""),
+                     author_id=author_id)
+
+    # -- the sending side of the fact bridge: the owner's approvals (docs/bridge.md 5, phase F5) -----------------------
+
+    def _fact_bridge(self, args: dict) -> str:
+        """fact_bridge: show the next batch of facts waiting for the owner's decision, or resolve the owner's answer to
+        a batch. Only for the owner of a sending pair, in the owner's DM with the agent, by the gateway's trusted
+        context (5.3): a cron job, a subagent, a group, a topic, another private chat or another person get not_owner
+        and nothing is read or written (T-APR-06). The facts come from the profile store (send_from, 3.3)."""
+        if self._closed or self._config_problems or not self._home:
+            return tool_error("not_owner: the fact bridge is not available here. Nothing was shown or changed.")
+        mine = self._pair_turn(received.owners)
+        wanted = args.get("pair")
+        if wanted not in (None, ""):
+            mine = [p for p in mine if p.name == wanted]
+        if not mine:
+            return tool_error("not_owner: only the owner, in the owner's DM with you, sees and answers what may go to "
+                              "the PC. Nothing was shown or changed.")
+        if len(mine) > 1:
+            return tool_error("Several pairs send from here: pass pair, one of " + ", ".join(p.name for p in mine))
+        pair = mine[0]
+        opened = self._open("")  # the profile store: the only source of v1
+        if not opened:
+            return tool_error("The memory store cannot be opened just now; nothing was shown or changed.")
+        store = opened[0]
+        from . import bridge
+        try:
+            if args.get("action") == "show":
+                return self._bridge_show(store, pair)
+            if args.get("action") == "resolve":
+                but = args.get("except") or []
+                if not isinstance(but, list) or not all(_is_fact_id(n) for n in but):
+                    return tool_error("except must be a list of the numbers n show gave; nothing was changed.")
+                done = store.bridge_resolve(pair.name, str(args.get("batch_id") or ""), str(args.get("answer") or ""),
+                                            decided_by=pair.user_id, but=but, never=args.get("never"),
+                                            name=args.get("name"))
+                return _dumps({"pair": pair.name, "batch_id": args.get("batch_id"), **done})
+        except bridge.Refusal as refused:
+            return tool_error(f"{refused.code}: {_BRIDGE_REFUSALS.get(refused.code, '')} Nothing was changed.")
+        except Exception as exc:  # noqa: BLE001 - busy, locked or too new a store: its kind only, never a message
+            logger.warning("holographic: fact_bridge failed (%s)", error_kind(exc))
+            return tool_error(f"The store could not be read or written just now ({type(exc).__name__}); nothing was "
+                              "changed. Try again later.")
+        return tool_error("action is show or resolve.")
+
+    def _bridge_show(self, store, pair) -> str:
+        from . import bridge
+        if store.bridge_store_id() is None:  # the first contact with this store: its identity and tables (3.1)
+            store.bridge_identify(pair.name)
+        conn = bridge.open_read_only(store.db_path)
+        try:
+            conn.execute("BEGIN")
+            pending, batches = bridge.candidate_batches(conn, pair.name)
+        finally:
+            conn.close()
+        for batch in batches:  # a batch whose facts all changed or left since it was read is not shown
+            shown = store.bridge_show(pair.name, batch["items"])
+            if shown["batch_id"] is None:
+                continue
+            kind, value = batch["topic"]
+            if kind == "entity":  # the name as the facts declare it, not its key
+                value = next((n for item in shown["items"] for n in item["entities"]
+                              if entity_key(n) == value), value)
+            answer = {"pair": pair.name, "batch_id": shown["batch_id"], "topic": {"kind": kind, "name": value},
+                      "facts": [{"n": i["n"], "text": i["content"], "category": i["category"]}
+                                for i in shown["items"]],
+                      "waiting_after": max(pending - len(shown["items"]), 0)}
+            if shown["first"]:
+                answer["notice"] = _BRIDGE_NOTICE
+            return _dumps(answer)
+        return _dumps({"pair": pair.name, "waiting": 0, "note": "Nothing waits for the owner's decision."})
 
     def _open_received(self, pair: received.Pair) -> tuple | None:
         """(pair, store, retriever) of the pair's received store, opened on first use; None while the bridge has made
@@ -2743,6 +2853,8 @@ class HolographicMemoryProvider(MemoryProvider):
         schemas = [FACT_STORE_SCHEMA, FACT_FEEDBACK_SCHEMA] + ([FACT_EXPERIENCE_SCHEMA] if self._experience else [])
         if self._pairs:  # a configured received store: its facts are named by the store they are in
             schemas[:2] = [_with_store_argument(schema, [p.label for p in self._pairs]) for schema in schemas[:2]]
+        if any(p.send_from for p in self._pairs):  # a pair sends from here: the owner's approvals (docs/bridge.md 5)
+            schemas.append(FACT_BRIDGE_SCHEMA)
         return schemas
 
     @_serialized
@@ -2750,7 +2862,10 @@ class HolographicMemoryProvider(MemoryProvider):
         """A tool call on the active store. With a received store configured (docs/bridge.md 14): `store` naming it
         runs the call there — a read, or a write about a received fact (T-PRIV-04) — and only for its owner in a
         private chat; without `store`, search / probe / related / reason / list add the received store's results,
-        each named by its store and address, for the owner in a private chat only (T-PRIV-01)."""
+        each named by its store and address, for the owner in a private chat only (T-PRIV-01). fact_bridge exists only
+        while a pair sends from here (docs/bridge.md 5)."""
+        if tool_name == "fact_bridge" and any(p.send_from for p in self._pairs):
+            return self._fact_bridge(args if isinstance(args, dict) else {})
         if self._pairs and isinstance(args, dict) and "store" in args:
             wanted, args = args.get("store"), {k: v for k, v in args.items() if k != "store"}
             if wanted not in (None, ""):

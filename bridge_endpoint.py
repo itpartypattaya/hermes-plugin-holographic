@@ -3,7 +3,12 @@
     python -m bridge_endpoint endpoint --hermes-home <HERMES_HOME> --db <store path>
 
 in the plugin's directory (`$HERMES_HOME/plugins/holographic`), or as `python <plugin dir>/bridge_endpoint.py endpoint
-…`. The profile and the store are the arguments, never guessed. Hermes core is what that Python imports; a checkout
+…`. The profile and the store are the arguments, never guessed.
+
+    python -m bridge_endpoint candidates --hermes-home <HERMES_HOME>
+
+is what the dream of this side runs (docs/bridge.md 5.1): for each pair that sends from this profile, how many facts
+wait for the owner's decision and their batches, as addresses and fingerprints only. It reads no stdin. Hermes core is what that Python imports; a checkout
 named by HERMES_AGENT_REPO is put first (as the tests do). The plugin is loaded as a package from this file's directory,
 and that directory leaves sys.path first: its files would shadow modules of the core (`tools`).
 
@@ -64,23 +69,38 @@ def _package():
     return sys.modules[PACKAGE]
 
 
+def _serve(hermes_home: str, call) -> tuple[bytes, int, str | None]:
+    """*call*(bridge_wire) with the profile set, logging and warnings off and whatever is printed swallowed."""
+    logging.disable(logging.CRITICAL)
+    warnings.simplefilter("ignore")
+    os.environ["HERMES_HOME"] = hermes_home
+    swallowed = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(swallowed), contextlib.redirect_stderr(swallowed):
+            return call(importlib.import_module(_package().__name__ + ".bridge_wire"))
+    except Exception:  # noqa: BLE001 - the code only (6.1): loading the core or the plugin failed
+        return _FAILED, 3, "internal_error"
+
+
 def main(argv: list[str] | None = None) -> int:
     out, err = sys.stdout.buffer, sys.stderr.buffer
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["candidates"]:  # the dream's question: no request on stdin
+        if len(argv) == 3 and argv[1] == "--hermes-home" and argv[2]:
+            answer, code, said = _serve(argv[2], lambda wire: wire.candidates(argv[2]))
+        else:
+            answer, code, said = _REFUSED, 2, "bad_request"
+        return _write(out, err, answer, said, code)
     data = sys.stdin.buffer.read(_LIMIT + 1)  # the request first, whatever follows (6.4)
-    args = _arguments(sys.argv[1:] if argv is None else argv)
+    args = _arguments(argv)
     if args is None:
         answer, code, said = _REFUSED, 2, "bad_request"
     else:
-        logging.disable(logging.CRITICAL)
-        warnings.simplefilter("ignore")
-        os.environ["HERMES_HOME"] = args[0]
-        swallowed = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(swallowed), contextlib.redirect_stderr(swallowed):
-                wire = importlib.import_module(_package().__name__ + ".bridge_wire")
-                answer, code, said = wire.serve(data, args[1])
-        except Exception:  # noqa: BLE001 - the code only (6.1): loading the core or the plugin failed
-            answer, code, said = _FAILED, 3, "internal_error"
+        answer, code, said = _serve(args[0], lambda wire: wire.serve(data, args[1]))
+    return _write(out, err, answer, said, code)
+
+
+def _write(out, err, answer: bytes, said: str | None, code: int) -> int:
     out.write(answer)
     out.flush()
     if said:

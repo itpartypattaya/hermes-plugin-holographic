@@ -348,3 +348,38 @@ def serve(data: bytes, db, *, opener=open_store) -> tuple[bytes, int, str | None
     except Exception:  # noqa: BLE001 - the code only: an exception's message may quote a fact (6.1, 14); a store
         # that is unreadable, no database or locked beyond the timeout is answered so too
         return encode(error("internal_error")), UNUSABLE, "internal_error"
+
+
+# -- candidates: what the dream of this side asks (5.1, phase F5) ------------------------------------------------------
+
+def candidates(hermes_home) -> tuple[bytes, int, str | None]:
+    """(answer bytes, exit code, the code for stderr or None) of `candidates`: for each pair that sends from this side
+    (bridge_received.<pair>.send_from in config.yaml, received.py), how many facts of its source store wait for the
+    owner's decision and their batches as addresses and fingerprints (bridge.candidates). No text, no name: this goes
+    to the dream's queue (5.1, 14). No sending pair: `pairs` is empty, and the dream says nothing."""
+    from . import _DEFAULT_DB_PATH, _UnreadConfig, _load_plugin_config, received
+    try:
+        config = _load_plugin_config()
+        if isinstance(config, _UnreadConfig):  # config.yaml unread: not "no pair", which would hide the failure
+            return encode(error("internal_error")), UNUSABLE, "internal_error"
+        pairs, _ = received.pairs_from(config)
+        db = config.get("db_path", _DEFAULT_DB_PATH)
+        db = Path(db.replace("$HERMES_HOME", str(hermes_home)).replace("${HERMES_HOME}", str(hermes_home))) \
+            if isinstance(db, str) and db != ":memory:" else None
+        found = []
+        for pair in (p for p in pairs if p.send_from):
+            if db is None or not db.is_file():
+                found.append({"pair": pair.name, "base_id": None, "pending": 0, "batches": []})
+                continue
+            _usable(db)
+            try:
+                answer = bridge.candidates(db, pair.name)
+            except bridge.Refusal as refused:
+                found.append({"pair": pair.name, "error": {"code": refused.code}})
+                continue
+            found.append({k: answer[k] for k in ("pair", "base_id", "pending", "batches")})
+        return encode({"protocol": bridge.PROTOCOL, "side": bridge.SIDE, "pairs": found}), OK, None
+    except _Bad as bad:
+        return encode(error(bad.code)), bad.exit_code, bad.code
+    except Exception:  # noqa: BLE001 - the code only (6.1, 14)
+        return encode(error("internal_error")), UNUSABLE, "internal_error"

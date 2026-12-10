@@ -465,7 +465,31 @@ plugins:
 - **Forgets from elsewhere.** A forget the bridge writes from its own process is not recalled by a running gateway:
   its next read of any store sees the change and drops what it held of the facts gone.
 - **Not covered yet.** `mirror_memory_writes` (built-in memory notes copied into the profile store) does not look at
-  received facts; the dream does not ask about them (F5).
+  received facts.
+
+**Approving what may go to the computer (phase F5).** The other direction is off until the pair names the store it
+sends from — `send_from: [profile]` under the pair above (only the profile store in v1: per-user and per-chat stores
+are never sent). Then no fact of the profile store may leave before its owner says so, fact by fact, revision by
+revision:
+
+- **The questions.** Facts wait in batches of at most 10 facts of one topic: a name most of them share, else the
+  category. [hermes-dreaming](https://github.com/itpartypattaya/hermes-dreaming) counts them at night (`python -m
+  bridge_endpoint candidates --hermes-home <home>` in the plugin's directory gives addresses and fingerprints only)
+  and says how many wait; the batch itself is shown in the owner's DM by the tool `fact_bridge` (`show`), which loads
+  the texts at that moment: a fact forgotten, ended or merged meanwhile is not shown, one changed since waits for a
+  batch of its own. Showing a new batch replaces one still unanswered.
+- **The answers.** "All", "all but 3", "none", "never such" (a rule for the batch's name or category): `fact_bridge`
+  `resolve` applies it to exactly the facts that were shown, as they were shown. A fact changed after it was shown is
+  neither sent nor kept back: it comes back as a new question. An approval names the owner who gave it and never counts
+  as confirming that the fact is true (no confirmation, the origin stays).
+- **Who may answer.** Only the owner of the pair, only in the DM with the agent (not in `inbox_chats`), checked from the
+  gateway's context like the received store: a cron job, a subagent, a group, a topic, another person or a bot get
+  `not_owner`, and nothing is shown or written. Without `send_from` the tool does not exist.
+- **Who sees the text.** Showing a batch puts its texts into the agent's context — the model provider of the Hermes
+  agent — and into the history of the DM; the first batch says so. Approvals, batches, rules and the dream's count hold
+  addresses and keyed fingerprints only.
+- **Not covered yet.** Sending itself runs from the computer (`holomem bridge sync`, a later phase of holographic-memory);
+  approving here only lets it take the approved revisions.
 
 ### Memory map (experimental)
 

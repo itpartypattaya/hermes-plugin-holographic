@@ -55,22 +55,18 @@
   },
   {
    "op_id": "op1:e45d480d33db365e3d170a22e2519b219c462d087561f6d0e346427f8bfdd4b0",
-   "result": "wrong_store"
-  },
-  {
-   "op_id": "op1:6e3aa81218253c8c4e78476001c0adc9f51a9c3dc1d3905695ea5de6d59c02e3",
    "result": "wrong_generation"
   },
   {
-   "op_id": "op1:84d2f363a7074dac86e6869b8bcc5dedb4152eb05447faa089895078ef9daedc",
+   "op_id": "op1:6e3aa81218253c8c4e78476001c0adc9f51a9c3dc1d3905695ea5de6d59c02e3",
    "result": "epoch_mismatch"
   },
   {
-   "op_id": "op1:2ab11cbe35c9de920f34d14faf3acc66f4b6523b218ac5d9975ff028316737dd",
+   "op_id": "op1:84d2f363a7074dac86e6869b8bcc5dedb4152eb05447faa089895078ef9daedc",
    "result": "rolled_back"
   },
   {
-   "op_id": "op1:b99095f13aa42ddab37205e6e0c2a294fa77b4bf3f4bb5c19d73bb8a70a3f451",
+   "op_id": "op1:2ab11cbe35c9de920f34d14faf3acc66f4b6523b218ac5d9975ff028316737dd",
    "result": "not_approved"
   },
   {

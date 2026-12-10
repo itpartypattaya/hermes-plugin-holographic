@@ -440,7 +440,8 @@ and never stores it (T-EXP-02). Example: `messages/export-request.json`, `export
 | Field | `identify` | `lookup` | `apply` |
 |---|---|---|---|
 | `protocol`, `op`, `pair` | required | required | required |
-| `store` (base_id) | — | required (or null before the first `identify`) | — |
+| `store` (base_id) | required for `export` | required (or null before the first `identify`) | — |
+| `generation` | optional on `export` and `lookup`, for the record (8.8) | | |
 | `dst_base` | — | — | required |
 | `generation` | — | — | required |
 | `epoch` | — | — | required: the value this run's `begin_run` set in this store (or sets, when `ops` starts with it) |
@@ -494,9 +495,10 @@ as it is **after** the operation.
 | `promote_bind` | `op_id`, `src`, `src_fingerprint`, `target` (inbox fact), `expect`, `main`, `main_op` | 13, step 2, in the inbox | `expect`; no `move` approval for `expect.fingerprint` → `not_approved` | `bound` |
 | `promote_clear` | `op_id`, `src`, `src_fingerprint`, `target`, `expect`, `bind_op` | 13, step 3, in the inbox | no `bind_op` receipt → `not_approved`; inbox copy has a tombstone and no `moved` receipt → `user_forgotten`; not in `expect` → `changed_since` | `moved` |
 
-`restore_of` (on `change`, `resume`, `revert`): the version of the target the source's restore corresponds to. It lets
-the write pass the "closed version of this text" check **only** for that version of the target itself; a closed
-version of any other fact still refuses (T-APL-03). Example of every kind: `messages/apply-request.json` with its
+`restore_of` (on `change`, `resume`, `revert`): the version of the target the source's restore corresponds to. The
+target's own closed versions never refuse a write of their text; a closed version of any **other** fact always does
+(`past_version_here`). When `restore_of` is given, it must name a version of the target holding exactly this text,
+else `past_version_here` (T-APL-03). Example of every kind: `messages/apply-request.json` with its
 answer `apply-answer.json`; refusals: `apply-refusals.json`.
 
 ### 8.4 Receipts
@@ -645,6 +647,42 @@ The two F1 implementations agreed on these readings where revision 2 was silent;
   the revision's `valid_to` / `valid_to_exact` in the same transaction. `valid_to` missing, or earlier than
   `valid_from`, is `bad_request` with nothing written; a fact ended on the day it started (`valid_to = valid_from`) is
   accepted.
+- **What a store accepts as a revision** (checked as step 5 of 6.1, `bad_request` for the whole request): `content`
+  non-empty and equal to itself with edge whitespace removed (both plugins store stripped text, so another text could
+  not round-trip byte for byte); `category` non-empty; each keyword non-empty, with no comma, line break or edge
+  whitespace (the stored separator is `", "`); all ten fields of 4.1 present. `pair` matches
+  `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`. `expect.fact_id` equals `target`; `expect.status` is `current` for `link`,
+  `change`, `correct` and `end`, `ended` for `resume`, either for `revert`.
+- **A value the store refuses inside an operation** — a date in its future by its own clock, an end before the start, a
+  start not after the current version's — rolls that operation back and answers it `bad_request` with **no** receipt;
+  the other operations of the request still run and the exit is 0. The orchestrator plans the fact again next run (a
+  date in the receiver's future is usually a time-zone edge of one day).
+- **`change`, `correct`, `resume` of an ended revision** (the source changed a fact and then ended it between two runs:
+  only the last state travels) write the revision and then end it with its own `valid_to` / `valid_to_exact`, in the
+  same transaction, as `add` does.
+- **`change` / `correct` with the target's current text** change category, tags, keywords and names in place, with no
+  new version; names are added, never removed.
+- **`end` of a target already ended** at `expect.version_id` is `already`, checked before `expect`.
+- **`revert`**: the version it would make current is the ended head (undoing an end) or the version the current one
+  superseded; that not being `restore_of`, or nothing to revert, is `changed_since`; another current fact holding that
+  text is `exists`.
+- **`forget` of a target that is gone**: a tombstone holding `identity.digest` → `already`; a tombstone without it, or
+  no versions and no tombstone → `not_same_fact`.
+- **Receipts of a target forgotten later** carry `target_forgotten`, the forget's own receipt included.
+- **`export` lists** the `linked` facts in request order (`linked` required, may be empty), then, with `candidates:
+  true` (default false), every fact with a `send` approval row of the pair that is not linked, by `fact_id`. Order of
+  statuses: `unsettled` → `forgotten` / `merged_into` / `unknown` → `excluded` → approval. `excluded`: a rule of the
+  direction `<this side>-><other side>` matches, or **any** `exclude` decision of the pair stands for the fact (the
+  owner said no to the fact, not to one wording). `newer_unapproved` and `changed_since_approval` carry `version_id`
+  only. A linked fact still at its agreed fingerprint but no longer sendable (approval withdrawn) is `current` /
+  `ended` with hashes, `agreed_now` and history, without `revision`. An approved, never-sent fact that ended since is
+  `changed_since_approval`; approved as ended, it travels as an `add` of an ended revision.
+- **`history_since_agreed` fingerprints are the store's own approximation** for closed versions (names of a closed
+  version are not always kept); they are compared only within the store, to tell a revert or resume from a change.
+- **An end carries no new text**, so an `exclude_entity` rule (which an ended revision, having no names, cannot match)
+  does not hold back the end of a linked fact whose text was already sent.
+- **Opening**: the endpoint opens the store with the store's own `hrr_dim`, the user's configured trust and the side's
+  own clock and time zone; a lock held beyond the timeout is `internal_error` (exit 3).
 
 ## 9. The orchestrator
 

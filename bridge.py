@@ -344,11 +344,6 @@ class BridgeMixin:
         if kind not in ("begin_run", "add", "link"):
             raise ValueError(f"bridge operation {kind!r} is not supported by this release")
         self.require_history()
-        if kind != "begin_run":
-            with self._lock:
-                known = _receipt(self._conn, oid) is not None
-            if not known:  # what every write does first, in a transaction of its own: a refusal writes its receipt only
-                self.settle_history()
         with self._tx():
             # 8.3, in this order: the store, a repeat, the generation, the epoch (begin_run: 10.2)
             base = self._meta(STORE_ID)
@@ -364,6 +359,10 @@ class BridgeMixin:
                 return {"op_id": oid, "result": "wrong_generation"}
             if int(request["epoch"]) != epoch:
                 return {"op_id": oid, "result": "epoch_mismatch", "epoch": epoch}
+            # Only now, allowed to write, in the operation's own transaction: what every write does first (a fact
+            # another program changed in place gets its version). Another store, a repeat or a refused run are not
+            # written to at all (3.1, 8.3, 8.5; review of PR #212).
+            self.settle_history()
             src = _SRC.fullmatch(str(op.get("src") or ""))
             if src is None:
                 raise ValueError("src must be base_id:fact_id@version_id")

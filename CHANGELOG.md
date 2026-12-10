@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.48.0 — 2026-12-10
+
+### Added
+
+The first piece of the **fact bridge with holographic-memory** (protocol `bridge/1`, specification in `docs/bridge.md`,
+shared with holographic-memory byte for byte together with `tests/fixtures/bridge/`): the memory of Claude Code and
+Codex on a PC will be able to exchange approved facts with this store. Nothing is wired to a tool or a command yet, so
+nothing changes for an agent in this release.
+
+- **Store side (phase F1), `bridge.py`.** A store gets a lasting identity (`bridge_store_id` in `meta`) on its first
+  contact with the bridge; until then opening it adds nothing to the schema. Every bridge operation and every refusal
+  leaves a receipt without fact text; repeating an operation writes nothing and answers how it ended then and where
+  the fact is now. `begin_run` refuses a store that was rolled back; `add` goes through the same checks and screens as
+  `fact_store` and writes `via=bridge` (never counted as the person's confirmation); `link` only marks an existing
+  fact as a copy; `lookup` reads without writing. Forget clears the bridge's approvals by triggers in the database
+  file, so it works even when an older release forgets.
+
 ## 0.47.1 — 2026-12-10
 
 ### Fixed

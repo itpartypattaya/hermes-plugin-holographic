@@ -233,17 +233,24 @@ FACT_EXPERIENCE_SCHEMA = {
 # Offered only while a pair of the fact bridge sends from this side (bridge_received.<pair>.send_from, docs/bridge.md 5)
 FACT_BRIDGE_SCHEMA = {
     "name": "fact_bridge",
-    "description": "Facts that may go to the owner's PC (the fact bridge). Only for the owner, in the owner's DM with "
-                   "you; anywhere else it answers not_owner. show: the next batch of facts waiting for the owner's "
-                   "decision (at most 10, one topic) — show every text whole with its number n and the topic, pass on "
-                   "the notice when the answer has one, then ask: send all, all but some numbers, none, or never such "
-                   "(this topic). resolve: the owner's own answer to that batch_id, given in a later message than the "
-                   "one that showed it; never answer for them. undo: the owner takes back a batch's none / all but / "
-                   "never (its facts wait again). Sending is not confirming that a fact is true.",
+    "description": "Facts that may go to the owner's PC (the fact bridge, «мост»). Only for the owner, in the owner's "
+                   "DM with you; anywhere else it answers not_owner. show: every fact waiting for a decision (up to "
+                   "50, each with its number n and topic). Pick first, yourself: exclude (numbers) the technical and "
+                   "unimportant ones in the same turn — your own work and setup (servers, cron, tools, configs, "
+                   "errors), transient or outdated notes, duplicates — keeping what matters about the owner, their "
+                   "family, plans, projects and preferences. Then pass on the notice when the answer has one, show the "
+                   "owner only what is left, briefly with the numbers, say how many you kept back, and ask ONE "
+                   "question for all of it: send all, all but some numbers, none, or never such (never + never "
+                   "kind + name of a topic). resolve: the owner's own answer to that batch_id, given in a later "
+                   "message than the one that showed it; never answer for them. You may keep a fact back, never send "
+                   "one. undo: the owner takes back a batch's exclusions, yours included (its facts wait again). "
+                   "Sending is not confirming that a fact is true.",
     "parameters": {"type": "object", "properties": {
-        "action": {"type": "string", "enum": ["show", "resolve", "undo"]},
+        "action": {"type": "string", "enum": ["show", "exclude", "resolve", "undo"]},
         "pair": {"type": "string", "description": "The pair's name; only when show named more than one."},
-        "batch_id": {"type": "string", "description": "resolve, undo: the batch_id show gave."},
+        "batch_id": {"type": "string", "description": "exclude, resolve, undo: the batch_id show gave."},
+        "numbers": {"type": "array", "items": {"type": "integer"},
+                    "description": "exclude: the numbers n you keep back yourself (technical, unimportant)."},
         "answer": {"type": "string", "enum": ["all", "all_but", "none", "never"],
                    "description": "resolve: all = send every fact; all_but = all but the numbers in except; none = "
                                   "send none of them; never = never send such facts (a rule for the topic)."},
@@ -251,7 +258,7 @@ FACT_BRIDGE_SCHEMA = {
                    "description": "all_but: the numbers n the owner keeps back."},
         "never": {"type": "string", "enum": ["entity", "category"],
                   "description": "never: the topic's kind, as show gave it."},
-        "name": {"type": "string", "description": "never with entity: the topic's name, as show gave it."},
+        "name": {"type": "string", "description": "never: the topic's name (a name or a category), as show gave it."},
     }, "required": ["action"]},
 }
 _BRIDGE_NOTICE = ("The texts of this batch now enter your context (the model provider that runs you) and the history of "
@@ -1807,6 +1814,13 @@ class HolographicMemoryProvider(MemoryProvider):
         try:
             if args.get("action") == "show":
                 return self._bridge_show(store, pair)
+            if args.get("action") == "exclude":  # the agent keeps facts back: never sends, so no owner's message needed
+                numbers = args.get("numbers") or []
+                if not isinstance(numbers, list) or not all(_is_fact_id(n) for n in numbers):
+                    return tool_error("numbers must be a list of the numbers n show gave; nothing was changed.")
+                return _dumps({"pair": pair.name, "batch_id": args.get("batch_id"),
+                               **store.bridge_exclude(pair.name, str(args.get("batch_id") or ""), numbers,
+                                                      decided_by="agent")})
             if args.get("action") == "undo":
                 return _dumps({"pair": pair.name, "batch_id": args.get("batch_id"),
                                **store.bridge_undo(pair.name, str(args.get("batch_id") or ""))})
@@ -1828,7 +1842,7 @@ class HolographicMemoryProvider(MemoryProvider):
             logger.warning("holographic: fact_bridge failed (%s)", error_kind(exc))
             return tool_error(f"The store could not be read or written just now ({type(exc).__name__}); nothing was "
                               "changed. Try again later.")
-        return tool_error("action is show, resolve or undo.")
+        return tool_error("action is show, exclude, resolve or undo.")
 
     def _bridge_show(self, store, pair) -> str:
         from . import bridge
@@ -1840,23 +1854,28 @@ class HolographicMemoryProvider(MemoryProvider):
             pending, batches = bridge.candidate_batches(conn, pair.name)
         finally:
             conn.close()
-        for batch in batches:  # a batch whose facts all changed or left since it was read is not shown
-            shown = store.bridge_show(pair.name, batch["items"])
-            if shown["batch_id"] is None:
-                continue
-            kind, value = batch["topic"]
-            if kind == "entity":  # the name as the facts declare it, not its key
-                value = next((n for item in shown["items"] for n in item["entities"]
-                              if entity_key(n) == value), value)
-            self._batch_turn[shown["batch_id"]] = self._turn_seq
-            answer = {"pair": pair.name, "batch_id": shown["batch_id"], "topic": {"kind": kind, "name": value},
-                      "facts": [{"n": i["n"], "text": i["content"], "category": i["category"]}
-                                for i in shown["items"]],
-                      "waiting_after": max(pending - len(shown["items"]), 0)}
-            if shown["first"]:
-                answer["notice"] = _BRIDGE_NOTICE
-            return _dumps(answer)
-        return _dumps({"pair": pair.name, "waiting": 0, "note": "Nothing waits for the owner's decision."})
+        # One batch of every waiting fact, topic after topic, up to REVIEW_SIZE (5.1, revision 4): the agent picks from
+        # all of them before the owner is asked once, instead of one topic of ten at a time.
+        topic = {item[1]: b["topic"] for b in batches for item in b["items"]}
+        items = [item for b in batches for item in b["items"]][:bridge.REVIEW_SIZE]
+        shown = store.bridge_show(pair.name, items) if items else {"batch_id": None}
+        if shown["batch_id"] is None:  # nothing waits, or every queued fact changed or left since it was read
+            return _dumps({"pair": pair.name, "waiting": 0, "note": "Nothing waits for the owner's decision."})
+
+        def named(item):
+            kind, value = topic.get(item["address"], ("category", item["category"]))
+            if kind == "entity":  # the name as the fact declares it, not its key
+                value = next((n for n in item["entities"] if entity_key(n) == value), value)
+            return {"kind": kind, "name": value}
+
+        self._batch_turn[shown["batch_id"]] = self._turn_seq
+        answer = {"pair": pair.name, "batch_id": shown["batch_id"],
+                  "facts": [{"n": i["n"], "text": i["content"], "category": i["category"], "topic": named(i)}
+                            for i in shown["items"]],
+                  "waiting_after": max(pending - len(shown["items"]), 0)}
+        if shown["first"]:
+            answer["notice"] = _BRIDGE_NOTICE
+        return _dumps(answer)
 
     def _open_received(self, pair: received.Pair) -> tuple | None:
         """(pair, store, retriever) of the pair's received store, opened on first use; None while the bridge has made

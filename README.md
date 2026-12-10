@@ -467,21 +467,24 @@ Hermes on the computer with the agents on a server, or both on one server, is no
    For set-up 2, the endpoint on the server is `python <plugin dir>/bridge_endpoint.py endpoint --hermes-home <home>
    --db <store>`; `holomem bridge setup` writes the exact line, and so does the `ssh` test.
 
-**Approving what goes to the computer.** Facts of the profile store wait in batches of at most 10 facts of one topic
-(a name most of them share, else the category). Nothing leaves before you answer:
+**Approving what goes to the computer.** Facts of the profile store wait for your answer; nothing leaves before it.
+Your agent picks first, so you are asked once about what is worth sending (0.50.0):
 
 - The nightly dream of [hermes-dreaming](https://github.com/itpartypattaya/hermes-dreaming) counts the waiting facts
   and tells you how many wait. In your DM with the agent, ask it to show them (the dream's word is «мост»,
-  *bridge*; the older «обмен» works too): it calls `fact_bridge` (`show`) and reads you the batch with each fact's text and number.
-- You answer in your own words: **all**; **all but 3** (or several numbers); **none**; **never such** (a rule for the
-  batch's topic: facts of that name or category are not asked about again). The agent applies it with `fact_bridge`
-  `resolve` to exactly the facts that were shown, as they were shown.
+  *bridge*; the older «обмен» works too): it calls `fact_bridge` (`show`) and gets every waiting fact at once (up
+  to 50). It keeps back on its own the technical and unimportant ones (its own work and setup, transient or outdated
+  notes, duplicates) with `exclude`, and reads you only what is left, with numbers, saying how many it kept back.
+  It may keep a fact back without you, never send one.
+- You answer once, in your own words: **all**; **all but 3** (or several numbers); **none**; **never such** (a rule
+  for a topic you name: facts of that name or category are not asked about again). The agent applies it with
+  `fact_bridge` `resolve` to exactly the facts that were shown, as they were shown; what it kept back stays back.
 - The answer must come in a **later message** than the one that showed the batch. In the same message `resolve` is
   refused, so the model cannot show a batch and approve it on its own.
 - A fact changed after it was shown is neither sent nor kept back: it comes back as a new question. An ended fact
   travels as its dates only; its text leaves only if that version was approved.
-- Changed your mind: ask to undo that batch. `undo` takes back its "none", "all but" and "never such"; its facts wait
-  again. A fact already sent is taken back by `forget`.
+- Changed your mind: ask to undo that batch. `undo` takes back its "none", "all but" and "never such", and what the
+  agent kept back; its facts wait again. A fact already sent is taken back by `forget`.
 - Only the owner can do any of this, and only in the DM with the agent: a group, a topic, another person, a bot, a
   cron job or a subagent get `not_owner` and nothing is shown or changed.
 

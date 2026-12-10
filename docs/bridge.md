@@ -5,8 +5,10 @@ normative, unsettled facts, see 8.8). Implemented: phase F1 (identity, receipts,
 `lookup`) and phase F2 (the endpoint, `export`, the receiving role and every receiver kind but promote) in both
 holomem and holographic (Hermes); in holomem also phase F6 (the transport), phase F3 (the orchestrator `holomem
 bridge sync|status|rebind`: journal, links, runs, recovery, epochs, the comparison rules, forgets both ways, cleanup)
-and phase F4 (the inbox as a quarantine, promote into the main store). Each rule names the test that holds or will
-hold it (section 15). The same text goes to both plugins' `docs/bridge.md`; the two
+phase F4 (the inbox as a quarantine, promote into the main store), phase F5 (the owner's answers: `holomem bridge
+candidates|show|resolve`, the dream's exchange question) and phase F7 (`holomem bridge setup|check`, the newcomer's
+hint), with the rules of revision 3 (an endpoint writes only into a store meant for it, an end carries no text).
+Each rule names the test that holds or will hold it (section 15). The same text goes to both plugins' `docs/bridge.md`; the two
 plugins share this specification and its fixtures, never code.
 
 Two independent memory plugins keep facts in their own SQLite stores: **holographic-memory** (`holomem`, for Claude
@@ -640,8 +642,11 @@ The two F1 implementations agreed on these readings where revision 2 was silent;
 - **An endpoint writes only into a store meant for it** (review of F2: a mistaken or hostile orchestrator could
   otherwise write received facts into a shared store, which a group then reads). `apply` on a store without
   `bridge_role:<pair>` = `receiver` accepts only `begin_run`, `forget` (a forget carried back to a source) and, on
-  holomem, `promote_add` into the store configured as the main store; any other kind there refuses the whole request
-  with `not_a_receiver` (exit 2), nothing written. `identify` with `create: true` is accepted only for the path the
+  holomem, in the store configured as the main store: `promote_add`, and `change`, `correct`, `end`, `resume`,
+  `revert` of a target that store holds a `promote_add` receipt of the pair for (a `promote_add` receipt with result
+  `added`; a fact promoted there, so a source's
+  later edit still reaches it; the PC's main store has the inbox's readers, 3.3). Any other kind or target refuses
+  the whole request with `not_a_receiver` (exit 2), nothing written. `identify` with `create: true` is accepted only for the path the
   side itself assigns to the pair's receiving store (Hermes: `$HERMES_HOME/holographic-bridge/<pair>.db`; holomem:
   `<home>/bridge/<pair>/inbox.db`), and only while that store holds no fact or already has the role; otherwise
   `bad_request`, nothing written (T-ID-08).

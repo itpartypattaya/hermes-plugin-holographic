@@ -274,6 +274,47 @@ def test_begin_run_checks_generation_then_last_operation_then_epoch(ready):
                                     "now": {"epoch": 2, "generation": 2}}  # then is that run's, now the store's
 
 
+# -- review of PR #212: an older writer's change waits for an operation allowed to write ---------------------------------
+
+def _older_writer_changes(store: MemoryStore, fact_id: int, content: str) -> None:
+    """What another program without history does to a fact: `facts` gets the new text in place, no version."""
+    con = sqlite3.connect(store.db_path)
+    try:
+        con.execute("UPDATE facts SET content = ? WHERE fact_id = ?", (content, fact_id))
+        con.commit()
+    finally:
+        con.close()
+
+
+def _versions(store: MemoryStore, fact_id: int) -> list[tuple]:
+    return [tuple(r) for r in store.read("SELECT version_id, status FROM fact_versions WHERE fact_id = ? "
+                                         "ORDER BY version_id", (fact_id,))]
+
+
+def test_a_request_refused_or_repeated_writes_nothing_even_after_another_writer(ready):
+    """3.1: a request for another store writes nothing to this one; 8.3: an operation out of step is refused before
+    anything is written; 8.5: a repeat writes nothing. Also when another program changed a fact in place and the
+    store's history waits to be brought in line (review of PR #212, P2: the version count went from one to two)."""
+    fact_id = ready.add_fact_status(TEXT, source={"via": "tool", "origin": "said"})[0]
+    link = _link("op1:" + "1" * 64, fact_id, _state(ready, fact_id))
+    assert _apply(ready, link)["result"] == "linked"
+    _older_writer_changes(ready, fact_id, OTHER)
+    versions = _versions(ready, fact_id)
+    assert _apply(ready, _add(OP_A), dst="c" * 32)["result"] == "wrong_store"
+    assert _apply(ready, _add(OP_A), generation=2)["result"] == "wrong_generation"
+    assert _apply(ready, _add(OP_A), epoch=0)["result"] == "epoch_mismatch"
+    assert _apply(ready, link)["result"] == "repeat"
+    assert _versions(ready, fact_id) == versions
+
+
+def test_an_add_of_a_text_another_writer_replaced_is_a_past_version_here(ready):
+    """The text another program replaced in place is a past version of this store: `add` refuses it."""
+    fact_id = ready.add_fact_status(TEXT, source={"via": "tool", "origin": "said"})[0]
+    _older_writer_changes(ready, fact_id, OTHER)
+    assert _apply(ready, _add(OP_A))["result"] == "past_version_here"
+    assert ready.read("SELECT COUNT(*) FROM facts WHERE content = ?", (TEXT,))[0][0] == 0
+
+
 # -- T-APL-08: a bridge write is marked as such and confirms nothing ---------------------------------------------------
 
 def test_add_writes_the_bridge_source_and_no_confirmation(ready):

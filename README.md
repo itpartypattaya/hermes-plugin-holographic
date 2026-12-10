@@ -416,6 +416,21 @@ here, and after a `forget` the dream removes its own copies of the fact (cache, 
 tombstone's id. Use hermes-dreaming 2.4.0 or later with this release: cron jobs may write facts only from 0.8.0 on
 (`cron_writes`).
 
+### Fact bridge with holographic-memory (in progress, 0.48.0)
+
+[holographic-memory](https://github.com/itpartypattaya/holographic-memory) (`holomem`) is the same kind of memory for
+Claude Code, Codex and other agents on a person's computer. `bridge/1` ([docs/bridge.md](docs/bridge.md), the same
+text in both repositories) is a protocol for passing chosen facts between the two, on one machine or over `ssh`.
+0.48.0 carries the store side of it here (`bridge.py`: store identity, receipts without fact text, `add`, `link`,
+`lookup`); **nothing is wired to a tool or a command yet**, so no fact leaves the store and none arrives. Opening a
+store adds nothing to it until the bridge first contacts it.
+
+What it is built to do, by the specification: a fact goes across only after a person approves it; a change of a passed
+fact reaches its copy, and so does `forget`, whichever side it is made on; facts that come from the computer go to a
+store of their own, shown to their owner in private chats only (never in a group or a topic of one), with search by
+meaning, the spare and reserve embedding endpoints and external rerank off for them; every operation leaves a receipt
+that holds no fact text, so a repeated or interrupted run writes nothing twice.
+
 ### Memory map (experimental)
 
 `memory_map.py` exports one store as a read-only JSON snapshot a person can read: the facts with who said them and

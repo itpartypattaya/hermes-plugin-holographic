@@ -68,8 +68,9 @@ def _begin(store: MemoryStore, oid=RUN_1, *, expect_epoch=0, last_op=None, gener
 
 
 def _ready(store: MemoryStore) -> str:
-    """The first run of the pair (3.1): identify, then begin_run to epoch 1, generation 1."""
-    base = store.bridge_identify(PAIR)["base_id"]
+    """The first run of the pair (3.1) on its receiving store: identify (create, 8.8: only a receiver takes facts),
+    then begin_run to epoch 1, generation 1."""
+    base = store.bridge_identify(PAIR, create=True)["base_id"]
     assert _begin(store)["result"] == "epoch"
     return base
 
@@ -472,12 +473,12 @@ def test_add_of_a_revision_ended_on_the_day_it_began_as_end_fact_leaves_it(ready
     assert answer["result"] == "added" and answer["target"]["status"] == "ended"
 
 
-@pytest.mark.parametrize("dates", [{"valid_to": None}, {"valid_from": "2026-12-01", "valid_to": "2026-12-01"},
+@pytest.mark.parametrize("dates", [{"valid_to": None},  # ended on the day it began is accepted (revision 3, 8.8)
                                    {"valid_from": "2026-12-02", "valid_to": "2026-12-01", "valid_to_exact": False}])
 def test_add_of_an_ended_revision_without_a_usable_end_writes_nothing(ready, dates):
-    before = _dump(ready)
-    with pytest.raises(ValueError):
-        _apply(ready, _add(OP_A, revision=_revision(status="ended", **dates)))
+    before = _dump(ready)  # a value the store refuses: bad_request, rolled back, no receipt (8.8, revision 3 F2)
+    assert _apply(ready, _add(OP_A, revision=_revision(status="ended", **dates))) == {"op_id": OP_A,
+                                                                                       "result": "bad_request"}
     assert _dump(ready) == before
 
 
@@ -672,7 +673,7 @@ def test_identify_creates_the_tables_of_the_specification(store):
                                            "decided_by"]
     assert [r[1] for r in sorted(store.read("PRAGMA table_info(bridge_approvals)"), key=lambda r: r[5]) if r[5]] == [
         "pair", "fact_id", "fingerprint", "decision"]  # the primary key of 5.2
-    assert columns["bridge_batches"] == ["batch_id", "pair", "items", "shown_at", "state"]
+    assert columns["bridge_batches"] == ["batch_id", "pair", "purpose", "items", "shown_at", "state"]  # 5.1
     assert columns["bridge_rules"] == ["pair", "direction", "kind", "value_key", "added_at", "from_batch"]
     assert store.read("SELECT 1 FROM sqlite_master WHERE name = 'idx_bridge_receipts_target'")
 

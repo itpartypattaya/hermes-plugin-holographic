@@ -841,6 +841,13 @@ class FactRetriever:
         """The facts linked to one entity, most trusted first (recall of the names a message mentions)."""
         return self._linked_facts([[entity_id]], None, min_trust, limit)
 
+    def held_ids(self) -> set[int]:
+        """The facts this retriever holds anything of: an analysed text, a hash or a vector (drop_cached drops them)."""
+        held = set(self._current.cache)
+        for index in self._vectors.values():
+            held |= index.held_ids()
+        return held
+
     def drop_cached(self, fact_id: int) -> None:
         """Forget what this retriever holds of a fact: its analysed text, every version's, and its vector (forget)."""
         self._current.cache.pop(fact_id, None)

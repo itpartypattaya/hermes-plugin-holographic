@@ -78,6 +78,8 @@ FACT_STORE_SCHEMA = {
         "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence. origin: 'said' "
         "(the person said it), 'confirmed' (your conclusion, the person agreed) or 'inferred' (your own conclusion). "
         "The result lists similar facts, possible conflicts and past versions.\n"
+        "A user_pref keeps the condition the person actually stated ('prefers X for as long as Y'); a reported "
+        "change of circumstance is a reason to look for the preference it retires.\n"
         "• When a stored fact stops being true, say how — the history is kept:\n"
         "  change {fact_id, content, valid_from?, keywords?} — it changed (moved, new job, new price); e.g. #12 'Alice "
         "lives in Paris' → change {fact_id: 12, content: 'Alice lives in Berlin', valid_from: '2026-09-01'}; the old "

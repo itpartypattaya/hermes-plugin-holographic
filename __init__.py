@@ -261,6 +261,9 @@ FACT_BRIDGE_SCHEMA = {
         "name": {"type": "string", "description": "never: the topic's name (a name or a category), as show gave it."},
     }, "required": ["action"]},
 }
+_BRIDGE_DELIVERY = ("Approved, not sent: the owner's PC takes these facts at its next sync with this store (the PC "
+                    "starts it). Tell the owner they are approved and will reach the PC at its next sync — not that "
+                    "you sent them.")
 _BRIDGE_NOTICE = ("The texts of this batch now enter your context (the model provider that runs you) and the history of "
                   "this DM. Tell the owner so, in their language, before the texts.")
 _BRIDGE_REFUSALS = {  # what a refused fact_bridge call says (codes of bridge.py; no fact text)
@@ -1835,6 +1838,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 done = store.bridge_resolve(pair.name, str(args.get("batch_id") or ""), str(args.get("answer") or ""),
                                             decided_by=pair.user_id, but=but, never=args.get("never"),
                                             name=args.get("name"))
+                if done.get("approved"):  # nothing has left yet: the PC takes approved facts when it next syncs
+                    done["delivery"] = _BRIDGE_DELIVERY
                 return _dumps({"pair": pair.name, "batch_id": args.get("batch_id"), **done})
         except bridge.Refusal as refused:
             return tool_error(f"{refused.code}: {_BRIDGE_REFUSALS.get(refused.code, '')} Nothing was changed.")

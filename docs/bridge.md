@@ -465,7 +465,7 @@ and never stores it (T-EXP-02). Example: `messages/export-request.json`, `export
 | `{"target": fact_id}` | `state`: `status` (`current` / `ended` / `merged` with `into` / `forgotten` with `digests` / `unknown`), `version_id`, `fingerprint`, `digest`, `group` |
 | `{"target": fact_id, "compare": revision}` | the same, and `compare`: `same` (the fingerprint this store computes for the revision, with the target's own names, equals the target's), `same_core` (only the core fingerprints are equal: the same text, other dates or status), or `different` |
 
-`group` is the sorted list of fact ids merged into the target (empty when none). `compare` sends a source text to the
+`group` is the sorted list of fact ids merged into the target (empty when none). In the holomem inbox, the state of a forgotten fact carries `moved: true` when its forget was a promote cleanup (a `promote_clear` receipt flagged `moved`), so the orchestrator tells a move from an owner's forget by the store, not by its journal (10.4). `compare` sends a source text to the
 store that already holds an approved copy of it; the answer is a code.
 
 ### 8.3 `apply`: the operations
@@ -658,7 +658,7 @@ The two F1 implementations agreed on these readings where revision 2 was silent;
   `bridge_store_id`; `export` from a store with that key answers `not_a_source` (exit 2) unless the request has
   `purpose: promote` and the side is holomem (T-ID-04). Without `create` the key is never written, so a source never
   becomes a receiver by accident; `identify` with `create: true` on a store that already is a source of the pair
-  (it holds `bridge_approvals` rows of the pair) is `bad_request`.
+  (it holds `send` approval rows of the pair; `move` and `exclude` rows are the inbox's own, 5.2) is `bad_request`.
 - **Read paths check no header.** `export` and `lookup` carry `generation` for the record only: they answer from any
   generation and report the store's own in the header; the orchestrator compares.
 - **`add` of an ended revision** (an approved fact that ended before it was first sent) adds the fact and ends it with
@@ -814,7 +814,10 @@ wait.
 the new generation, `last_op` null and the store's current epoch as `expect_epoch`, and the store records the new
 generation. Links are verified again: a link stays only if, in each store, the version it agreed is still in the
 fact's history with the digest the link holds; others become `unlinked` and their facts are candidates again
-(T-EPO-06). No forget is carried across a re-bind on its own.
+(T-EPO-06). No forget is carried across a re-bind on its own. Before the new generation starts, every intent left
+`sent` is looked up by its own `op_id` and settled from its receipt (9.5), and whether an inbox copy left by a
+promote's step 3 comes from the inbox's receipt (`lookup` answers `moved` for it), never from the journal alone: a
+lost answer, a frozen pair or a journal restored from an older copy never turns that cleanup into a forget.
 
 ## 11. Comparison rules
 

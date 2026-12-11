@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.51.0 — 2026-12-12
+
+### Changed
+
+- **The agent never keeps back a fact the pair already sent** (`fact_bridge` `exclude`, docs/bridge.md 5.1 revision
+  5, T-APR-12d). An exclusion is of the whole fact: on a fact sent before and changed since it froze the PC's copy at
+  its old revision — no change and no end would follow — without the owner's word. Such an item is answered
+  `already_sent` and stays the owner's to decide. Found by the Fable 5.2 review of holographic-memory 0.16.0.
+- **`undo` takes numbers.** With `numbers` it takes back only those exclusions of the batch; without, all of them and
+  the batch's "never such" rule, as before. "Give that one back, and send all" no longer sends every fact the agent
+  had kept back.
+- The tool tells the agent to keep nothing back once the owner has answered.
+- `docs/bridge.md` revision 5 (copy from holographic-memory): the PC's agent picks first too, a source never offers
+  back what a bridge brought into it.
+
 ## 0.50.2 — 2026-12-12
 
 ### Fixed

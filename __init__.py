@@ -243,14 +243,17 @@ FACT_BRIDGE_SCHEMA = {
                    "question for all of it: send all, all but some numbers, none, or never such (never + never "
                    "kind + name of a topic). resolve: the owner's own answer to that batch_id, given in a later "
                    "message than the one that showed it; never answer for them. You may keep a fact back, never send "
-                   "one. undo: the owner takes back a batch's exclusions, yours included (its facts wait again). "
+                   "one; never keep back once the owner has answered; already_sent ones (sent before, changed since) stay the "
+                   "owner's. undo: the owner takes back exclusions of a batch, yours included — with numbers only "
+                   "those, without all of them (its facts wait again). "
                    "Sending is not confirming that a fact is true.",
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["show", "exclude", "resolve", "undo"]},
         "pair": {"type": "string", "description": "The pair's name; only when show named more than one."},
         "batch_id": {"type": "string", "description": "exclude, resolve, undo: the batch_id show gave."},
         "numbers": {"type": "array", "items": {"type": "integer"},
-                    "description": "exclude: the numbers n you keep back yourself (technical, unimportant)."},
+                    "description": "exclude: the numbers n you keep back yourself (technical, unimportant); "
+                                   "undo: the numbers n the owner takes back (none: all of the batch's)."},
         "answer": {"type": "string", "enum": ["all", "all_but", "none", "never"],
                    "description": "resolve: all = send every fact; all_but = all but the numbers in except; none = "
                                   "send none of them; never = never send such facts (a rule for the topic)."},
@@ -1833,8 +1836,11 @@ class HolographicMemoryProvider(MemoryProvider):
                                **store.bridge_exclude(pair.name, str(args.get("batch_id") or ""), numbers,
                                                       decided_by="agent")})
             if args.get("action") == "undo":
+                numbers = args.get("numbers") or []
+                if not isinstance(numbers, list) or not all(_is_fact_id(n) for n in numbers):
+                    return tool_error("numbers must be a list of the numbers n show gave; nothing was changed.")
                 return _dumps({"pair": pair.name, "batch_id": args.get("batch_id"),
-                               **store.bridge_undo(pair.name, str(args.get("batch_id") or ""))})
+                               **store.bridge_undo(pair.name, str(args.get("batch_id") or ""), numbers)})
             if args.get("action") == "resolve":
                 if self._batch_turn.get(str(args.get("batch_id"))) == self._turn_seq:
                     # 8.8: the owner's answer needs the owner's message — not the turn that showed the batch (T-APR-11)

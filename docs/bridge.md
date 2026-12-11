@@ -226,8 +226,9 @@ Three actions, never folded into one (T-APR-01):
 
 ### 5.1 Batches
 
-Candidates are shown in **batches** of at most 10 facts of one topic (entity or category), by the dream of the
+Candidates are queued in **batches** of at most 10 facts of one topic (entity or category) by the dream of the
 sending side (`bridge candidates --json` gives addresses and fingerprints; the dream loads the text only to show it).
+What is shown is one batch of every waiting fact, up to 50 (revisions 4 and 5, below).
 A batch is recorded when shown:
 
 ```sql
@@ -255,11 +256,17 @@ CREATE TABLE IF NOT EXISTS bridge_batches (
   decision of the batch, `decided_by = 'agent'` (T-APR-12b). Keeping back never sends anything, so it needs no
   owner's message; the batch stays open. The owner is then shown only what is left, with one question for all of it;
   the answer applies to the batch's items not decided yet (an item the agent kept back stays kept back, even under
-  "all"), and `undo` takes back the agent's exclusions with the owner's. The agent never approves (T-APR-11 stands).
+  "all"), and `undo` takes back the agent's exclusions with the owner's — those of the numbers the owner names, or
+  all of the batch's. The agent never approves (T-APR-11 stands), tells the owner how many facts it kept back and
+  of what kind, and keeps nothing back once the owner has answered. **It never keeps back a fact the pair already
+  sent or moved** (an approval of an earlier revision): an exclusion is of the whole fact, so it would freeze the
+  other side's copy at its old revision — no change and no end would follow — without the owner's word; such an
+  item is answered `already_sent` and stays the owner's to decide (T-APR-12d).
   "Never such" in a batch of several topics names the topic (a name or a category a fact of the batch has). The
   queue the dream counts keeps its batches of at most 10 facts of one topic. On the PC the agent is the session that
   runs the dream's skill: `holomem bridge exclude <pair> <batch_id> N…` keeps back (`decided_by = 'agent'`),
-  `holomem bridge undo <pair> <batch_id>` takes back a batch's exclusions and its "never such" rule (T-APR-12c).
+  `holomem bridge undo <pair> <batch_id> [N…]` takes back the exclusions of those numbers, or without numbers all
+  of a batch's exclusions and its "never such" rule (T-APR-12c).
 
 The answer ("all", "all but 3", "none", "never such") is resolved against `items` as stored, not against a batch built
 again (T-APR-02). An item whose current fingerprint differs from the stored one is **not** approved even if the answer
@@ -320,8 +327,9 @@ CREATE TABLE IF NOT EXISTS bridge_rules (
 - A name the owner chose to exclude is kept as its plain key, and `check` shows it (T-APR-07).
 - **Rules are applied with the fingerprint, in the export snapshot** (7.2): a rule added after approval excludes the
   fact (`excluded`) even though the approval stands (T-APR-08).
-- Relevance ("not about you": someone else's devices, servers, people outside the owner's circle) is a suggestion the
-  dream makes with its reason; nothing is excluded without the owner's answer in v1.
+- Relevance ("not about you": someone else's devices, servers, people outside the owner's circle) is judged by the
+  owner's agent when the batch is shown: it may keep such facts back itself (5.1, revisions 4 and 5) and says so;
+  everything it does not keep back is the owner's answer.
 
 ## 6. Wire format and transport
 
@@ -1017,7 +1025,8 @@ Every test asserts the absence of **all** fixture texts (as bytes, UTF-8 and the
 | T-APR-08 | F2 | rule added after approval | `excluded`, no text in stdout |
 | T-APR-12 | F2 | `export` of an ended linked fact, never approved, with an `agreed_core_fingerprint` taken from `lookup` | no text in the answer; dates only |
 | T-APR-12b | F5 (Hermes) | the agent keeps three facts of a shown batch back in the same turn, the owner later answers "all" | the three are `exclude` by `agent` and never exported; the rest are sent; `undo` makes the three wait again |
-| T-APR-12c | F10 (holomem) | 40 waiting facts of three topics; the agent keeps two of a batch back, the owner answers "all" | one batch of 40, each with its topic; the two are `exclude` by `agent`, `already_decided` in the answer, never sent; `undo` before or after the answer makes them the owner's again |
+| T-APR-12c | F10 (holomem) | 40 waiting facts of three topics; the agent keeps two of a batch back, the owner answers "all" | one batch of 40, each with its topic; the two are `exclude` by `agent`, `already_decided` in the answer, never sent; `undo` before or after the answer makes them the owner's again; `undo` with numbers only those |
+| T-APR-12d | F10 (both) | a fact sent, then changed and shown again; the agent tries to keep it back | `already_sent`, no exclusion written; the owner's "all" sends the change |
 | T-APR-13 | F10 (holomem) | a fact moved from the inbox into the main store by pair `-in`; pair `-out` sends from the main store | the moved fact is never a candidate of `-out`; the PC's own facts are |
 | T-APR-09 | F5 | source forgets a fact while its batch waits | queue holds no text; the item is dropped when shown |
 | T-APR-10 | F5 | night with only bridge candidates | the dream runs and asks |

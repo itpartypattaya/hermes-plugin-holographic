@@ -483,8 +483,10 @@ Your agent picks first, so you are asked once about what is worth sending (0.50.
   refused, so the model cannot show a batch and approve it on its own.
 - A fact changed after it was shown is neither sent nor kept back: it comes back as a new question. An ended fact
   travels as its dates only; its text leaves only if that version was approved.
-- Changed your mind: ask to undo that batch. `undo` takes back its "none", "all but" and "never such", and what the
-  agent kept back; its facts wait again. A fact already sent is taken back by `forget`.
+- Changed your mind: ask to undo that batch, or name the numbers to take back. `undo` takes back its "none", "all
+  but" and "never such", and what the agent kept back — with numbers only those; its facts wait again. A fact already
+  sent is taken back by `forget`; the agent never keeps back a fact that was already sent (`already_sent`): its
+  changes are yours to approve.
 - Only the owner can do any of this, and only in the DM with the agent: a group, a topic, another person, a bot, a
   cron job or a subagent get `not_owner` and nothing is shown or changed.
 
@@ -577,7 +579,9 @@ revision:
   neither sent nor kept back: it comes back as a new question. An approval names the owner who gave it and never counts
   as confirming that the fact is true (no confirmation, the origin stays). The answer must come in a later message than
   the one that showed the batch: `resolve` in the same turn is `not_owner`, so the model cannot show and approve on its
-  own. `undo` takes back a batch's "none", "all but" and "never such": its facts wait again. An ended fact travels as
+  own. `undo` takes back a batch's "none", "all but" and "never such" (with `numbers`, only those items' exclusions):
+  its facts wait again. The agent's `exclude` leaves a fact the pair already sent to the owner (`already_sent`). An
+  ended fact travels as
   its dates only; its text leaves only when that revision itself was approved.
 - **Who may answer.** Only the owner of the pair, only in the DM with the agent (not in `inbox_chats`), checked from the
   gateway's context like the received store: a cron job, a subagent, a group, a topic, another person or a bot get

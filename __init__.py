@@ -1280,19 +1280,9 @@ class HolographicMemoryProvider(MemoryProvider):
         # embedding_reserve_url adds a reserve model of another vector space, with fact vectors of its own (0.47.0)
         self._reserve_embedding = embeddings.reserve_settings_from(self._config, self._embedding)
         self._reserve = embeddings.Embedder(self._reserve_embedding) if self._reserve_embedding else None
-        if self._embedder and self._embedder.unavailable():
-            if self._reserve is not None and not self._reserve.unavailable():
-                logger.warning("holographic: the first embeddings model cannot run (%s); its reserve model is used",
-                               self._embedder.unavailable())
-            else:
-                logger.warning("holographic: search by meaning is on but cannot run (%s); words only",
-                               self._embedder.unavailable()
-                               + (f"; reserve model: {self._reserve.unavailable()}" if self._reserve else ""))
-        elif isinstance(self._embedder, embeddings.WithSpare) and self._embedder.spare_unavailable():
-            logger.warning("holographic: the spare embeddings endpoint cannot run (%s)",
-                           self._embedder.spare_unavailable())
-        if self._reserve is not None and self._reserve.unavailable() and not self._embedder.unavailable():
-            logger.warning("holographic: the reserve embeddings model cannot run (%s)", self._reserve.unavailable())
+        # Whether the endpoints can run is logged at the first initialize, not here: their keys are the served
+        # profile's (embeddings._secret), and Hermes builds this provider in register(), before any profile is bound.
+        self._endpoints_checked = False
         # Second-stage rescoring (offline-safe, off by default): the cross-encoder reorders the candidate pool after
         # the blend. Shared by every store; one synchronous call at recall time, backoff on failure (rerank.py).
         self._rerank = rerank.settings_from(self._config)
@@ -1640,6 +1630,22 @@ class HolographicMemoryProvider(MemoryProvider):
             self._init_error = "; ".join(self._config_problems) + "; fix it in config.yaml or with hermes memory setup."
             logger.error("holographic: %s", self._init_error)
         self._home, self._platform = _hermes_home, str(kwargs.get("platform") or "")
+        if self._embedder and not self._endpoints_checked:  # once per provider, as when it was checked at start
+            self._endpoints_checked = True
+            if self._embedder.unavailable():
+                if self._reserve is not None and not self._reserve.unavailable():
+                    logger.warning("holographic: the first embeddings model cannot run (%s); its reserve model is "
+                                   "used", self._embedder.unavailable())
+                else:
+                    logger.warning("holographic: search by meaning is on but cannot run (%s); words only",
+                                   self._embedder.unavailable()
+                                   + (f"; reserve model: {self._reserve.unavailable()}" if self._reserve else ""))
+            elif isinstance(self._embedder, embeddings.WithSpare) and self._embedder.spare_unavailable():
+                logger.warning("holographic: the spare embeddings endpoint cannot run (%s)",
+                               self._embedder.spare_unavailable())
+            if self._reserve is not None and self._reserve.unavailable() and not self._embedder.unavailable():
+                logger.warning("holographic: the reserve embeddings model cannot run (%s)",
+                               self._reserve.unavailable())
         self._workspace = self._workspace_key(kwargs.get("cwd")) if self._recall_workspace else ""
         self._ident = {k: str(kwargs.get(k) or "").strip() for k in _IDENTITY}
         self._author, self._author_bot = {}, False

@@ -10,8 +10,9 @@
   key from `os.environ`, so every profile's requests carried the launch profile's key. All three now come through
   Hermes' `agent.secret_scope.get_secret`: a key the profile lacks is "not set" for it, never borrowed. A
   single-profile Hermes, and a core without `agent.secret_scope`, still read `os.environ`. Whether the endpoints can
-  run is now logged at the first `initialize`, not when the plugin registers, before any profile is bound: reading a
-  key there would fail closed and take the plugin down.
+  run is now logged at the end of the first `initialize`, once the store is open, not when the plugin registers,
+  before any profile is bound: reading a key there would fail closed and take the plugin down. The README says where
+  the key must live in a gateway serving several profiles.
 
 ## 0.50.1 — 2026-12-11
 

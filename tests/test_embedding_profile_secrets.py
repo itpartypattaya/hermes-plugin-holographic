@@ -102,9 +102,25 @@ def test_a_profile_without_the_keys_never_sends_the_launch_profiles(tmp_path, se
         assert p._embedder.first.unavailable() == "FIRST_KEY is not set"
         assert p._embedder.spare_unavailable() == "SPARE_KEY is not set"
         assert p._reserve.unavailable() == "RESERVE_KEY is not set"
-        p.prefetch("which machine copies our data at night")
+        # asked directly, none of the three sends a request: the launch profile's key is not borrowed
+        assert p._embedder.first.query("which machine copies our data at night") is None
+        assert p._embedder.spare.query("which machine copies our data at night") is None
+        assert p._reserve.query("which machine copies our data at night") is None
         p.shutdown()
-    assert not any(auth and "launch" in auth for auth in _keys_sent(servers).values())
+    assert servers.requests == []
+
+
+def test_memory_still_opens_when_the_key_check_cannot_run(tmp_path, servers, multiplex):
+    """If Hermes ever initializes the provider with no profile bound in a multiplexing gateway, reading a key fails
+    closed. That must cost the start-up log line only: the store is open and keeps words-only recall and writes."""
+    home = _home(tmp_path, "profile-d")
+    p = _provider(home)
+    with pytest.raises(secret_scope.UnscopedSecretError):
+        p.initialize(session_id="s1", hermes_home=str(home))
+    assert p._store is not None
+    fact = p._store.add_fact("The nightly backup runs from the OES box at 2 am.")
+    assert fact and servers.requests == []
+    p.shutdown()
 
 
 def test_registration_reads_no_key(tmp_path, servers, multiplex):

@@ -1630,6 +1630,20 @@ class HolographicMemoryProvider(MemoryProvider):
             self._init_error = "; ".join(self._config_problems) + "; fix it in config.yaml or with hermes memory setup."
             logger.error("holographic: %s", self._init_error)
         self._home, self._platform = _hermes_home, str(kwargs.get("platform") or "")
+        self._workspace = self._workspace_key(kwargs.get("cwd")) if self._recall_workspace else ""
+        self._ident = {k: str(kwargs.get(k) or "").strip() for k in _IDENTITY}
+        self._author, self._author_bot = {}, False
+        self._authors_seen = False
+        self._turn_seq, self._batch_turn = 0, {}  # turns seen; batch_id -> the turn fact_bridge showed it in
+        if self._scope == "user":  # user_id_alt: the stable alternate id some platforms give instead
+            self._init_key = self._user_key(kwargs.get("user_id") or kwargs.get("user_id_alt"))
+            self._activate(self._init_key)
+        elif self._scope in _CHAT_SCOPES:  # the gateway builds one agent per chat (and thread): fixed for the session
+            self._activate(self._chat_key(kwargs.get("chat_id"), kwargs.get("thread_id")))
+        else:
+            self._activate("")
+        # Last, once the store is open: reading a key outside a profile's scope in a multiplexing gateway raises
+        # (UnscopedSecretError); the store then still serves words-only recall and writes.
         if self._embedder and not self._endpoints_checked:  # once per provider, as when it was checked at start
             self._endpoints_checked = True
             if self._embedder.unavailable():
@@ -1646,18 +1660,6 @@ class HolographicMemoryProvider(MemoryProvider):
             if self._reserve is not None and self._reserve.unavailable() and not self._embedder.unavailable():
                 logger.warning("holographic: the reserve embeddings model cannot run (%s)",
                                self._reserve.unavailable())
-        self._workspace = self._workspace_key(kwargs.get("cwd")) if self._recall_workspace else ""
-        self._ident = {k: str(kwargs.get(k) or "").strip() for k in _IDENTITY}
-        self._author, self._author_bot = {}, False
-        self._authors_seen = False
-        self._turn_seq, self._batch_turn = 0, {}  # turns seen; batch_id -> the turn fact_bridge showed it in
-        if self._scope == "user":  # user_id_alt: the stable alternate id some platforms give instead
-            self._init_key = self._user_key(kwargs.get("user_id") or kwargs.get("user_id_alt"))
-            self._activate(self._init_key)
-        elif self._scope in _CHAT_SCOPES:  # the gateway builds one agent per chat (and thread): fixed for the session
-            self._activate(self._chat_key(kwargs.get("chat_id"), kwargs.get("thread_id")))
-        else:
-            self._activate("")
 
     @staticmethod
     def _workspace_key(cwd) -> str:

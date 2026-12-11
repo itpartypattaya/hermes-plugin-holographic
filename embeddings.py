@@ -152,6 +152,20 @@ def valid_key_env_name(name: object) -> bool:
     return bool(_RE_ENV_NAME.fullmatch(name)) and not _RE_KEY_PREFIX.match(name)
 
 
+def _secret(name: str) -> str | None:
+    """A key by its variable's name, as the profile this turn serves has it (0.50.2): a gateway serving several
+    profiles binds each one's .env to its turns (agent.secret_scope) and never copies it into os.environ, which holds
+    the launch profile's keys. A key the served profile lacks is None, not the launch profile's; read with no profile
+    bound in such a gateway, it raises (UnscopedSecretError, fail closed). A single-profile Hermes, and a core without
+    agent.secret_scope, read os.environ."""
+    try:
+        from agent.secret_scope import get_secret
+    except ImportError:
+        import os
+        return os.environ.get(name)
+    return get_secret(name)
+
+
 def text_hash(text: str) -> str:
     """What a vector was made from: a different text (a change, an older version's edit) is a different hash."""
     return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:32]
@@ -353,9 +367,9 @@ class Embedder:
     """The endpoint: texts in, unit-length float32 vectors out. Shared by every store a provider opens; thread-safe."""
 
     def __init__(self, settings: Settings, environ=None):
-        import os
         self.settings = settings
-        self._environ = os.environ if environ is None else environ
+        # None: the key is the served profile's (_secret); a mapping (tests, tools) is read as given
+        self._environ = environ
         self._url, self._local, self._refused = _endpoint(settings.url)
         self._lock = threading.Lock()
         self._pause = self._paused_until = 0.0
@@ -379,7 +393,11 @@ class Embedder:
         self.last_batch = ""
 
     def _key(self) -> str:
-        return str(self._environ.get(self.settings.key_env) or "").strip() if self.settings.key_env else ""
+        name = self.settings.key_env
+        if not name:
+            return ""
+        value = self._environ.get(name) if self._environ is not None else _secret(name)
+        return str(value or "").strip()
 
     def unavailable(self) -> str:
         """Why the endpoint cannot be used at all ("" when it can): numpy, the address, the key. Never the key's value:

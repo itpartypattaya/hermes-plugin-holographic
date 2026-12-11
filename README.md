@@ -1520,7 +1520,10 @@ it — unless an index or trigger of the old deployment uses the column: drop th
 **What leaves the machine.** To the endpoint you name: the text of every fact (once, again when it changes) and of
 every message and `fact_store search` query that passes the checks above. Fact texts go out after a cron job's turn
 too while `cron_writes` is on: a job that may write also makes missing fact vectors. The key is read from the
-variable `embedding_key_env` names — `OPENAI_API_KEY` when it names none — and sent as a Bearer token in the
+variable `embedding_key_env` names — `OPENAI_API_KEY` when it names none — through Hermes' profile secret scope:
+in a gateway serving several profiles that is the served profile's own `.env`, never the launch profile's (0.50.2;
+the spare's and the reserve's keys alike, and a profile without the key gets "not set" and words only) — and sent
+as a Bearer token in the
 Authorization header to whatever `embedding_url` is configured, so point the URL only at a provider you mean to give
 that key to (a key with a space or a line break inside is refused, and errors are logged as categories, never with
 the request in them).

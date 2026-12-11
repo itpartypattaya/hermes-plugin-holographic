@@ -1,7 +1,7 @@
 # Where these files come from
 
 Everything in this folder but this note is a byte-for-byte copy of `tests/fixtures/bridge/` of holographic-memory
-(github.com/itpartypattaya/holographic-memory, `main` at merge commit `f2f0b40` (PR #28; revision 4: the agent picks what to show, 5.1; fixtures unchanged since `4288d4c`): revision 3 of the specification —
+(github.com/itpartypattaya/holographic-memory, commit `5b783c6` (revision 5: the agent picks first on holomem's side too, a source never offers back what a bridge brought, 5.1, 5.2; revision 4: the agent picks what to show, 5.1; fixtures unchanged since `4288d4c`): revision 3 of the specification —
 `op_id` carries the run's epoch, the shapes of answers in 8.8 with the readings both F2 implementations agreed on,
 a receiving store's role; endpoints write only into stores meant for them, ends carry no text, `resolve` needs a
 later turn),

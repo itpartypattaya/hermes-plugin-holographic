@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The `add` description keeps a stated condition with the preference and turns a change of circumstance into a
+  reason to look** (#202, part A). `write_check` can only offer what a lexical test finds: a preference retired by an
+  event that names no replacement ("had cataract surgery on his right eye" after "prefers dark mode in terminal
+  apps") scores exactly 0.0 and is dropped, so the writer is told nothing and the stale preference stays the top
+  answer. The bullet now says that when the fact is a preference and the person stated a condition with it ("prefers
+  X for as long as Y") the condition is kept, and that a reported change of circumstance is a reason to check whether
+  a stored preference still holds. It asks for no condition on preferences that carry none, and it does not tell the
+  writer to write — the `change` and `end` bullets below already say what to do once it is clear. No code, no
+  retrieval path; the writer still decides. Part B (an advisory `standing_preferences` list in `write_check`) is not
+  shipped: the measured pair set fires on 6 of 10 cue-carrying negatives and buries the voided preference at 15 of 16
+  in a crowded entity, see #202.
+
 ## 0.51.0 — 2026-12-12
 
 ### Changed

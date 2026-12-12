@@ -82,8 +82,8 @@ FACT_STORE_SCHEMA = {
         "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence. origin: 'said' "
         "(the person said it), 'confirmed' (your conclusion, the person agreed) or 'inferred' (your own conclusion). "
         "The result lists similar facts, possible conflicts and past versions.\n"
-        "When the fact is a preference and the person stated a condition with it ('prefers X for as long as Y'), keep "
-        "the condition; when they report a change of circumstance, check whether a stored preference still holds.\n"
+        "  Keep a condition the person stated with a preference ('prefers X for as long as Y'); if they report a change "
+        "that may affect a stored preference, check whether it still holds.\n"
         "• When a stored fact stops being true, say how — the history is kept:\n"
         "  change {fact_id, content, valid_from?, keywords?} — it changed (moved, new job, new price); e.g. #12 'Alice "
         "lives in Paris' → change {fact_id: 12, content: 'Alice lives in Berlin', valid_from: '2026-09-01'}; the old "
@@ -1828,6 +1828,7 @@ class HolographicMemoryProvider(MemoryProvider):
         store = opened[0]
         from . import bridge
         try:
+            store.bridge_upgrade()  # a store 0.48.0 identified: its tables, before any action reads them
             if args.get("action") == "show":
                 return self._bridge_show(store, pair)
             if args.get("action") == "exclude":  # the agent keeps facts back: never sends, so no owner's message needed

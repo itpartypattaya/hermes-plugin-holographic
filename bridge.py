@@ -569,6 +569,18 @@ class BridgeMixin:
             # 0.48.0 made bridge_batches without the column of 5.1: added, its batches were all for sending
             self._conn.execute("ALTER TABLE bridge_batches ADD COLUMN purpose TEXT NOT NULL DEFAULT 'send'")
 
+    def bridge_upgrade(self) -> None:
+        """An identified store's bridge tables brought to this release. Only `identify` ran _bridge_tables, and the tool
+        identified a store only while it had no identity: a store 0.48.0 identified kept `bridge_batches` without the
+        `purpose` column of 5.1 until the PC's next sync, and every show and answer failed meanwhile (review of #216).
+        A store the bridge never identified is left as it is."""
+        if self._meta(STORE_ID) is None:
+            return
+        if "purpose" in {r[1] for r in self._conn.execute("PRAGMA table_info(bridge_batches)")}:
+            return
+        with self._tx():
+            self._bridge_tables()
+
     def bridge_identify(self, pair: str, *, create: bool = False) -> dict:
         """`identify` (3.1): the tables, the triggers and the identity in one transaction (INSERT OR IGNORE: a repeat,
         or two first contacts at once, give the same base_id); no op_id, no receipt. *create*: the store receives for

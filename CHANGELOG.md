@@ -1,18 +1,33 @@
 # Changelog
 
-## Unreleased
+## 0.51.1 — 2026-12-13
+
+### Fixed
+
+- **A store the bridge identified under 0.48.0 shows and answers again** (review of #216). Its `bridge_batches` lacked
+  the `purpose` column of 5.1: only `identify` added it, and the tool identified a store only while it had no
+  identity, so every `fact_bridge` show and answer failed ("the store could not be read") until the PC's next sync
+  identified it again. Any `fact_bridge` action now brings an identified store's tables up first.
+- **`candidates` finds a store given as `~/…`** (review of #216). The provider opens `db_path: ~/memory_store.db` (the
+  store expands `~`); the dream's count looked for a literal `~` folder and said "0 waiting".
+- **The spare embeddings endpoint shares the message's time** (review of #209). It was asked with a fresh full
+  `embedding_timeout` after the first endpoint used up its own, so one recall could wait twice as long — with
+  `embedding_timeout: 6`, 12 s, past the time Hermes gives a provider's recall. Both now share one `embedding_timeout`:
+  a first endpoint that fails at once leaves the spare nearly all of it; one that used it all leaves none, and that
+  message is matched by words, the next one goes to the spare.
 
 ### Added
 
-- **The `add` description keeps a stated condition with the preference and turns a change of circumstance into a
-  reason to look** (#202, part A). `write_check` can only offer what a lexical test finds: a preference retired by an
-  event that names no replacement ("had cataract surgery on his right eye" after "prefers dark mode in terminal
-  apps") scores exactly 0.0 and is dropped, so the writer is told nothing and the stale preference stays the top
-  answer. The bullet now says that when the fact is a preference and the person stated a condition with it ("prefers
-  X for as long as Y") the condition is kept, and that a reported change of circumstance is a reason to check whether
-  a stored preference still holds. It asks for no condition on preferences that carry none, and it does not tell the
+- **The `add` guidance keeps a stated preference condition and asks for a check after a change that may affect a
+  stored preference** (#202, part A; PR #214 by magicbluesmoke). `write_check` can only offer what a lexical test
+  finds: a preference retired by an event that names no replacement ("had cataract surgery on his right eye" after
+  "prefers dark mode in terminal apps") scores exactly 0.0 and is dropped, so the writer is told nothing and the
+  preference stays live. A line under the `add` bullet now says to keep a condition the person stated with a
+  preference ("prefers X for as long as Y") and, when they report a change that may affect a stored preference, to
+  check whether it still holds. It asks for no condition on preferences that carry none, and it does not tell the
   writer to write — the `change` and `end` bullets below already say what to do once it is clear. No code, no
-  retrieval path; the writer still decides. Part B (an advisory `standing_preferences` list in `write_check`) is not
+  retrieval path; the writer still decides. Wording narrowed and indented under `add` before release (reviews by
+  Fable 5.2 and Codex). Part B (an advisory `standing_preferences` list in `write_check`) is not
   shipped: the measured pair set fires on 6 of 10 cue-carrying negatives and buries the voided preference at 15 of 16
   in a crowded entity, see #202.
 

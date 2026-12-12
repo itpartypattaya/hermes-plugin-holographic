@@ -483,8 +483,10 @@ Your agent picks first, so you are asked once about what is worth sending (0.50.
   refused, so the model cannot show a batch and approve it on its own.
 - A fact changed after it was shown is neither sent nor kept back: it comes back as a new question. An ended fact
   travels as its dates only; its text leaves only if that version was approved.
-- Changed your mind: ask to undo that batch. `undo` takes back its "none", "all but" and "never such", and what the
-  agent kept back; its facts wait again. A fact already sent is taken back by `forget`.
+- Changed your mind: ask to undo that batch, or name the numbers to take back. `undo` takes back its "none", "all
+  but" and "never such", and what the agent kept back — with numbers only those; its facts wait again. A fact already
+  sent is taken back by `forget`; the agent never keeps back a fact that was already sent (`already_sent`): its
+  changes are yours to approve.
 - Only the owner can do any of this, and only in the DM with the agent: a group, a topic, another person, a bot, a
   cron job or a subagent get `not_owner` and nothing is shown or changed.
 
@@ -510,10 +512,10 @@ computer delivers it; Hermes does not start runs itself. Not covered: text an em
 received, old model answers, session transcripts and `hermes backup` archives.
 
 **Limits of this version.** Only the latest state between two runs travels. Facts with the same text that were never
-linked are not matched. Received facts never reach a store Hermes shares with others and are never read in a group.
-Nothing is judged relevant without your answer. On Windows a launcher that exits before its child, and an endpoint
-that never reads its input, are outside the transport's timeout handling: the call returns with `transport_failed`
-and the next run recovers (`docs/bridge.md` 6.4, 17).
+linked are not matched. Received facts never reach a store Hermes shares with others and are never read in a group. Your
+agent may keep facts back on its own, but nothing is sent without your answer. On Windows a launcher that exits before
+its child, and an endpoint that never reads its input, are outside the transport's timeout handling: the call returns
+with `transport_failed` and the next run recovers (`docs/bridge.md` 6.4, 17).
 
 The rest of this section is the detail of how the plugin enforces the above.
 
@@ -577,7 +579,9 @@ revision:
   neither sent nor kept back: it comes back as a new question. An approval names the owner who gave it and never counts
   as confirming that the fact is true (no confirmation, the origin stays). The answer must come in a later message than
   the one that showed the batch: `resolve` in the same turn is `not_owner`, so the model cannot show and approve on its
-  own. `undo` takes back a batch's "none", "all but" and "never such": its facts wait again. An ended fact travels as
+  own. `undo` takes back a batch's "none", "all but" and "never such" (with `numbers`, only those items' exclusions):
+  its facts wait again. The agent's `exclude` leaves a fact the pair already sent to the owner (`already_sent`). An
+  ended fact travels as
   its dates only; its text leaves only when that revision itself was approved.
 - **Who may answer.** Only the owner of the pair, only in the DM with the agent (not in `inbox_chats`), checked from the
   gateway's context like the received store: a cron job, a subagent, a group, a topic, another person or a bot get
@@ -1520,7 +1524,10 @@ it — unless an index or trigger of the old deployment uses the column: drop th
 **What leaves the machine.** To the endpoint you name: the text of every fact (once, again when it changes) and of
 every message and `fact_store search` query that passes the checks above. Fact texts go out after a cron job's turn
 too while `cron_writes` is on: a job that may write also makes missing fact vectors. The key is read from the
-variable `embedding_key_env` names — `OPENAI_API_KEY` when it names none — and sent as a Bearer token in the
+variable `embedding_key_env` names — `OPENAI_API_KEY` when it names none — through Hermes' profile secret scope:
+in a gateway serving several profiles that is the served profile's own `.env`, never the launch profile's (0.50.2;
+the spare's and the reserve's keys alike, and a profile without the key gets "not set" and words only) — and sent
+as a Bearer token in the
 Authorization header to whatever `embedding_url` is configured, so point the URL only at a provider you mean to give
 that key to (a key with a space or a line break inside is refused, and errors are logged as categories, never with
 the request in them).

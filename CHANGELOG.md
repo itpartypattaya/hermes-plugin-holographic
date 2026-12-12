@@ -4,16 +4,46 @@
 
 ### Added
 
-- **The `add` description asks a `user_pref` for the condition that keeps it true** (#202, part A). `write_check` can
-  only offer what a lexical test finds: a preference retired by an event that names no replacement ("had cataract
-  surgery on his right eye" after "prefers dark mode in terminal apps") scores exactly 0.0 and is dropped, so the
-  writer is told nothing and the stale preference stays the top answer. The same paper the issue cites moves the same
-  models from 5 % to 67 % by lowering the standing of the *first* statement, which is a property of the stored text.
-  The bullet now says a preference keeps the condition the person gave with it ("prefers X for as long as Y") and
-  that a reported change of circumstance means looking for the preference it retires and changing or ending it. No
-  code, no retrieval path; the writer still decides. Part B (an advisory `standing_preferences` list in `write_check`)
-  is not shipped: the measured pair set fires on 6 of 10 cue-carrying negatives and buries the voided preference at
-  15 of 16 in a crowded entity, see #202.
+- **The `add` description keeps a stated condition with the preference and turns a change of circumstance into a
+  reason to look** (#202, part A). `write_check` can only offer what a lexical test finds: a preference retired by an
+  event that names no replacement ("had cataract surgery on his right eye" after "prefers dark mode in terminal
+  apps") scores exactly 0.0 and is dropped, so the writer is told nothing and the stale preference stays the top
+  answer. The bullet now says that when the fact is a preference and the person stated a condition with it ("prefers
+  X for as long as Y") the condition is kept, and that a reported change of circumstance is a reason to check whether
+  a stored preference still holds. It asks for no condition on preferences that carry none, and it does not tell the
+  writer to write — the `change` and `end` bullets below already say what to do once it is clear. No code, no
+  retrieval path; the writer still decides. Part B (an advisory `standing_preferences` list in `write_check`) is not
+  shipped: the measured pair set fires on 6 of 10 cue-carrying negatives and buries the voided preference at 15 of 16
+  in a crowded entity, see #202.
+
+## 0.51.0 — 2026-12-12
+
+### Changed
+
+- **The agent never keeps back a fact the pair already sent** (`fact_bridge` `exclude`, docs/bridge.md 5.1 revision
+  5, T-APR-12d). An exclusion is of the whole fact: on a fact sent before and changed since it froze the PC's copy at
+  its old revision — no change and no end would follow — without the owner's word. Such an item is answered
+  `already_sent` and stays the owner's to decide. Found by the Fable 5.2 review of holographic-memory 0.16.0.
+- **`undo` takes numbers.** With `numbers` it takes back only those exclusions of the batch; without, all of them and
+  the batch's "never such" rule, as before. "Give that one back, and send all" no longer sends every fact the agent
+  had kept back.
+- The tool tells the agent to keep nothing back once the owner has answered.
+- `docs/bridge.md` revision 5 (copy from holographic-memory): the PC's agent picks first too, a source never offers
+  back what a bridge brought into it.
+
+## 0.50.2 — 2026-12-12
+
+### Fixed
+
+- **Embedding keys are the served profile's (NousResearch/hermes-agent#166806).** A gateway serving several profiles
+  keeps each profile's `.env` in its secret scope, not in `os.environ`; the first endpoint (`embedding_key_env`), the
+  spare (`embedding_fallback_key_env`, 0.46.0) and the reserve model (`embedding_reserve_key_env`, 0.47.0) read their
+  key from `os.environ`, so every profile's requests carried the launch profile's key. All three now come through
+  Hermes' `agent.secret_scope.get_secret`: a key the profile lacks is "not set" for it, never borrowed. A
+  single-profile Hermes, and a core without `agent.secret_scope`, still read `os.environ`. Whether the endpoints can
+  run is now logged at the end of the first `initialize`, once the store is open, not when the plugin registers,
+  before any profile is bound: reading a key there would fail closed and take the plugin down. The README says where
+  the key must live in a gateway serving several profiles.
 
 ## 0.50.1 — 2026-12-11
 

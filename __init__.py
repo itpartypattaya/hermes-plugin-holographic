@@ -82,8 +82,8 @@ FACT_STORE_SCHEMA = {
         "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence. origin: 'said' "
         "(the person said it), 'confirmed' (your conclusion, the person agreed) or 'inferred' (your own conclusion). "
         "The result lists similar facts, possible conflicts and past versions.\n"
-        "If the person gave a condition with the preference ('prefers X for as long as Y'), keep it in the fact; when "
-        "they report a change of circumstance, look for the preference it retires and change or end it.\n"
+        "When the fact is a preference and the person stated a condition with it ('prefers X for as long as Y'), keep "
+        "the condition; when they report a change of circumstance, check whether a stored preference still holds.\n"
         "• When a stored fact stops being true, say how — the history is kept:\n"
         "  change {fact_id, content, valid_from?, keywords?} — it changed (moved, new job, new price); e.g. #12 'Alice "
         "lives in Paris' → change {fact_id: 12, content: 'Alice lives in Berlin', valid_from: '2026-09-01'}; the old "
@@ -245,14 +245,17 @@ FACT_BRIDGE_SCHEMA = {
                    "question for all of it: send all, all but some numbers, none, or never such (never + never "
                    "kind + name of a topic). resolve: the owner's own answer to that batch_id, given in a later "
                    "message than the one that showed it; never answer for them. You may keep a fact back, never send "
-                   "one. undo: the owner takes back a batch's exclusions, yours included (its facts wait again). "
+                   "one; never keep back once the owner has answered; already_sent ones (sent before, changed since) stay the "
+                   "owner's. undo: the owner takes back exclusions of a batch, yours included — with numbers only "
+                   "those, without all of them (its facts wait again). "
                    "Sending is not confirming that a fact is true.",
     "parameters": {"type": "object", "properties": {
         "action": {"type": "string", "enum": ["show", "exclude", "resolve", "undo"]},
         "pair": {"type": "string", "description": "The pair's name; only when show named more than one."},
         "batch_id": {"type": "string", "description": "exclude, resolve, undo: the batch_id show gave."},
         "numbers": {"type": "array", "items": {"type": "integer"},
-                    "description": "exclude: the numbers n you keep back yourself (technical, unimportant)."},
+                    "description": "exclude: the numbers n you keep back yourself (technical, unimportant); "
+                                   "undo: the numbers n the owner takes back (none: all of the batch's)."},
         "answer": {"type": "string", "enum": ["all", "all_but", "none", "never"],
                    "description": "resolve: all = send every fact; all_but = all but the numbers in except; none = "
                                   "send none of them; never = never send such facts (a rule for the topic)."},
@@ -1282,19 +1285,9 @@ class HolographicMemoryProvider(MemoryProvider):
         # embedding_reserve_url adds a reserve model of another vector space, with fact vectors of its own (0.47.0)
         self._reserve_embedding = embeddings.reserve_settings_from(self._config, self._embedding)
         self._reserve = embeddings.Embedder(self._reserve_embedding) if self._reserve_embedding else None
-        if self._embedder and self._embedder.unavailable():
-            if self._reserve is not None and not self._reserve.unavailable():
-                logger.warning("holographic: the first embeddings model cannot run (%s); its reserve model is used",
-                               self._embedder.unavailable())
-            else:
-                logger.warning("holographic: search by meaning is on but cannot run (%s); words only",
-                               self._embedder.unavailable()
-                               + (f"; reserve model: {self._reserve.unavailable()}" if self._reserve else ""))
-        elif isinstance(self._embedder, embeddings.WithSpare) and self._embedder.spare_unavailable():
-            logger.warning("holographic: the spare embeddings endpoint cannot run (%s)",
-                           self._embedder.spare_unavailable())
-        if self._reserve is not None and self._reserve.unavailable() and not self._embedder.unavailable():
-            logger.warning("holographic: the reserve embeddings model cannot run (%s)", self._reserve.unavailable())
+        # Whether the endpoints can run is logged at the first initialize, not here: their keys are the served
+        # profile's (embeddings._secret), and Hermes builds this provider in register(), before any profile is bound.
+        self._endpoints_checked = False
         # Second-stage rescoring (offline-safe, off by default): the cross-encoder reorders the candidate pool after
         # the blend. Shared by every store; one synchronous call at recall time, backoff on failure (rerank.py).
         self._rerank = rerank.settings_from(self._config)
@@ -1654,6 +1647,24 @@ class HolographicMemoryProvider(MemoryProvider):
             self._activate(self._chat_key(kwargs.get("chat_id"), kwargs.get("thread_id")))
         else:
             self._activate("")
+        # Last, once the store is open: reading a key outside a profile's scope in a multiplexing gateway raises
+        # (UnscopedSecretError); the store then still serves words-only recall and writes.
+        if self._embedder and not self._endpoints_checked:  # once per provider, as when it was checked at start
+            self._endpoints_checked = True
+            if self._embedder.unavailable():
+                if self._reserve is not None and not self._reserve.unavailable():
+                    logger.warning("holographic: the first embeddings model cannot run (%s); its reserve model is "
+                                   "used", self._embedder.unavailable())
+                else:
+                    logger.warning("holographic: search by meaning is on but cannot run (%s); words only",
+                                   self._embedder.unavailable()
+                                   + (f"; reserve model: {self._reserve.unavailable()}" if self._reserve else ""))
+            elif isinstance(self._embedder, embeddings.WithSpare) and self._embedder.spare_unavailable():
+                logger.warning("holographic: the spare embeddings endpoint cannot run (%s)",
+                               self._embedder.spare_unavailable())
+            if self._reserve is not None and self._reserve.unavailable() and not self._embedder.unavailable():
+                logger.warning("holographic: the reserve embeddings model cannot run (%s)",
+                               self._reserve.unavailable())
 
     @staticmethod
     def _workspace_key(cwd) -> str:
@@ -1827,8 +1838,11 @@ class HolographicMemoryProvider(MemoryProvider):
                                **store.bridge_exclude(pair.name, str(args.get("batch_id") or ""), numbers,
                                                       decided_by="agent")})
             if args.get("action") == "undo":
+                numbers = args.get("numbers") or []
+                if not isinstance(numbers, list) or not all(_is_fact_id(n) for n in numbers):
+                    return tool_error("numbers must be a list of the numbers n show gave; nothing was changed.")
                 return _dumps({"pair": pair.name, "batch_id": args.get("batch_id"),
-                               **store.bridge_undo(pair.name, str(args.get("batch_id") or ""))})
+                               **store.bridge_undo(pair.name, str(args.get("batch_id") or ""), numbers)})
             if args.get("action") == "resolve":
                 if self._batch_turn.get(str(args.get("batch_id"))) == self._turn_seq:
                     # 8.8: the owner's answer needs the owner's message — not the turn that showed the batch (T-APR-11)

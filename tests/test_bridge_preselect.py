@@ -155,3 +155,33 @@ def test_an_answer_that_approves_says_the_pc_takes_the_facts_at_its_next_sync(ho
     turn(p)
     assert "delivery" not in call(p, action="resolve", batch_id=shown["batch_id"], answer="none")
     p.shutdown()
+
+
+def test_the_agent_cannot_keep_back_a_fact_the_pair_already_sent(home):
+    """Fable review 12.12.2026 (T-APR-12d): an exclusion is of the whole fact; on a fact already sent it would freeze the
+    PC's copy at its old revision without the owner's word. Such an item stays the owner's."""
+    p = owner(home)
+    fact = add(p, PREFS[0], category="user_pref")
+    first = call(p, action="show")
+    turn(p)
+    assert call(p, action="resolve", batch_id=first["batch_id"], answer="all")["approved"] == [1]
+    p._store.change_fact(fact, "Mirela takes the morning train to Ostrava")  # the owner edits the sent fact
+    again = call(p, action="show")
+    kept = call(p, action="exclude", batch_id=again["batch_id"], numbers=[1])
+    assert (kept["already_sent"], kept["excluded"], kept["left"]) == ([1], [], [1])
+    assert rows(p._store.db_path, "SELECT decision FROM bridge_approvals WHERE decision = 'exclude'") == []
+    p.shutdown()
+
+
+def test_undo_with_numbers_takes_back_only_those(home):
+    p = owner(home)
+    for t in TECH:
+        add(p, t)
+    shown = call(p, action="show")
+    call(p, action="exclude", batch_id=shown["batch_id"], numbers=[1, 2, 3])
+    turn(p)
+    assert "error" in call(p, action="undo", batch_id=shown["batch_id"], numbers=[7])
+    assert call(p, action="undo", batch_id=shown["batch_id"], numbers=[2])["excluded_lifted"] == 1
+    done = call(p, action="resolve", batch_id=shown["batch_id"], answer="all")
+    assert (done["approved"], done["already_decided"]) == ([2], [1, 3]), "the others stay kept back"
+    p.shutdown()

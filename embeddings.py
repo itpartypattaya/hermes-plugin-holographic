@@ -554,14 +554,15 @@ class Embedder:
             self.last_batch = f"{_facts(len(batch))} in {took:.1f} s"
         return got
 
-    def query(self, text: str):
-        """The vector of a message, from a small cache when it was asked for a moment ago; None when unavailable."""
+    def query(self, text: str, budget: float | None = None):
+        """The vector of a message, from a small cache when it was asked for a moment ago; None when unavailable.
+        *budget*: the seconds left for it (WithSpare); None: embedding_timeout."""
         key = (text or "")[:TEXT_MAX_CHARS]
         with self._lock:
             if key in self._queries:
                 self._queries.move_to_end(key)
                 return self._queries[key]
-        got = self.embed([key])
+        got = self.embed([key], budget)
         if got is None:
             return None
         with self._lock:
@@ -824,8 +825,8 @@ class WithSpare:
     OpenRouter (openai/text-embedding-3-small) gave a vector at cosine 0.999999 to OpenAI's own for one sentence
     (2026-12-10). A spare of another model would mix two spaces in one index: nothing here can tell.
 
-    A message's vector the first endpoint failed to give is asked of the spare at once (the reply waits for at most two
-    requests); fact vectors are not sent twice in one turn — the next turn finds the first endpoint paused and sends
+    A message's vector the first endpoint failed to give is asked of the spare at once, in what is left of one
+    embedding_timeout for both (the reply waits no longer than without a spare); fact vectors are not sent twice in one turn — the next turn finds the first endpoint paused and sends
     them to the spare. The first endpoint is tried again whenever its pause runs out, as without a spare."""
 
     def __init__(self, first: Embedder, spare: Embedder):
@@ -881,10 +882,17 @@ class WithSpare:
         chosen = self._pick()
         if chosen is None:
             return None
+        started = _now()
         vector = chosen.query(text)
         if vector is None and chosen is self.first and self.spare.usable():
+            # One embedding_timeout for both (review of #209): a fresh one for the spare let a recall wait twice as
+            # long, past the time Hermes gives a provider's recall. A first endpoint that failed at once leaves the
+            # spare nearly all of it; one that used it up leaves none, and the next message goes to the spare.
+            left = self.settings.timeout - (_now() - started)
+            if left < MIN_REQUEST_SECONDS:
+                return None
             self._mark(self.spare)
-            vector = self.spare.query(text)
+            vector = self.spare.query(text, left)
         return vector
 
     def fact_batch(self, sizes: list[int], budget: float, probe: bool = True) -> int:

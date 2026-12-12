@@ -374,7 +374,8 @@ def candidates(hermes_home) -> tuple[bytes, int, str | None]:
             return encode(error("internal_error")), UNUSABLE, "internal_error"
         pairs, _ = received.pairs_from(config)
         db = config.get("db_path", _DEFAULT_DB_PATH)
-        db = Path(db.replace("$HERMES_HOME", str(hermes_home)).replace("${HERMES_HOME}", str(hermes_home))) \
+        # ~ expanded as the store does when the provider opens it: else `~/memory_store.db` was "0 waiting" (#216)
+        db = Path(db.replace("$HERMES_HOME", str(hermes_home)).replace("${HERMES_HOME}", str(hermes_home))).expanduser() \
             if isinstance(db, str) and db != ":memory:" else None
         found = []
         for pair in (p for p in pairs if p.send_from):

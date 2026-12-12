@@ -1826,6 +1826,7 @@ class HolographicMemoryProvider(MemoryProvider):
         store = opened[0]
         from . import bridge
         try:
+            store.bridge_upgrade()  # a store 0.48.0 identified: its tables, before any action reads them
             if args.get("action") == "show":
                 return self._bridge_show(store, pair)
             if args.get("action") == "exclude":  # the agent keeps facts back: never sends, so no owner's message needed

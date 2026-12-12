@@ -1125,5 +1125,6 @@ the console's own code page, and the ssh key used again after the laptop slept.
 - Only the last state between two runs travels (11, row 21).
 - Facts with equal text that were never linked are not related by the bridge; `delete_entity` stays local.
 - Received facts on Hermes never reach a shared store (3.3) and are never read in a group or a group's topic (14).
-- Automatic relevance judgement without the owner is not in v1.
+- The agent may keep facts back on its own (5.1, revisions 4 and 5); nothing is sent or moved without the owner's
+  answer, and no relevance judgement approves anything.
 - Layouts 3 and 4 (6.3) are not supported.

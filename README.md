@@ -512,10 +512,10 @@ computer delivers it; Hermes does not start runs itself. Not covered: text an em
 received, old model answers, session transcripts and `hermes backup` archives.
 
 **Limits of this version.** Only the latest state between two runs travels. Facts with the same text that were never
-linked are not matched. Received facts never reach a store Hermes shares with others and are never read in a group.
-Nothing is judged relevant without your answer. On Windows a launcher that exits before its child, and an endpoint
-that never reads its input, are outside the transport's timeout handling: the call returns with `transport_failed`
-and the next run recovers (`docs/bridge.md` 6.4, 17).
+linked are not matched. Received facts never reach a store Hermes shares with others and are never read in a group. Your
+agent may keep facts back on its own, but nothing is sent without your answer. On Windows a launcher that exits before
+its child, and an endpoint that never reads its input, are outside the transport's timeout handling: the call returns
+with `transport_failed` and the next run recovers (`docs/bridge.md` 6.4, 17).
 
 The rest of this section is the detail of how the plugin enforces the above.
 

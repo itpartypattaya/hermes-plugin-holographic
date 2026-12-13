@@ -344,3 +344,35 @@ def test_ukrainian_second_review_sentence_is_stored(provider, sentence, category
 def test_ukrainian_second_review_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# Third review: «чи» asks only when it opens its clause (after «а / і / ну» at most); between two words it is «or».
+@pytest.mark.parametrize("sentence,category", [
+    ("Рано чи пізно я завжди повертаюся до Vim.", "user_pref"),
+    ("Так чи інакше ми вирішили залишити SQLite.", "project"),
+    ("Вдома чи в офісі я завжди використовую Vim.", "user_pref"),
+    ("Чай чи каву я зазвичай п’ю вранці.", "user_pref"),
+    ("1) я завжди пишу тести до коду.", "user_pref"),
+    ("У Vim (мій редактор) я завжди вмикаю нумерацію.", "user_pref"),
+    ("Чи то вранці, чи ввечері … я завжди п’ю каву.", "user_pref"),
+])
+def test_ukrainian_third_review_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Ну чи ми вирішили залишити SQLite",
+    "Скажи; чи я завжди використовую Vim",
+    "Правила проєкту — надішли нам їх.",
+    "Я вибираю 3-тю версію.",
+    "Я користуюсь ним.",
+    "Я волію так.",
+    "Я використовую це.",
+    "Мені найменше подобається цей варіант.",
+    "Мені не подобається файл, завантажи інший.",
+])
+def test_ukrainian_third_review_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []

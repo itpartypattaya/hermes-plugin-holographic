@@ -514,16 +514,16 @@ _UK_MNE_EXTRACT = (
 # The habit and aversion sentences, as «я предпочитаю / обычно / всегда» are in Russian: «я волію», «я надаю
 # перевагу», «я завжди / ніколи / зазвичай», «я використовую / користуюся», «мій улюблений …». Not «я хочу»: an
 # intent, as «хочу» is in Russian (0.17.6). «я люблю» is already the Russian pattern's, which reads Ukrainian too.
-# A question without «?» puts «чи» in the subject's own clause, before the subject: «Чи зазвичай я використовую Vim»,
-# «Скажи, будь ласка, чи справді ми вирішили …», «А чи ми …». So the subject has to come after the start of its clause
-# (the sentence's start, a comma, colon, semicolon, dash, spaced hyphen, «…», bracket or quote) with no «чи» on the
-# way (a lone hyphen is a boundary, never a word, so each clause is scanned once). «Чи не щодня …» («almost») is not a
-# question, «Чи не я …» («isn't it me who …») is, and «чи» as «or» in another clause («Чи то вранці, чи ввечері — я
-# завжди п’ю каву.», «Не знаю, чи це важливо, але я завжди …») leaves the subject alone. Each word is matched whole
-# (possessive) and has to end at a space, so a long clause is scanned once.
+# A question without «?» opens the subject's own clause with «чи» (after «а / і / й / ну» at most): «Чи зазвичай я
+# використовую Vim», «Скажи, будь ласка, чи справді ми вирішили …», «А чи ми …». Between two words «чи» is «or» («Рано
+# чи пізно я завжди …», «Вдома чи в офісі я …», «Я зазвичай п’ю чай чи каву.») and keeps the habit, and so does «чи»
+# in another clause («Чи то вранці, чи ввечері — я завжди п’ю каву.», «Не знаю, чи це важливо, але я завжди …»). «Чи
+# не щодня …» («almost») is not a question, «Чи не я …» («isn't it me who …») is. A clause starts at the sentence's
+# start, a comma, colon, semicolon, dash, spaced hyphen, «…», bracket or quote; a lone hyphen is a boundary, never a
+# word, and each word is matched whole (possessive) up to a space, so a clause is scanned once.
 _UK_SUBJECT = (r'(?:^|[,;:—–()…«»"]|\s-(?=\s))\s*'
-               r'(?:(?!чи(?![^\W\d_])(?!\s+не\s+(?!(?:я|ми)(?![^\W\d_]))))(?!-\s)[^\s,;:—–()…«»"]++\s+)*?'
-               r'(?<![^\W\d_])')
+               r'(?!(?:(?:а|і|й|ну)\s+)?чи(?![^\W\d_])(?!\s+не\s+(?!(?:я|ми)(?![^\W\d_]))))'
+               r'(?:(?!-\s)[^\s,;:—–()…«»"]++\s+)*?(?<![^\W\d_])')
 _UK_HABIT_EXTRACT = (
     re.compile(_UK_SUBJECT + r'я\s+(?:волію|надаю\s+перевагу|віддаю\s+перевагу|завжди|ніколи|зазвичай'
                r'|використовую|користуюся|користуюсь|обираю|вибираю)\s+\S', re.IGNORECASE),

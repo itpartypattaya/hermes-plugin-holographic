@@ -228,3 +228,52 @@ def test_ukrainian_review_sentence_is_stored(provider, sentence, category):
 def test_ukrainian_review_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# The PR author's probes of 0.52.0 (#224): everyday forms the first lists missed.
+@pytest.mark.parametrize("sentence,category", [
+    ("Мені найбільше подобається темна тема інтерфейсу.", "user_pref"),
+    ("Мені імпонує темна тема.", "user_pref"),
+    ("Я користуюсь Vim для правок.", "user_pref"),
+    ("Я обираю Vim для правок.", "user_pref"),
+    ("Я вибираю короткі відповіді без списків.", "user_pref"),
+    ("Ми домовились використовувати SQLite для цього проєкту.", "project"),
+    ("Правила проєкту — жодних force push.", "project"),
+    ("Наші правила проєкту: коміти англійською.", "project"),
+    # «замість» is a preposition, not a request; «чи» in the middle is «or».
+    ("Мені подобається чай замість кави.", "user_pref"),
+    ("Я зазвичай п’ю чай чи каву.", "user_pref"),
+])
+def test_ukrainian_author_probe_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # A request after the object, with the verbs people use for settings and files.
+    "Мені не подобається шумний інтерфейс, увімкни темну тему.",
+    "Мені не подобається звук, вимкни його.",
+    "Мені подобається Vim, запусти його.",
+    "Мені не подобається сервер, зупини його.",
+    "Мені подобається конфіг, онови його.",
+    "Мені подобається тема, покращ її.",
+    "Мені подобається Vim, скинь конфіг.",
+    "Мені подобається Vim, перезавантаж сервіс.",
+    "Мені подобається Vim, закрий вікно.",
+    "Мені подобається редактор, відкрий файл.",
+    "Мені подобається схема, прикріпи її до листа.",
+    "Мені не подобається абзац, виріж його.",
+    # A reply by option number with its ordinal ending, as «2-й вариант» in Russian.
+    "Мені подобається 2-й варіант.",
+    "Мені подобається 3-я версія.",
+    # The new verbs and degree words keep the reply rules.
+    "Мені найбільше подобається цей варіант.",
+    "Мені імпонує цей варіант.",
+    # A sentence that opens with «чи» is a question, with words between «чи» and the subject too.
+    "Чи зазвичай я використовую Vim",
+    "Скажи, чи справді ми вирішили залишити SQLite",
+])
+def test_ukrainian_author_probe_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []

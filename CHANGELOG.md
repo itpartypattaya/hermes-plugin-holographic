@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
+
+### Fixed
+- **Ukrainian `auto_extract`: the forms the PR author's probes of 0.52.0 found missing (#224).** A request after the
+  object with «увімкни / вимкни», «запусти / зупини», «онови», «покращ», «скинь», «перезавантаж», «відкрий / закрий»,
+  «прикріпи» or «виріж» is no longer stored as a preference; «Мені подобається 2-й варіант.» is a reply, as «2-й
+  вариант» is in Russian; a sentence that opens with «чи» («Чи зазвичай я використовую Vim», «Скажи, чи справді ми
+  вирішили …») is a question, while «чи» as «or» («Я зазвичай п’ю чай чи каву.») keeps the habit. Stored now:
+  «мені найбільше подобається …», «мені імпонує …», «я користуюсь / обираю / вибираю …», «ми домовились …» and
+  «правила проєкту — …». Probes by litle-dragon.
+
 ## 0.52.0 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.

@@ -144,6 +144,14 @@ def test_ukrainian_reply_followed_by_a_project_rule_keeps_the_sentence(provider)
     ("Я зазвичай працюю вдома, чи я сам, чи з колегами.", "user_pref"),
     ("Ми вирішили залишити SQLite, байдуже, чи ми змінюватимемо хостинг.", "project"),
     ("Ми ухвалили писати тести до коду.", "project"),
+    ("У проєкті використовується Python 3.12.", "project"),
+    # «перестав», «встав» are also the past tense («I stopped», «I got up»), not only requests.
+    ("Мені більше подобається чай, перестав пити каву.", "user_pref"),
+    ("Мені подобається ранок, встав о шостій і працюю.", "user_pref"),
+    # «все, що …» opens a lasting preference, not a reply.
+    ("Мені подобається все, що пов’язано з Rust.", "user_pref"),
+    # A rule named as «our / the main» rule of the project still opens the sentence.
+    ("Наше правило проєкту — коміти англійською.", "project"),
 ])
 def test_ukrainian_review_sentence_is_stored(provider, sentence, category):
     provider.on_session_end([{"role": "user", "content": sentence}])
@@ -166,6 +174,11 @@ def test_ukrainian_review_sentence_is_stored(provider, sentence, category):
     "Мені не подобається текст, спробуй ще раз.",
     "Мені не подобається назва, придумай іншу.",
     "Мені не подобається колір, поміняй його.",
+    "Мені не подобається заголовок, скоротіть його.",
+    "Мені не подобається вступ, перефразуйте його.",
+    "Мені не подобається заголовок, будь ласка, скороти його.",
+    "Мені не подобається заголовок, треба коротше.",
+    "Мені не подобається вступ, можеш переписати.",
     "Мені не подобається таблиця, залиш тільки два стовпці.",
     # «найкраще / краще за все» + an option or a day is a reply or a one-off, as «мне лучше всего этот / завтра».
     "Мені краще за все цей варіант.",
@@ -187,6 +200,15 @@ def test_ukrainian_review_sentence_is_stored(provider, sentence, category):
     "Мені зручніше третього травня.",
     "Мені подобається варіант 2.",
     "Мені подобається все.",
+    "Мені подобається що вийшло.",
+    "Мені подобається в цілому.",
+    "Мені подобається у другому.",
+    "Мені подобається ідея.",
+    "Мені подобається він.",
+    "Мені подобається варіант №2.",
+    "Мені подобається, ок.",
+    "Мені подобається супер",
+    "Мені подобається цей варіант більше.",
     "Мені зручніше так.",
     # The Ukrainian apostrophe comes as ’, ' or ʼ (U+02BC): a word with any of them is one word.
     "Мені подобається пʼятий варіант.",

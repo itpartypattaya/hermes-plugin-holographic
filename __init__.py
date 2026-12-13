@@ -458,16 +458,19 @@ _UK_LEAD = r'(?:[-–—•*]\s*)?(?:так,?\s+|а\s+|ну\s+|до\s+речі,?
 # KNOWN LIMIT: a one-letter name («Мені подобається C.») is not stored; the spaces before it are followed by (?=\S)
 # so a long run of them fails at once (see _RU_NAMED).
 _UK_NAMED = _RU_NAMED
-# The verbs people give the assistant, as imperatives in the three shapes Ukrainian has: a stem + «и / іть / ь /
-# ьте» («перероби», «змініть», «зсунь»), the bare stem + «те» for the plural («виправ», «перевірте», «залиш»), and
-# a stem + «й / йте» («додай», «продовжуй», «перефразуй», «спробуйте»). A list, not a guess from the ending: -и /
-# -й / -ь also fits infinitives («робити»), plural nouns («тести»), comparatives («краще») and particles («навіть»),
-# and those keep a person's preference.
+# The verbs people give the assistant, as imperatives in the three shapes Ukrainian has: a stem + «и / іть / ь / ьте»
+# («перероби», «змініть», «зсунь»), the bare stem + «те» for the plural («виправ», «перевірте», «залиш»), and a stem +
+# «й / йте» («додай», «продовжуй», «перефразуй», «спробуйте»). The bare «встав», «перестав» are also the past tense
+# («…, перестав пити каву» — I stopped, a preference the Russian branch keeps), so they count as a request only before
+# an object word or the end of the clause («…, встав інший»). A list, not a guess from the ending: -и / -й / -ь also
+# fits infinitives («робити»), plural nouns («тести»), comparatives («краще») and particles («навіть»), and those keep
+# a person's preference.
 _UK_REQUEST_VERB = (r'(?:(?:перероб|змін|виправ|замін|прибер|видал|допиш|перепиш|скорот|зроб|покаж|напиш|скаж'
                     r'|поясн|переклад|перевір|збереж|продовж|натисн|вибер|включ|виключ|відключ'
                     r'|надішл|відправ|підправ|поправ|покращ|перенес|перестав|зсун|виділ|уточн|залиш|оформ)'
                     r'(?:и|іть|ь|ьте)'
-                    r'|(?:виправ|перевір|поправ|підправ|відправ|встав|постав|перестав|залиш)(?:те)?'
+                    r'|(?:виправ|перевір|поправ|підправ|відправ|постав|залиш)(?:те)?'
+                    r'|(?:встав|перестав)(?:те)?(?=\s*(?:[.!,;)]|$)|\s+(?:його|її|їх|сюди|туди|інш[^\W\d_]*|ще|назад))'
                     r'|(?:дода|поміня|придума|згенеру|намалю|продовжу|перефразу|переформулю|сформулю|доопрацю'
                     r'|відредагу|спробу)(?:й|йте))(?![^\W\d_])')
 # A request to the assistant after the object: one of those verbs after a comma, a semicolon, a colon, a dash or a
@@ -525,7 +528,7 @@ _UK_PREFERENCES = _UK_MNE_EXTRACT + _UK_HABIT_EXTRACT
 # A project rule is stated at the start of the sentence (or of what is left after a reply, in _reaction()): «правило
 # проекту» elsewhere is a mention («Це правило проекту — тільки на шкоду.»), and «проекту» is also how a Russian
 # sentence may misspell it.
-_UK_RULE = re.compile(r'^' + _UK_LEAD + r'правило\s+про[еє]кту\s*[—–:-]\s*\S', re.IGNORECASE)
+_UK_RULE = re.compile(r'^' + _UK_LEAD + r'(?:(?:наше|головне|основне|єдине|ще\s+одне)\s+)?правило\s+про[еє]кту\s*[—–:-]\s*\S', re.IGNORECASE)
 _UK_DECISIONS = (
     # A past decision commits the project, as «мы решили …» does; a «давай + we-verb» proposal stays out (it is how
     # a person gives the assistant a task), as it is in Russian since #158. «проект» and «проєкт» are both written.

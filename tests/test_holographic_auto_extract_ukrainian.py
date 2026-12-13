@@ -100,3 +100,109 @@ def test_ukrainian_reply_followed_by_a_preference_keeps_the_sentence(provider):
     provider.on_session_end([{"role": "user", "content": sentence}])
     facts = provider._store.list_facts(limit=10)
     assert [fact["content"] for fact in facts] == [sentence]
+
+
+def test_ukrainian_reply_followed_by_a_mene_preference_keeps_the_sentence(provider):
+    # The remainder after the reply opens with «мені …» itself: it is tried without its leading space, as in Russian
+    # («Мне нравится это, мне удобнее тёмная тема.»).
+    sentence = "Мені подобається це, мені зручніше темна тема."
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert [fact["content"] for fact in provider._store.list_facts(limit=10)] == [sentence]
+
+
+def test_ukrainian_reply_followed_by_a_project_rule_keeps_the_sentence(provider):
+    # «правило проєкту» opens the sentence only; after a reply it opens the remainder, which counts the same.
+    sentence = "I like that, правило проєкту — використовувати SQLite."
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert [fact["content"] for fact in provider._store.list_facts(limit=10)] == [sentence]
+
+
+# Review of #224: each sentence below is a lasting preference or decision a Ukrainian speaker writes this way.
+@pytest.mark.parametrize("sentence,category", [
+    # Every gender and number of «улюблений», as «мой / моя / моё / мои любимый» are in Russian.
+    ("Моя улюблена мова — Rust.", "user_pref"),
+    ("Моє улюблене місто — Львів.", "user_pref"),
+    ("Мої улюблені фільми — комедії.", "user_pref"),
+    # «проект» is a common spelling next to «проєкт», in both project patterns.
+    ("У проекті використовуємо Python 3.12.", "project"),
+    ("Правило проекту — жодних force push.", "project"),
+    ("До речі, правило проєкту — коміти англійською.", "project"),
+    # The other habit and decision words the patterns list.
+    ("Я віддаю перевагу коротким відповідям.", "user_pref"),
+    ("Я ніколи не п’ю каву після обіду.", "user_pref"),
+    ("Я зазвичай працюю зранку.", "user_pref"),
+    ("Я користуюся Linux на роботі.", "user_pref"),
+    ("Ми домовилися писати коміти англійською.", "project"),
+    ("Ми обрали PostgreSQL для звітів.", "project"),
+    ("У проєкті потрібен Python 3.12.", "project"),
+    # A demonstrative that opens a longer object is not a pointer at the assistant's turn.
+    ("Мені подобається ця тема інтерфейсу.", "user_pref"),
+    # «підстав» / «постави» are also nouns («grounds», «postures»), not only requests.
+    ("Мені не подобаються звільнення без пояснень, підстав для них часто немає.", "user_pref"),
+    ("Мені подобається дизайн і постави персонажів.", "user_pref"),
+    # «чи» blocks only the subject right after it: a later «чи я / чи ми» clause keeps the habit or decision.
+    ("Я зазвичай працюю вдома, чи я сам, чи з колегами.", "user_pref"),
+    ("Ми вирішили залишити SQLite, байдуже, чи ми змінюватимемо хостинг.", "project"),
+    ("Ми ухвалили писати тести до коду.", "project"),
+])
+def test_ukrainian_review_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # A request after the object, in the imperative forms people use: a bare stem («виправ», «перевір»), «-уй»
+    # («продовжуй», «перефразуй»), the plural «-те», and verbs the Russian list has («спробуй», «придумай»).
+    "Мені не подобається заголовок, виправ його.",
+    "Мені не подобається заголовок, виправте його.",
+    "Мені не подобається висновок, перевір його.",
+    "Мені не подобається лист, відправ інший.",
+    "Мені не подобається приклад, встав інший.",
+    "Мені подобається Vim, продовжуй.",
+    "Мені подобається продовжуй",
+    "Мені не подобається абзац, перефразуй його.",
+    "Мені не подобається вступ, переформулюй.",
+    "Мені не подобається текст, спробуй ще раз.",
+    "Мені не подобається назва, придумай іншу.",
+    "Мені не подобається колір, поміняй його.",
+    "Мені не подобається таблиця, залиш тільки два стовпці.",
+    # «найкраще / краще за все» + an option or a day is a reply or a one-off, as «мне лучше всего этот / завтра».
+    "Мені краще за все цей варіант.",
+    "Мені найкраще цей.",
+    "Мені найкраще підходить другий варіант.",
+    "Мені краще за все завтра.",
+    "Мені найкраще завтра після обіду.",
+    "Мені найкраще в п’ятницю.",
+    # Pointers at the assistant's options the Russian branch already knows.
+    "Мені подобається той варіант.",
+    "Мені подобається оцей варіант.",
+    "Мені подобається те, що ти написав.",
+    "Мені подобається те що вийшло.",
+    "Мені подобається як вийшло.",
+    "Мені подобаються всі варіанти.",
+    "Мені подобаються обидва варіанти.",
+    "Мені подобається перший і третій.",
+    "Мені подобається другий варіант.",
+    "Мені зручніше третього травня.",
+    "Мені подобається варіант 2.",
+    "Мені подобається все.",
+    "Мені зручніше так.",
+    # The Ukrainian apostrophe comes as ’, ' or ʼ (U+02BC): a word with any of them is one word.
+    "Мені подобається пʼятий варіант.",
+    "Мені подобається п’ятий варіант.",
+    "Мені подобається це інтерв’ю.",
+    "Мені подобається це інтерв'ю.",
+    # A question without «?»: «чи» or «або» in the clause, for the «мені» sentences and the habit / decision ones.
+    "Мені подобається темна тема чи світла",
+    "Чи ми вирішили залишити SQLite",
+    "Скажи, чи я завжди використовую Vim",
+    # «улюбленець» is a pet, not a favourite.
+    "Мій улюбленець сьогодні захворів.",
+    # «правило проекту» opens a project rule only at the start of the sentence.
+    "Це правило проекту — тільки на шкоду.",
+    "Translate правило проекту: use tabs.",
+])
+def test_ukrainian_review_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []

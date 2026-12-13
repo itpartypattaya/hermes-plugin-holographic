@@ -1274,12 +1274,14 @@ message shares with every fact is the rarest thing it shares and recalls them, a
 negation counts for the whole clause up to a "but" ("likes cats but not dogs" is detail, not a conflict), not for a
 single word. `auto_extract` recognises English, Russian, Ukrainian, Chinese and French phrasing. Ukrainian covers a
 sentence that opens with a preference — «Мені подобається…», «Мені зручніше…», «Мені найкраще / краще за все…», «Я
-волію…», «Я надаю перевагу…», «Я завжди / ніколи / зазвичай…», «Я використовую…», «Мій улюблений…» — or with a
-decision made together (`Ми вирішили…`, `Ми домовилися…`, `У проєкті використовуємо…`, `Правило проєкту — …`). «Мені»
+волію…», «Я надаю перевагу…», «Я завжди / ніколи / зазвичай…», «Я використовую…», «Мій / моя улюблений…» — or with a
+decision made together (`Ми вирішили…`, `Ми домовилися…`, `У проєкті використовуємо…`, `Правило проєкту — …`;
+«проект» is accepted too). «Мені»
 must open the sentence (a short lead-in — «так,», «а», «ну», «до речі,», a list marker — is allowed), so an indirect
 question or a condition (`Підкажи, як мені краще налаштувати nginx.`, `Якщо мені подобається темна тема, я її
 залишаю.`) is not extracted, and neither is a request after the object (`Мені не подобається заголовок, перероби
-його.`). A reply to the assistant is skipped, as in Russian and Spanish, and so is the perfective `сподобалося /
+його.`). A reply to the assistant (`Мені подобається той варіант.`, `Мені найкраще завтра.`) is skipped, as in Russian and
+Spanish, and so is the perfective `сподобалося /
 сподобався`, which states a one-off event rather than a preference. `Мені краще …` is mostly «I'd better» and stays
 only as `найкраще` / `краще за все`. Known limits: `Мені подобається результат.` judges the assistant's output and is
 stored, as its Russian equivalent is, and `Мені подобається, як працює Vim.` is not, as only «коли» opens a

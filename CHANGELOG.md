@@ -6,15 +6,15 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
 
 ### Fixed
 - **Ukrainian `auto_extract`: the forms the PR author's probes of 0.52.0 found missing (#224).** A request after the
-  object with «увімкни / вимкни», «запусти / перезапусти / зупини», «онови / віднови», «встанови», «налаштуй»,
-  «створи», «знайди», «завантаж», «покращ», «скинь», «перезавантаж», «відкрий / закрий», «прикріпи» or «виріж» is no
-  longer stored as a preference; «Мені подобається 2-й варіант.» is a reply, as «2-й вариант» is in Russian (but
-  «3D версія», «64-біт версія» name an object), and so are «Я обираю другий варіант.» and «Я користуюсь цим.». A
-  habit or decision whose own clause has «чи» before its subject is a question («Чи зазвичай я використовую Vim», «Скажи,
-  будь ласка, чи справді ми вирішили …»); «чи» as «or» in another clause («Чи то вранці, чи ввечері — я завжди п’ю
-  каву.») and «чи не» («almost») keep the habit. Stored now: «мені найбільше / найменше подобається …», «мені імпонує
-  …», «я користуюсь / обираю / вибираю …», «ми домовились …» and «(наші / головні) правила проєкту — …», where an
-  imperative states the rule («— перевір тести перед комітом») unless it is addressed to the assistant («— надішли мені
+  object with «увімкни / вимкни», «запусти / перезапусти / зупини», «онови / віднови», «встанови», «налаштуй», «створи»,
+  «знайди», «завантаж», «покращ», «скинь», «перезавантаж», «відкрий / закрий», «прикріпи» or «виріж» is no longer stored
+  as a preference; «Мені подобається 2-й варіант.» is a reply, as «2-й вариант» is in Russian (but «3D версія», «64-біт
+  версія» name an object), and so are «Я обираю другий варіант.» and «Я користуюсь цим.». A habit or decision whose
+  clause opens with «чи» is a question («Чи зазвичай я використовую Vim», «Скажи, будь ласка, чи справді ми вирішили …»,
+  «Чи не я …»); «чи» as «or» («Рано чи пізно я завжди …», «Чи то вранці, чи ввечері — я завжди п’ю каву.») and «чи не
+  щодня» («almost») keep the habit. Stored now: «мені найбільше / найменше подобається …», «мені імпонує …», «я
+  користуюсь / обираю / вибираю …», «ми домовились …» and «(наші / головні) правила проєкту — …», where an imperative
+  states the rule («— перевір тести перед комітом», «— онови його») unless its receiver is the person («— надішли мені
   їх»). Probes by litle-dragon; reviewed by two independent reviewers before release.
 
 ## 0.52.0 — 2026-12-14

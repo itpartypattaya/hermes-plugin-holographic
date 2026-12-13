@@ -28,12 +28,12 @@ def provider(tmp_path):
     ("Мне лучше всего работается утром.", "user_pref"),
     ("Мне нравится, когда тесты зелёные.", "user_pref"),
     ("Мне не нравится, когда интерфейс шумит.", "user_pref"),
-    # A short lead-in is allowed (review of #158); «твой стиль» is a lasting preference, and «мне (не) нравится +
-    # noun» judging the assistant's output («Мне нравится результат.») is the documented known limit.
+    # A short lead-in is allowed (review of #158); «твой стиль» is a lasting preference. A bare «результат» judges
+    # the assistant's output and is a reply (Unreleased), «результат тренировок» names a thing.
     ("Кстати, мне нравится тёмная тема.", "user_pref"),
     ("А мне удобнее Vim.", "user_pref"),
     ("Мне нравится твой стиль.", "user_pref"),
-    ("Мне нравится результат.", "user_pref"),
+    ("Мне нравится результат тренировок.", "user_pref"),
     # Round 3 (taken over from #158): «да,» and a list marker open a sentence as «а / ну / кстати» do; an ordinal is
     # matched by its stem and ending, so a noun that starts like one («пятница») is not an ordinal; after the comma
     # only an imperative is a request, so an adjective there («крепкий») keeps the preference; «тоже» before
@@ -347,3 +347,60 @@ def test_russian_review_of_the_limits_fix_sentence_is_not_stored(provider, sente
 def test_russian_text_handed_over_is_told_from_an_address_or_a_time(provider, content, stored):
     provider.on_session_end([{"role": "user", "content": content}])
     assert [fact["content"] for fact in provider._store.list_facts(limit=10)] == stored
+
+
+# Known limits of 0.52.1, fixed in both languages (see the Ukrainian twins): a decision to switch with a day ahead of
+# it is the project's, «нужно это помнить» after a habit asks the assistant to keep it, not to do something, a bare
+# «результат» judges the assistant's output, «, как + a thing that does something now» is a preference, a question
+# with «ли» is no decision.
+@pytest.mark.parametrize("sentence,category", [
+    ("Мы решили завтра перейти на Go.", "project"),
+    ("Мы решили перейти на Go в понедельник.", "project"),
+    ("Я всегда пью кофе, нужно это помнить.", "user_pref"),
+    ("Мне нравится тёмная тема, нужно это запомнить.", "user_pref"),
+    ("Мне нравится, как работает Vim.", "user_pref"),
+    ("Мне нравится как работает Vim.", "user_pref"),
+    ("Мне нравится, как выглядит тёмная тема.", "user_pref"),
+    # «ли» in another clause, as «чи» in Ukrainian, keeps the habit.
+    ("Не знаю, важно ли это, но я всегда пью кофе.", "user_pref"),
+])
+def test_russian_limit_of_0_52_1_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # What the assistant made, the participle after a comma.
+    "Мне нравится вариант, сделанный вами.",
+    "Мне нравится вариант, предложенный тобой.",
+    # A bare «результат» judges the assistant's output.
+    "Мне нравится результат.",
+    "Мне не нравится итог.",
+    # «как» about what the assistant did, about «это» or about its option.
+    "Мне нравится, как ты это сделал.",
+    "Мне нравится, как это работает.",
+    "Мне нравится, как работает новая версия.",
+    "Мне нравится, как получилось.",
+    # A question with «ли» before the subject, in its clause or before «, что».
+    "Правда ли, что мы решили перейти на Go.",
+    "Скажи, действительно ли мы решили перейти на Go.",
+    "Скажи, правда ли, что я всегда пью кофе.",
+    # A one-off plan for a day stays a plan; «нужно» with any other verb still asks.
+    "Мы решили завтра поужинать в семь.",
+    "Я использую Vim, нужно сбросить настройки.",
+])
+def test_russian_limit_of_0_52_1_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content", [
+    "Перескажи, пожалуйста: я обычно работаю утром.",
+    "Резюмируй: мы решили использовать SQLite.",
+    "Вычитай: я всегда пишу тесты до кода.",
+])
+def test_russian_text_handed_over_to_retell_is_not_stored(provider, content):
+    """Retelling, summing up and proofreading work on a text as translating does."""
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert provider._store.list_facts(limit=10) == []

@@ -76,8 +76,10 @@ def test_ukrainian_sentence_is_stored_verbatim_with_its_category(provider, sente
     "Мені краще піти.",
     "Давай зробимо міграцію на вихідних.",
     "Зроби мені таблицю з даними.",
-    # After the comma only «коли» opens a preference, as in Russian.
-    "Мені подобається, як працює Vim.",
+    # After the comma «як» opens a preference only for a thing that does something now (Unreleased); what the
+    # assistant did, or a clause about «це», is a reply.
+    "Мені подобається, як ти це зробив.",
+    "Мені подобається, як це виглядає.",
 ])
 def test_ukrainian_question_request_or_reaction_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])
@@ -470,6 +472,63 @@ def test_ukrainian_choice_with_degree_words_stays_linear():
 
     from hermes_plugin_holographic import _reaction
     text = "Я обираю цей варіант " * 256 + "більше " * 256 + "#"
+    start = time.perf_counter()
+    _reaction(text)
+    assert time.perf_counter() - start < 0.2
+
+
+# Known limits of 0.52.1, fixed in both languages (see the Russian twins).
+@pytest.mark.parametrize("sentence,category", [
+    ("Ми вирішили завтра перейти на Go.", "project"),
+    ("Я завжди п’ю каву, треба це пам’ятати.", "user_pref"),
+    ("Мені подобається темна тема, потрібно це запам’ятати.", "user_pref"),
+    ("Мені подобається, як працює Vim.", "user_pref"),
+    ("Мені подобається результат тренувань.", "user_pref"),
+    # Two spaces around the comma or «і» of a list of plurals keep the list.
+    ("Мені подобаються книги,  переклади і вірші.", "user_pref"),
+    ("Мені подобаються колядки  й запусти.", "user_pref"),
+    ("Не знаю, чи це важливо, але я завжди п’ю каву.", "user_pref"),
+])
+def test_ukrainian_limit_of_0_52_1_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Мені подобається варіант, зроблений вами.",
+    "Мені подобається результат.",
+    # «чи» before a parenthesis, or «чи правда, що …», asks.
+    "Скажи, чи, на твою думку, ми вирішили перейти на Go.",
+    "Чи правда, що ми вирішили перейти на Go.",
+    "Чи правда, що я завжди п’ю каву.",
+    # «та» joins a request as «і» does.
+    "Мені не подобається текст, та переклади його.",
+    # Two spaces do not make a request a list.
+    "Мені не подобаються кольори,  зміни їх.",
+    "Ми вирішили завтра повечеряти о сьомій.",
+])
+def test_ukrainian_limit_of_0_52_1_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content", [
+    "Перекажи, будь ласка: я зазвичай працюю зранку.",
+    "Підсумуй: ми вирішили використовувати SQLite.",
+])
+def test_ukrainian_text_handed_over_to_retell_is_not_stored(provider, content):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+def test_ukrainian_choice_with_a_how_clause_stays_linear():
+    """«я обираю як працює» × n + «#»: the reply's words after «як» had no bound, so each «як» read the rest of the
+    line (0.6 s at n = 512 in 0.52.1, 1.4 s with the first «як»-clause check); both are read in steps of fixed size."""
+    import time
+
+    from hermes_plugin_holographic import _reaction
+    text = "я обираю як працює " * 512 + "#"
     start = time.perf_counter()
     _reaction(text)
     assert time.perf_counter() - start < 0.2

@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased
+
+No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
+
+### Fixed
+- **Russian and Ukrainian `auto_extract`: the known limits of 0.52.1**, fixed in both languages at once:
+  - A decision to switch with a day ahead of it is the project's: «Мы решили завтра перейти на Go.», «… перейти на Go
+    в понедельник», «Ми вирішили завтра перейти на Go.» — a verb of change in the clause («перейти», «начать»,
+    «отказаться», «переїхати», «почати» …) keeps it. «Мы решили завтра поужинать в семь.» is still a plan.
+  - A run of spaces is read as one space and the sentence is stored as written: «Мені подобаються книги,  переклади і
+    вірші.» is a list, as with one space.
+  - What the assistant made is a reply after its noun's comma too: «Мне нравится вариант, сделанный вами.», «Мені
+    подобається варіант, зроблений вами.».
+  - «нужно / надо (это) помнить, запомнить, учитывать, знать», «треба / потрібно (це) пам’ятати …» ask to keep what was
+    said, not to do something: «Я всегда пью кофе, нужно это помнить.» is stored; «…, нужно сбросить настройки» still
+    asks.
+  - A bare «результат / итог / підсумок» judges the assistant's output and is a reply: «Мне нравится результат.»,
+    «Мені подобається результат.» are not stored, «Мне нравится результат тренировок.» is.
+  - «мне нравится, как … / мені подобається, як …» is a preference when the clause says how a thing works now: «Мне
+    нравится, как работает Vim.», «Мені подобається, як працює Vim.», «Мне нравится, как выглядит тёмная тема.». The
+    clause needs a present-tense verb and a second word, and is a reply with «ты / твой», a pronoun, «это / сейчас»,
+    one of the assistant's options or a verb of the result: «как ты это сделал», «как получилось», «как работает новая
+    версия». It is read 100 characters at most.
+  - A habit or decision asked about is a question: «Правда ли, что мы решили …», «Скажи, действительно ли мы решили
+    …» (Russian «ли» in the subject's clause or before «, что»), «Скажи, чи, на твою думку, ми вирішили …», «Чи правда,
+    що ми вирішили …» (Ukrainian «чи» before a parenthesis or «, що»). «Не знаю, важно ли это, но я всегда пью кофе.»
+    and «Чи то вранці, чи ввечері — я завжди п’ю каву.» keep the habit.
+  - «та» joins a request as «і» does: «Мені не подобається текст, та переклади його.» is not stored.
+  - A text handed over to retell, sum up or proofread is passed over as one to translate: «Перескажи: …», «Резюмируй:
+    …», «Вычитай: …», «Упрости: …», «Перекажи: …», «Підсумуй: …», «Вичитай: …», «Спрости: …».
+  - The words of a reply after «как / як», «давай», «погнали» or a request verb are read 30 at most: in Ukrainian they
+    follow «я обираю» anywhere in a sentence, and «я обираю як працює» × n + «#» was quadratic (0.5 s at 10,000
+    characters).
+
+  Known limits: the option nouns are a closed list, so an ordinal with one outside it («Мне нравится вторая ария.») is
+  stored and one inside it can name the person's own thing («Мне нравится такой график работы.» is a reply) — the same
+  sentence is a reply or a preference by what the assistant offered, which one sentence does not say («Мне нравится
+  первый снег.» has the shape of «вторая ария»); «Мені не подобаються кольори, зміни на синій і зелений.» reads as a
+  list, since «Мені не подобаються переробки, зміни на роботі і дедлайни.» has the same shape; «Проверь время: 10:30
+  подходит. Я обычно работаю утром.» loses its second sentence, since the handed-over text has no end mark of its own
+  («Переведи: я обычно работаю утром. Мне нравится тёмная тема.» is all text); a text handed over without a colon is
+  read as the person's own, since nothing marks where the request ends («Перепиши заголовок. Я всегда пишу заголовки
+  коротко.» is the person's own); a motto after «:» or «—» reads as a request («Мені подобається підхід — запусти і
+  забудь.»: «Мне не нравится подход — переделай и сократи.» has the same shape); a one-off told with a verb of change
+  is stored («Мы решили в субботу перейти в другой ресторан.»); the present tense is told by the ending, so «Мне
+  нравится, как устроен Rust.» is not stored and «Мне нравится, как оформлен бюджет.» is («бюджет» ends as «работает»).
+
 ## 0.52.1 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
@@ -55,12 +102,9 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
 
   Reviewed by two independent reviewers (Codex, Fable) before release. Known limits: the option nouns are a closed
   list, so an ordinal with one outside it («Мне нравится вторая ария.») is stored, and one inside it can name the
-  person's own thing («Мне нравится такой график работы.» is a reply); «Мы решили завтра перейти на Go.» is not
-  stored; «Мне нравится вариант, сделанный вами.» is (the participle after a comma); «Мені не подобаються кольори,
-  зміни на синій і зелений.» reads as a list, and two spaces around the comma or «і» read as the request; «Проверь
-  время: 10:30 подходит. Я обычно работаю утром.» loses its second sentence; a text handed over without a colon or by a
-  verb outside the list («Перескажи …») is read as the person's own; «Я всегда пью кофе, нужно это помнить.» is not
-  stored («, нужно» after a habit asks the assistant).
+  person's own thing («Мне нравится такой график работы.» is a reply); «Мені не подобаються кольори, зміни на синій і
+  зелений.» reads as a list; «Проверь время: 10:30 подходит. Я обычно работаю утром.» loses its second sentence; a text
+  handed over without a colon is read as the person's own. The others are fixed in Unreleased.
 
 ## 0.52.0 — 2026-12-14
 
@@ -81,11 +125,10 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
   colon, a dash or «і / а / але», with «будь ласка / ну / просто …» allowed before it, or «треба / потрібно / давай /
   хочу …». The perfective «сподобалося / сподобався» is a one-off event and is not matched; «мені краще …» stays only as
   «найкраще / краще за все», as «мне лучше» does. «найкраще / краще за все» + an option or a day («Мені найкраще завтра
-  після обіду.») is a reply or a one-off. The apostrophe may be ’, ' or ʼ. Known limits, the same as in Russian: «Мені
-  подобається результат.» and «Мені подобається цей варіант оформлення.» judge the assistant's output and are stored;
-  «Мені подобається, як працює Vim.» is not (only «коли» opens a preference after the comma), nor is «Мені подобаються
-  такі книги, у яких …»; «Ми вирішили сьогодні повечеряти о сьомій.» is stored as `project`. PR #224 by
-  litle-dragon, with the maintainer's review fixes.
+  після обіду.») is a reply or a one-off. The apostrophe may be ’, ' or ʼ. Known limits (fixed in 0.52.1 and
+  Unreleased): «Мені подобається результат.» and «Мені подобається цей варіант оформлення.» were stored, «Мені
+  подобається, як працює Vim.» and «Мені подобаються такі книги, у яких …» were not, «Ми вирішили сьогодні
+  повечеряти о сьомій.» was stored as `project`. PR #224 by litle-dragon, with the maintainer's review fixes.
 
 ## 0.51.1 — 2026-12-13
 

@@ -470,11 +470,11 @@ _UK_NAMED = _RU_NAMED
 # a word («книги, переклади і вірші», «конфлікти, зміни в останній момент і дедлайни»), or when the word closes the
 # list after «і / й / та» and a word that ends as a plural does («колядки й запусти.»; «Vim і запусти.» is the
 # request). With its object right after it («зміни їх») or alone after a comma
-# («…, переклади.») it is the request. The clause is read to its first «і / й / та» only (possessive), so a run of
-# these words is read once. KNOWN LIMIT: «…, зміни на синій і зелений» reads as a list.
+# («…, переклади.») it is the request. The clause is read to its first «і / й / та» or mark only, so a run of these
+# words is read once. KNOWN LIMIT: «…, зміни на синій і зелений» reads as a list.
 _UK_NOUN_ITEM = (r'(?!(?:(?<=[иіїая]\sі\s)|(?<=[иіїая]\sй\s)|(?<=[иіїая]\sта\s))(?:зміни|заміни|переклади|запусти)\s*(?:[.!;)…]|$)'
                  r'|(?:зміни|заміни|переклади|запусти)(?![^\W\d_])(?!\s+(?:їх|його|її|це|все|ці|ті|мені|нам)(?![^\W\d_]))'
-                 r'(?:(?!\s(?:і|й|та)\s)[^.!?,;:()])*+\s(?:і|й|та)\s+[^\W\d_])')
+                 r'(?:(?!\s(?:і|й|та)\s)[^.!?,;:()])*\s(?:і|й|та)\s+[^\W\d_])')
 # The verbs people give the assistant, as imperatives in the three shapes Ukrainian has: a stem + «и / іть / ь / ьте»
 # («перероби», «змініть», «зсунь»), the bare stem + «те» for the plural («виправ», «перевірте», «залиш»), and a stem +
 # «й / йте» («додай», «продовжуй», «перефразуй», «спробуйте»). The bare «встав», «перестав» are also the past tense

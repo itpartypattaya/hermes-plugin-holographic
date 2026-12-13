@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.52.0 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
 
@@ -22,8 +22,8 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
   після обіду.») is a reply or a one-off. The apostrophe may be ’, ' or ʼ. Known limits, the same as in Russian: «Мені
   подобається результат.» and «Мені подобається цей варіант оформлення.» judge the assistant's output and are stored;
   «Мені подобається, як працює Vim.» is not (only «коли» opens a preference after the comma), nor is «Мені подобаються
-  такі книги, у яких …»; «Ми вирішили сьогодні повечеряти о сьомій.» is stored as `project`. Review fixes by the
-  maintainer (#224).
+  такі книги, у яких …»; «Ми вирішили сьогодні повечеряти о сьомій.» is stored as `project`. PR #224 by
+  litle-dragon, with the maintainer's review fixes.
 
 ## 0.51.1 — 2026-12-13
 

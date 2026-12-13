@@ -1,6 +1,6 @@
 # Fact bridge protocol `bridge/1`
 
-Status: **in implementation** (revision 5, 2026-12-12: the agent picks first on holomem's side too, `holomem bridge
+Status: **in implementation** (revision 6, 2026-12-14: the owner forgets a fact in the holomem inbox with `holomem bridge inbox|forget`, 12.1; revision 5, 2026-12-12: the agent picks first on holomem's side too, `holomem bridge
 exclude|undo`, and a source never offers back a fact a bridge brought into it, 5.1, 5.2; revision 4, 2026-12-10: on
 Hermes the owner's agent picks what to show from every waiting fact and may keep facts back on its own, 5.1;
 revision 3: `op_id` carries the run's epoch, the F1 and F2
@@ -898,6 +898,15 @@ automatically only if all hold:
 
 Otherwise the forget becomes a question in `status` ("unlink, or forget there too?"), nothing deleted (T-FGT-02).
 
+On holomem the inbox is read by nothing but the bridge (2.3), so the owner forgets there with its own commands
+(revision 6): `holomem bridge inbox <pair>` lists what the inbox holds — the number, the text, when it arrived — on
+stdout only, the texts entering the session that runs it as `show`'s do (14); `holomem bridge forget <pair> ID…` is
+the inbox store's own forget (its tombstone and file rewrite, 12.4), answering numbers only: `forgotten`, `already`,
+`moved` (moved on by a promote: nothing is done in the inbox — the fact is forgotten in the main store, where the link
+now points, 13), `not_found`, and `file_rewrite_pending` (another process held the file; running it again finishes).
+The next `sync` carries the forget by this section. A pair with no inbox on this computer refuses with `no_inbox`
+(T-FGT-11).
+
 ### 12.2 In the transaction of the store that deletes
 
 The `forget` operation names `identity` — `{"version_id", "digest"}`: a version of the target the link agreed and the
@@ -1080,6 +1089,7 @@ Every test asserts the absence of **all** fixture texts (as bytes, UTF-8 and the
 | T-FGT-08 | F2 | an independent fact merged into the linked target after sync, then the source forgets | `group_changed`, question, the merged fact kept |
 | T-FGT-09 | F1 | forget | approval rows of the fact gone |
 | T-FGT-10 | F2 | target edited locally since the last run, source forgets | forgotten |
+| T-FGT-11 | F9 | `holomem bridge forget` of an inbox fact; of a moved one; of an unknown number; on a pair with no inbox | the next sync forgets it at the source, repeat 0 operations / `moved`, main copy kept / `not_found` / `no_inbox`; numbers only in the answer |
 | T-CLN-01 | F3 | `scrub: pending`, empty run | retried |
 | T-CLN-02 | F3 | report | four lines, each its own state |
 | T-CLN-03 | F4 | `#12` in inbox and main | forgetting one keeps the other |

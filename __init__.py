@@ -405,14 +405,29 @@ _RU_REQUEST_VERB = (r'(?:передела|поменя|исправ|замен|�
                     r'|попробу|остав|верн|покаж|напиш|придума|перевед|объясн|расскаж|предлож|увелич|уменьш|расшир'
                     r'|перефразиру|переформулиру|подправ|поправ|доработа|улучш|измен|перенес|перестав|сдвин|выдел'
                     r'|выбер|включ|выключ|отключ|провер|найд|пришл|отправ|сохран|встав|подстав|продолжа|продолж'
-                    r'|сгенериру|нарису|возьм|использу|жм|нажм|сброс|скин|да)(?:й|и|ь)(?:те)?(?![^\W\d_])')
+                    r'|сгенериру|нарису|возьм|использу|жм|нажм|сброс|скин|да'
+                    # the ones the Ukrainian list has had since 0.52.1: «запусти / перезапусти / останови», «обнови /
+                    # восстанови», «установи / переустанови», «создай», «загрузи / перезагрузи / скачай», «открой /
+                    # закрой», «прикрепи», «вырежи», «почини» (not «настрой»: it is also a noun, the mood)
+                    r'|запуст|перезапуст|останов|обнов|восстанов|установ|переустанов|созда|загруз|перезагруз|скача'
+                    r'|откро|закро|прикреп|выреж|почин)(?:й|и|ь)(?:те)?(?![^\W\d_])')
 # A request to the assistant after the object: one of those verbs after a comma, a semicolon, a colon, a dash or a
 # bracket, or joined by «и / а / но», a softener or two allowed before it («Мне не нравится заголовок, пожалуйста
 # поменяй.», «…, а поменяй на синий», «… - сократи его», «… и убери рамку»), or «надо / нужно / нужен / давай /
 # хочу / можешь …» («…, надо короче», «…, хочу синий»). KNOWN LIMIT: a request with no mark before it («Мне не
 # нравится заголовок сократи его») or an infinitive one («…, убрать») is not seen.
 _RU_SOFTENER = r'(?:(?:пожалуйста|плиз|ну|а|но|и|только|просто|лучше|сейчас|теперь|давай|так\s+что)[,\s]+){0,2}'
-_RU_MODAL = r'(?:надо|нужн[оаы]?|нужен|давай(?:те)?|хочу|можешь|можете|сделаем)(?![^\W\d_])'
+# «нужно / надо (это) помнить», «нужно это учитывать / знать» ask the assistant to keep what was said, not to do
+# something: the sentence is the fact to keep («Я всегда пью кофе, нужно это помнить.»). «учитывать / учесть / знать»
+# with an object of their own are an instruction («…, надо учитывать регистр», «…, нужно учесть доставку»), and «нужно»
+# with any other verb still asks.
+_RU_KEEP = (r'(?!\s+(?:(?:будет|всегда)\s+)?(?:(?:(?:это|об\s+этом|про\s+это)\s+)?(?:всегда\s+)?(?:помнить|запомнить'
+            r'|иметь\s+в\s+виду)|(?:это|об\s+этом)\s+(?:всегда\s+)?(?:учитывать|учесть|знать))(?![^\W\d_])'
+            # and nothing of its own after it but «всегда / впредь …»: «нужно запомнить новый формат ответа», «нужно
+            # это учитывать при расчёте» are instructions (the Codex bot on PR #228)
+            r'(?!\s+(?!(?:всегда|впредь|дальше|потом|в\s+будущем|на\s+будущее)(?![^\W\d_]))[^\W\d_]))')
+_RU_NEED = r'(?:надо|нужн[оаы]?|нужен)(?![^\W\d_])' + _RU_KEEP
+_RU_MODAL = r'(?:' + _RU_NEED + r'|(?:давай(?:те)?|хочу|можешь|можете|сделаем)(?![^\W\d_]))'
 _RU_REQUEST = (r'(?:[,;:(]|\s[-–—]|\s(?:и|а|но)(?=\s))\s*' + _RU_SOFTENER +
                r'(?:' + _RU_REQUEST_VERB + r'|' + _RU_MODAL + r')')
 # In a clause of the person's own — a «когда»-clause, a habit — «и нужно …» goes on their own thought («Мне нравится,
@@ -421,27 +436,106 @@ _RU_REQUEST = (r'(?:[,;:(]|\s[-–—]|\s(?:и|а|но)(?=\s))\s*' + _RU_SOFTENE
 # the assistant («можешь», «давай») ask either way («…, когда всё работает и можешь уже выкатывать.»).
 _RU_ASK = r'(?:давай(?:те)?|можешь|можете|сделаем)(?![^\W\d_])'
 _RU_REQUEST_IN_CLAUSE = (r'(?:(?:[,;:(]|\s[-–—])\s*' + _RU_SOFTENER +
-                         r'(?:' + _RU_REQUEST_VERB + r'|' + _RU_ASK + r'|(?:надо|нужн[оаы]?|нужен)(?![^\W\d_]))'
+                         r'(?:' + _RU_REQUEST_VERB + r'|' + _RU_ASK + r'|' + _RU_NEED + r')'
                          r'|\s(?:и|а|но)\s+' + _RU_SOFTENER + r'(?:' + _RU_REQUEST_VERB + r'|' + _RU_ASK + r'))')
 # A question without «?»: «ли», «или», «как думаешь / считаешь» in the clause («Мне нравится ли это», «Мне нравится
 # тёмная тема или светлая, как думаешь»). KNOWN LIMIT: a real choice between two («Мне нравится чай или кофе.») is
 # not stored either.
 _RU_NOT_ASKED = r'(?![^.!?]*?(?<![^\W\d_])(?:ли|или|как\s+(?:думаешь|считаешь))(?![^\W\d_]))'
+# What a question opened by «правда ли,» / «чи правда,» asks about: the clause right after it, «что / що» allowed
+# («Правда ли, что мы решили …»), or the one after a parenthesis («…, на твой взгляд, мы решили …»), up to the subject.
+# A habit or decision in a later clause is the person's own: «Не знаю, правда ли, что сервер обновили, но мы решили …»
+# (the Codex bot on PR #228). Each place is read two clauses at most.
+_ASKED_CLAUSE = (r'(?:(?!{that}(?![^\W\d_]))[^,;:.!?—–()]*,\s*)?(?:{that}\s+)?[^,;:.!?—–()]*?(?<![^\W\d_])(?:{we})\s')
+# A habit or decision asked about with «ли», as «чи» asks in Ukrainian: «ли» right before its subject («Скажи,
+# действительно ли мы решили …», _RU_LI_SUBJECT) or «правда / верно / неужели … ли,» («Правда ли, что я всегда …»,
+# «Скажи, правда ли, на твой взгляд, мы решили …»). «ли» about something else keeps it («Не знаю, помнишь ли ты, что я
+# никогда не ем мясо.», «Не помню, говорили ли, что …, но мы решили …», «Вряд ли я передумаю: я всегда …», «Не знаю,
+# правда ли, но я всегда …»). Each place
+# is read a fixed number of characters, so the sentence is read once.
+_RU_NOT_ASKED_LI = (r'(?!.*?(?<![^\W\d_])(?:правда|верно|точно|действительно|неужели|разве|так)\s+ли\s*,\s*(?=\S)'
+                    r'(?!(?:но|а|однако|зато)(?![^\W\d_]))' + _ASKED_CLAUSE.format(that='что', we='я|мы') + r')')
+_RU_LI_SUBJECT = r'(?<!\sли\s)(?<!^ли\s)'
+# The nouns of the assistant's options, by stem and case ending: with an ordinal, a demonstrative or in a «как»-clause
+# they point at the assistant's turn. The list is closed: a noun the assistant offered that is not in it («второй
+# абзац» is, «вторая ария» is not) is stored, as «первый снег» is — a known limit. «цвет» only as colours: «первые весенние цветы» are flowers.
+_RU_OPTION = (r'(?:(?:вариант|верси|пункт|текст|абзац|ответ|заголовок|заголовк|пример|иде|предложени|способ|подход'
+              r'|формат|дизайн|макет|слайд|экран|логотип|названи|тезис|блок|раздел|строк|строчк|фраз|слоган|картинк'
+              r'|изображени|рисунок|рисунк|фото|кнопк|ссылк|список|списк|шаблон|черновик|редакци|концовк|шрифт'
+              r'|оттенок|оттенк|схем|график|план|решени|сценари|промпт|промт|код|скрипт|функци|метод|пост|сообщени'
+              r'|комментари|перевод|цитат|опци|кусок|куск|кусочек|кусочк|формулировк|формулировок|описани|письм'
+              r'|писем|обложк|обложек|стать|статей|таблиц|трек|видео|отел|гостиниц|ресторан|квартир|маршрут'
+              r'|иллюстраци|песн|песен|глав|сцен|кадр|эскиз|набросок|наброск)'
+              r'(?:|а|я|у|ю|о|ом|ем|ой|ей|ою|е|ы|и|ов|ев|ам|ям|ами|ями|ах|ях|й|ь)'
+              r'|цвет(?:|а|у|ом|е|ов|ам|ами|ах))(?![^\W\d_])')
+# The Ukrainian options, as the Russian ones (_RU_OPTION).
+_UK_OPTION = (r"(?:варіант|версі|пункт|текст|абзац|відповід|заголовок|заголовк|приклад|іде|пропозиці|спосіб|способ"
+              r'|підхід|підход|формат|дизайн|макет|слайд|екран|логотип|назв|тез|блок|розділ|рядок|рядк|фраз|слоган'
+              r'|картинк|зображенн|малюнок|малюнк|фото|кнопк|посиланн|список|списк|шаблон|чернетк|редакці|кінцівк'
+              r'|колір|кольор|шрифт|відтінок|відтінк|схем|графік|план|рішенн|сценарі|промпт|код|скрипт|функці|метод'
+              r'|пост|повідомленн|коментар|переклад|цитат|опці|шматок|шматк|формулюванн|формулювань|опис|лист'
+              r'|обкладинк|обкладинок|статт|статей|таблиц|трек|відео|готел|ресторан|квартир|маршрут|ілюстраці|пісн'
+              r'|пісень|сцен|кадр|ескіз|рішень|зображень|посилань|повідомлень|картинок|кнопок|чернеток'
+              # the locative with «ц» for «к»: «у другому блоці», «в другій чернетці»
+              r'|блоц|картинц|кнопц|чернетц|кінцівц|обкладинц|цитатц)'
+              r'(?:|а|я|у|ю|ом|ем|ої|ей|ою|ею|е|є|и|і|ї|ів|їв|ам|ям|ами|ями|ах|ях|й|ь|ові|еві|єм|єю|ям)(?![^\W\d_])')
+# Ordinals by stem and ending, any gender and case (the Ukrainian «третій», «останній» take the soft endings); a
+# noun that only starts like one («пятница», «п’ятниця») is not one. Where they point at an option: _RU_POINTER.
+_RU_ORDINAL = (r'(?:во?\s+)?(?:перв|втор|трет|четв[её]рт|пят|шест|последн|предыдущ|нижн|верхн|средн)'
+               r'(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ую|юю|ого|его|ом|ем|ым|им|ья|ье|ьи|ью|ьего|ьем)(?![^\W\d_])')
+_UK_ORDINAL = (r"(?:перш|друг|трет|четверт|п['’ʼ]ят|шост|сьом|восьм|дев['’ʼ]ят|десят|останн|попередн"
+               r'|нижн|верхн|середн)(?:ий|ій|ого|ього|ому|ьому|им|ім|а|я|ої|ьої|у|ю|е|є|і|их|іх)(?![^\W\d_])')
+# «мне нравится, как …» / «мені подобається, як …» is a preference when the clause says how a thing works now:
+# «Мне нравится, как работает Vim.», «… как выглядит тёмная тема». What the assistant did is said in the past
+# («как ты это сделал», «как получилось»), with «ты / твой», a pronoun or «это», or about one of its options («как
+# работает новая версия»): a reply, as before. So the clause (to its first mark) needs a verb in the present (third
+# person, not «-ся»: «как смотрится на телефоне» has no subject and judges the output), a second word, and none of
+# those, nor «результат», «всё» or an ordinal («как звучит второй»). The present is told by the ending: a word right
+# after a short participle is its subject («как оформлен бюджет»), and the Ukrainian «-е» («пише», «пахне») is a verb
+# unless a neuter word stands next to it («нове оновлення», «моє резюме»). The clause is a short one, 100 characters at most, so each «как» is read
+# in steps of fixed size: «я обираю як працює» × n read the rest of the line from each «як», quadratic (2 s at 4,000).
+_CLAUSE = r'[^,;:.!?—–()]'
+_RU_HOW_OWN = (r'как\s+(?=' + _CLAUSE + r'{0,100}(?:[,;:.!?—–()]|$))(?=' + _CLAUSE + r'*?(?<![^\W\d_])[^\W\d_]{2,}(?:ет|ёт|ит|ут|ют|ат|ят)(?![^\W\d_]))'
+               r'(?=[^\s,;:.!?—–()]+\s+[^\s,;:.!?—–()])'
+               r'(?!' + _CLAUSE + r'*?(?<![^\W\d_])(?:(?:ты|вы|тебя|тебе|тобой|вас|вам|вами|тво[^\W\d_]*|ваш[^\W\d_]*'
+               r'|это|этот|эта|эти|этого|этой|этом|этим|тот|так|тут|здесь|сейчас|теперь|он|она|оно|они|его|её|ее|их'
+               r'|получ[^\W\d_]*|выш[^\W\d_]*|результат[^\W\d_]*|итог[^\W\d_]*|всё|все|[^\W\d_]+(?:ешь|ишь))(?![^\W\d_])'
+               r'|' + _RU_ORDINAL + r'|' + _RU_OPTION + r'))'
+               # a word ending as the present does right after a short participle is its subject: «как оформлен
+               # бюджет», «как сделано меню» say how it was made
+               r'(?!' + _CLAUSE + r'*?(?<![^\W\d_])[^\W\d_]{4,}(?:ан|ян|ен|ён)(?:а|о|ы)?\s+[^\W\d_]{2,}'
+               r'(?:ет|ёт|ит|ут|ют|ат|ят)(?![^\W\d_]))')
+_UK_HOW_OWN = (r'як\s+(?=' + _CLAUSE + r'{0,100}(?:[,;:.!?—–()]|$))(?=' + _CLAUSE + r'*?(?<![^\W\d_])(?:[^\W\d_]{2,}(?:[аяуюіїе]є|ить|іть|їть|ать|ять|уть|ють)'
+               # the third person in «-е» after a consonant («пише», «пахне», «йде»), unless a neuter noun follows it
+               # (then it is the neuter of an adjective: «нове оновлення») or a neuter adjective stands before it (then
+               # it is the noun: «моє резюме», «нове кафе»)
+               r'|(?<![еє]\s)[^\W\d_]+[бвгґджзклмнпрстфхцчшщ]е(?![^\W\d_])(?!\s+[^\W\d_]*[оеєя](?![^\W\d_])))'
+               r'(?![^\W\d_]))'
+               r'(?=[^\s,;:.!?—–()]+\s+[^\s,;:.!?—–()])'
+               r'(?!' + _CLAUSE + r'*?(?<![^\W\d_])(?:(?:ти|ви|тебе|тобі|тобою|вас|вам|вами|тв(?:ій|оя|оє|ої|ого|оєму|оїм|оїх)'
+               r'|ваш[^\W\d_]*|це|цей|ця|ці|цього|цим|цієї|цьому|той|так|тут|тепер|зараз|він|вона|воно|вони|його|її|їх'
+               r'|вийш[^\W\d_]*|виход[^\W\d_]*|отрима[^\W\d_]*|результат[^\W\d_]*|підсум[^\W\d_]*|все|усе|всі|усі'
+               r'|[^\W\d_]+(?:єш|иш|їш))(?![^\W\d_])|' + _UK_ORDINAL + r'|' + _UK_OPTION + r'))')
 # The Russian «мне …» preferences (after the per-language precedent of French #92): first person only — «ему / ей /
 # тебе нравится» is somebody else's, and a bare «нравится» has no owner. «мне не нравится» is a lasting dislike, as
 # «не ем» is. What follows has to be named: an object, or a «когда»-clause with something in it («Мне нравится,
 # когда.» names nothing); a bare «мне нравится, спасибо» says nothing. A pointer object («мне нравится это») is a
 # reply, taken out by the Russian branch of _RE_REACTION, as the French and Spanish replies are. «не очень», «тоже»
 # and the misspelling «нравиться» count too. KNOWN LIMIT: «мне (не) нравится + noun» often judges the assistant's
-# output rather than a lasting preference («Мне нравится результат.») — it stays stored, as a noun list would lose
-# «Мне нравится тёмная тема» with it; a request after the object («Мне не нравится заголовок, сократи его.») is
-# excluded in the pattern itself (_RU_REQUEST). «Мне нравится, как работает Vim.» is not stored either: after the
-# comma only «когда» opens a preference, and «как …» is as often the assistant's way of doing something.
+# output rather than a lasting preference («Мне нравится итоговый вариант.») — it stays stored, as a noun list would
+# lose «Мне нравится тёмная тема» with it (a bare «результат» is a reply, in _RU_POINTER); a request after the object
+# («Мне не нравится заголовок, сократи его.») is excluded in the pattern itself (_RU_REQUEST). After the comma
+# «когда» opens a preference, and «как» one about how a thing works now (_RU_HOW_OWN).
 _RU_MNE_EXTRACT = (
     re.compile(r'^' + _RU_LEAD + r'мне\s+(?:не\s+(?:очень\s+)?|очень\s+|больше\s+|тоже\s+)?'
                r'нрав(?:ится|ятся|иться)' + _RU_NOT_ASKED +
                r'(?:(?![^?!]*?' + _RU_REQUEST + r')\s+(?=\S)' + _RU_NAMED + r'\S'
-               r'|(?![^?!]*?' + _RU_REQUEST_IN_CLAUSE + r')\s*,\s*когда\s+\S)', re.IGNORECASE),
+               r'|(?![^?!]*?' + _RU_REQUEST_IN_CLAUSE + r')\s*,\s*(?:когда\s+\S|' + _RU_HOW_OWN + r'))', re.IGNORECASE),
+    # A motto after the noun that names it is the thing liked, not a request: «Мне нравится подход — запусти и
+    # забудь.», «Мне нравится принцип: сделай и забудь.». Only after liking: «Мне не нравится подход — переделай и
+    # сократи.» asks for something.
+    re.compile(r'^' + _RU_LEAD + r'мне\s+(?:очень\s+|больше\s+|тоже\s+)?нрав(?:ится|ятся|иться)' + _RU_NOT_ASKED +
+               r'\s+(?:подход|принцип|девиз|лозунг|мантра|философия|формула|правило)\s*(?::|[-–—])\s*\S', re.IGNORECASE),
     # «мне удобнее / удобней …»: a comparative preference about the person («Мне удобнее работать утром.», «Мне так
     # удобнее работать»). It names what is more convenient: a bare «Мне удобнее.» answers the assistant's question,
     # and «Мне так удобнее.» points at the assistant's turn — neither is a fact to keep (round 3; the PR stored the
@@ -471,13 +565,14 @@ _UK_NAMED = _RU_NAMED
 # «зміни», «заміни», «переклади», «запусти» are also plural nouns (changes, replacements, translations, the carnival
 # before Lent), items of a list rather than a request — when the word before them ends as a plural does (a list of
 # plurals) and either the list goes on in their clause with «і / й / та» and a word («книги, переклади і вірші»,
-# «конфлікти, зміни в останній момент і дедлайни») or they close it after «і / й / та» («колядки й запусти.»). After
+# «конфлікти, зміни в останній момент і дедлайни») or they close it after «і / й / та», words after them allowed («колядки й запусти.», «оповідання та переклади з
+# польської»). After
 # a singular («текст, переклади перший абзац і заголовок», «Vim і запусти»), with an object right after them («зміни
 # їх») or alone after a comma («…, переклади.») they are the request. The clause is read to its first «і / й / та» or
-# mark only, so a run of these words is read once. KNOWN LIMIT: «Мені не подобаються кольори, зміни на синій і
-# зелений.» reads as a list; one space only around the comma or «і» (two read as the request).
+# mark only, so a run of these words is read once; a run of spaces is read as one (_RE_SPACE_RUN). KNOWN LIMIT: «Мені
+# не подобаються кольори, зміни на синій і зелений.» reads as a list: «зміни на роботі і дедлайни» has the same shape.
 _UK_NOUN_ITEM = (r'(?!(?:(?<=[иіїая]\sі\s)|(?<=[иіїая]\sй\s)|(?<=[иіїая]\sта\s))'
-                 r'(?:зміни|заміни|переклади|запусти)\s*(?:[.!;)…]|$)'
+                 r'(?:зміни|заміни|переклади|запусти)(?![^\W\d_])(?!\s+(?:їх|його|її|це|все|ці|ті|мені|нам)(?![^\W\d_]))'
                  r'|(?:(?<=[иіїая],\s)|(?<=[иіїая]\sі\s)|(?<=[иіїая]\sй\s)|(?<=[иіїая]\sта\s))'
                  r'(?:зміни|заміни|переклади|запусти)(?![^\W\d_])(?!\s+(?:їх|його|її|це|все|ці|ті|мені|нам)(?![^\W\d_]))'
                  r'(?:(?!\s(?:і|й|та)\s)[^.!?,;:()])*\s(?:і|й|та)\s+[^\W\d_])')
@@ -502,17 +597,23 @@ _UK_REQUEST_VERB = (r'(?:' + _UK_NOUN_ITEM + r'(?:перероб|змін|вип
 # будь ласка перероби.», «…, а зроби синім», «… - скороти його»), or «треба / потрібно / давай / хочу / можеш …»
 # («…, треба коротше», «…, хочу синій»). KNOWN LIMIT: a request with no mark before it or an infinitive one
 # («…, прибрати») is not seen — the same limit the Russian branch documents.
-_UK_SOFTENER = (r'(?:(?:будь\s+ласка|прошу|ну|а|але|і|й|тільки|просто|краще|зараз|тепер|давай|так\s+що)[,\s]+)'
+_UK_SOFTENER = (r'(?:(?:будь\s+ласка|прошу|ну|а|але|і|й|та|тільки|просто|краще|зараз|тепер|давай|так\s+що)[,\s]+)'
                 r'{0,2}')
-_UK_MODAL = r'(?:треба|потрібно|потрібен|потрібна|давай(?:те)?|хочу|можеш|можете|зробимо)(?![^\W\d_])'
-_UK_REQUEST = (r'(?:[,;:(]|\s[-–—]|\s(?:і|й|а|але)(?=\s))\s*' + _UK_SOFTENER +
+# «треба / потрібно (це) пам’ятати», «треба це враховувати / знати» ask to keep what was said, as in Russian (_RU_KEEP).
+_UK_KEEP = (r"(?!\s+(?:(?:буде|завжди)\s+)?(?:(?:(?:це|про\s+це)\s+)?(?:завжди\s+)?(?:пам['’ʼ]ятати|запам['’ʼ]ятати"
+            r"|мати\s+на\s+увазі)|це\s+(?:завжди\s+)?(?:враховувати|врахувати|знати))(?![^\W\d_])"
+            r'(?!\s+(?!(?:завжди|надалі|далі|потім|у\s+майбутньому|на\s+майбутнє)(?![^\W\d_]))[^\W\d_]))')
+_UK_NEED = r'(?:треба|потрібно|потрібен|потрібна)(?![^\W\d_])' + _UK_KEEP
+_UK_MODAL = r'(?:' + _UK_NEED + r'|(?:давай(?:те)?|хочу|можеш|можете|зробимо)(?![^\W\d_]))'
+# «та» joins a request as «і» does («Мені не подобається текст, та переклади його.»).
+_UK_REQUEST = (r'(?:[,;:(]|\s[-–—]|\s(?:і|й|та|а|але)(?=\s))\s*' + _UK_SOFTENER +
                r'(?:' + _UK_REQUEST_VERB + r'|' + _UK_MODAL + r')')
 # In a «коли»-clause or a habit, as in Russian: «треба / потрібно» asks only after a mark, «хочу» never, a verb from
 # the list and «можеш / давай» always.
 _UK_ASK = r'(?:давай(?:те)?|можеш|можете|зробимо)(?![^\W\d_])'
 _UK_REQUEST_IN_CLAUSE = (r'(?:(?:[,;:(]|\s[-–—])\s*' + _UK_SOFTENER +
-                         r'(?:' + _UK_REQUEST_VERB + r'|' + _UK_ASK + r'|(?:треба|потрібно|потрібен|потрібна)(?![^\W\d_]))'
-                         r'|\s(?:і|й|а|але)\s+' + _UK_SOFTENER + r'(?:' + _UK_REQUEST_VERB + r'|' + _UK_ASK + r'))')
+                         r'(?:' + _UK_REQUEST_VERB + r'|' + _UK_ASK + r'|' + _UK_NEED + r')'
+                         r'|\s(?:і|й|та|а|але)\s+' + _UK_SOFTENER + r'(?:' + _UK_REQUEST_VERB + r'|' + _UK_ASK + r'))')
 # A question without «?»: «чи», «або», «як вважаєш / думаєш» in the clause. KNOWN LIMIT: a real choice between two
 # («Мені подобається чай або кава.») is not stored either.
 _UK_NOT_ASKED = r'(?![^.!?]*?(?<![^\W\d_])(?:чи|або|як\s+(?:вважаєш|думаєш))(?![^\W\d_]))'
@@ -521,15 +622,19 @@ _UK_NOT_ASKED = r'(?![^.!?]*?(?<![^\W\d_])(?:чи|або|як\s+(?:вважає�
 # «коли»-clause with something in it; a bare «мені подобається, дякую» says nothing. A pointer object («мені
 # подобається це») is a reply, taken out by the Ukrainian branch of _RE_REACTION. A request after the object
 # («Мені не подобається заголовок, перероби його.») is excluded in the pattern itself (_UK_REQUEST). KNOWN LIMIT:
-# «мені подобається + noun» often judges the assistant's output («Мені подобається результат.») — it stays stored,
-# as a noun list would lose «Мені подобається темна тема» with it; «Мені подобається, як працює Vim.» is not
-# stored: after the comma only «коли» opens a preference. The perfective «сподобалося / сподобався» is a one-off
+# «мені подобається + noun» often judges the assistant's output («Мені подобається остаточний варіант.») — it stays
+# stored, as a noun list would lose «Мені подобається темна тема» with it (a bare «результат» is a reply); after the
+# comma «коли» opens a preference, and «як» one about how a thing works now (_UK_HOW_OWN). The perfective «сподобалося / сподобався» is a one-off
 # event, not a preference, and is not matched at all.
 _UK_MNE_EXTRACT = (
     re.compile(r'^' + _UK_LEAD + r'мені\s+(?:не\s+(?:дуже\s+)?|дуже\s+|найбільше\s+|найменше\s+|більше\s+|також\s+|теж\s+)?'
                r'(?:подоба(?:ється|ються|тися)|імпону(?:є|ють))' + _UK_NOT_ASKED +
                r'(?:(?![^?!]*?' + _UK_REQUEST + r')\s+(?=\S)' + _UK_NAMED + r'\S'
-               r'|(?![^?!]*?' + _UK_REQUEST_IN_CLAUSE + r')\s*,\s*коли\s+\S)', re.IGNORECASE),
+               r'|(?![^?!]*?' + _UK_REQUEST_IN_CLAUSE + r')\s*,\s*(?:коли\s+\S|' + _UK_HOW_OWN + r'))', re.IGNORECASE),
+    # A motto after the noun that names it, as in Russian: «Мені подобається підхід — запусти і забудь.».
+    re.compile(r'^' + _UK_LEAD + r'мені\s+(?:дуже\s+|найбільше\s+|більше\s+|також\s+|теж\s+)?'
+               r'(?:подоба(?:ється|ються|тися)|імпону(?:є|ють))' + _UK_NOT_ASKED +
+               r'\s+(?:підхід|принцип|девіз|гасло|мантра|філософія|формула|правило)\s*(?::|[-–—])\s*\S', re.IGNORECASE),
     # «мені зручніше …»: a comparative preference about the person. It names what is more convenient: a bare «Мені
     # зручніше.» answers the assistant's question, and «Мені так зручніше.» points at the assistant's turn — neither
     # is a fact to keep. A time word («Мені зручніше завтра о 15:00.») may make it a one-off scheduling — filtering
@@ -554,6 +659,13 @@ _UK_MNE_EXTRACT = (
 # start, a comma, colon, semicolon, dash, spaced hyphen, «…», bracket or quote; a lone hyphen is a boundary, never a
 # word, and each word has to end at a space, so a shorter cut of it fails at once and a clause is scanned once. No
 # possessive quantifier: hermes-dreaming runs a copy of the screen on Python 3.9 (test_holographic_v0172).
+# «чи» that opens a clause and goes on past it asks too: before a parenthesis («Скажи, чи, на твою думку, ми
+# вирішили …») or as «чи правда / справді …,» («Чи правда, що я завжди …»). «Чи то вранці, чи ввечері — я завжди …»,
+# «Не знаю, чи це важливо, але я …», «Не знаю, чи пам’ятаєш ти, що я …», «Не знаю, чи правда, але я …» keep the habit. Each clause start is read a
+# fixed number of characters.
+_UK_NOT_ASKED_CHI = (r'(?!.*?(?:^|[,;:—–(«"])\s*(?:(?:а|і|й|ну)\s+)?чи'
+                     r'(?:\s*,|\s+(?:правда|справді|точно|вірно|так)\s*,)\s*(?=\S)(?!(?:але|а|проте|зате)(?![^\W\d_]))'
+                     + _ASKED_CLAUSE.format(that='що', we='я|ми') + r')')
 _UK_SUBJECT = (r'(?:^|[,;:—–()…«»"]|\s-(?=\s))\s*'
                r'(?!(?:(?:а|і|й|ну)\s+)?чи(?![^\W\d_])(?!\s+не\s+(?!(?:я|ми)(?![^\W\d_]))))'
                r'(?:(?!-\s)[^\s,;:—–()…«»"]+\s+)*?(?<![^\W\d_])')
@@ -564,7 +676,7 @@ _UK_SUBJECT = (r'(?:^|[,;:—–()…«»"]|\s-(?=\s))\s*'
 # verbs, since «я люблю / обычно …» reads either.
 _ASKED_TO_DO = r'(?![^?!]*?(?:' + _RU_REQUEST_IN_CLAUSE + r'|' + _UK_REQUEST_IN_CLAUSE + r'))'
 _UK_HABIT_EXTRACT = (
-    re.compile(r'^(?>.*?' + _UK_SUBJECT + r'я\s+(?:волію|надаю\s+перевагу|віддаю\s+перевагу|завжди|ніколи'
+    re.compile(r'^' + _UK_NOT_ASKED_CHI + r'(?>.*?' + _UK_SUBJECT + r'я\s+(?:волію|надаю\s+перевагу|віддаю\s+перевагу|завжди|ніколи'
                r'|зазвичай|використовую|користуюся|користуюсь|обираю|вибираю))' + _ASKED_TO_DO + r'\s+\S',
                re.IGNORECASE),
     # Every gender and number, as «мой / моя / моё / мои любимый» in Russian; an adjective ending, so «улюбленець»
@@ -585,15 +697,24 @@ _UK_RULE = re.compile(r'^' + _UK_LEAD + r'(?:(?:наше|наші|головне
 # на море.». The day is looked for in the verb's own clause («Мы выбрали Postgres, релиз в пятницу.» stays) and only
 # after the verb: «Сегодня мы решили перейти на Go.», «Мы решили сегодня, что …» say when it was decided. «по субботам»
 # recurs, and «не + verb» with a day is a rule («Мы решили не деплоить в пятницу.»): both stay. The first decision of
-# the sentence is taken whole (an atomic group) and its clause read once. KNOWN LIMIT: «Мы решили завтра перейти на
-# Go.» is not stored.
-_ONE_DAY_AHEAD = (r"(?:(?=не\s)|(?![^?!,;:—–]*?(?<![^\W\d_])(?:сегодня|завтра|послезавтра|сьогодні|післязавтра"
+# the sentence is taken whole (an atomic group) and its clause read once. A switch with a day ahead of it is the
+# project's all the same: «Мы решили завтра перейти на Go.», «… перейти на Go в понедельник» — a verb of switching
+# («перейти», «мигрировать», «внедрить», «переїхати» …) in the clause keeps the decision, and so does «начать /
+# перестать / почати / перестати» + an infinitive, which starts or stops a habit («Мы решили завтра начать бегать.»).
+# With a noun «начать» is a one-off («Мы решили завтра начать встречу на час раньше.»), and «отказаться от …» is as
+# often one («… отказаться от десерта»). KNOWN LIMIT: a one-off told with a verb of switching («Мы решили в субботу
+# перейти в другой ресторан.») or with an infinitive («Мы решили сегодня начать готовить ужин в семь.») is stored.
+_CHANGE = (r'(?<![^\W\d_])(?:(?:перейти|переходить|переехать|мигрировать|переключиться|внедрить|переїхати|переходити'
+           r'|мігрувати|переключитися|переключитись|впровадити)(?![^\W\d_])'
+           r'|(?:начать|начинать|перестать|прекратить|почати|починати|перестати|припинити)\s+[^\W\d_]+'
+           r'(?:ть|ти|чь|ться|тись|тися|чься)(?![^\W\d_]))')
+_ONE_DAY_AHEAD = (r"(?:(?=не\s)|(?=[^?!,;:—–]*?" + _CHANGE + r")|(?![^?!,;:—–]*?(?<![^\W\d_])(?:сегодня|завтра|послезавтра|сьогодні|післязавтра"
                   r"|во?\s+(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)"
                   r"|[ув]\s+(?:понеділок|вівторок|середу|четвер|п['’ʼ]ятницю|суботу|неділю))(?![^\W\d_])(?!\s*,)))")
 _UK_DECISIONS = (
     # A past decision commits the project, as «мы решили …» does; a «давай + we-verb» proposal stays out (it is how
     # a person gives the assistant a task), as it is in Russian since #158. «проект» and «проєкт» are both written.
-    re.compile(r'^(?>.*?' + _UK_SUBJECT + r'ми\s+(?:вирішили|домовил(?:ися|ись)|вибрали|обрали|ухвалили)\s+(?=\S))'
+    re.compile(r'^' + _UK_NOT_ASKED_CHI + r'(?>.*?' + _UK_SUBJECT + r'ми\s+(?:вирішили|домовил(?:ися|ись)|вибрали|обрали|ухвалили)\s+(?=\S))'
                + _ONE_DAY_AHEAD, re.IGNORECASE),
     re.compile(r'(?:^|\s)(?:у|в)\s+про[еє]кті\s+(?:використовуємо|використовується|потрібен|потрібна|потрібно)\s+\S',
                re.IGNORECASE),
@@ -602,7 +723,8 @@ _UK_DECISIONS = (
 _UK_EXTRACT = _UK_PREFERENCES + _UK_DECISIONS
 # A message that opens by handing the assistant a text to translate, rewrite, fix or check, then a colon, carries that
 # text, not the person's own statements: «Переведи, пожалуйста: я обычно работаю утром.», «Переклади англійською:» and
-# the text on the lines after it. The text runs to the end of the colon's line, or, when the colon ends its line, to
+# the text on the lines after it; retelling, summing up and proofreading work on a text too («Перескажи: …»,
+# «Резюмируй: …», «Подытожь: …», «Обобщи: …», «Вычитай: …», «Перекажи: …», «Підсумуй: …», «Узагальни: …»). The text runs to the end of the colon's line, or, when the colon ends its line, to
 # the end of the message; that much is passed over (_extract). The colon is followed by a space or the end of a line —
 # not «https://» or «10:30» — and a dot inside a token before it («README.md») is no sentence end. Only verbs that
 # work on a text: «Запомни: …», «Сохрани: …», «Напиши себе: …» hand over the person's own words, and are read as
@@ -610,9 +732,9 @@ _UK_EXTRACT = _UK_PREFERENCES + _UK_DECISIONS
 _RE_MATERIAL = re.compile(
     r'\s*(?:[-–—•*]\s*)?(?:(?:пожалуйста|будь\s+ласка|плиз|ну|а|и|і|ещё|ще)[,\s]+){0,2}'
     r'(?:(?:перевед|перепиш|исправ|провер|сократ|перефразиру|переформулиру|отредактиру|улучш|поправ|подправ'
-    r'|оформ|передела|доработа)(?:и|ь|й)(?:те)?'
-    r'|(?:переклад|перепиш|скорот|оформ|перероб)(?:и|іть)|(?:виправ|перевір|покращ|поправ|підправ)(?:те)?'
-    r'|(?:перефразу|переформулю|відредагу|доопрацю)(?:й|йте))(?![^\W\d_])(?:[^:.!?\n]|\.(?=\S)){0,60}:(?=\s|$)',
+    r'|оформ|передела|доработа|перескаж|резюмиру|вычита|подытож|суммиру|обобщ)(?:и|ь|й)(?:те)?'
+    r'|(?:переклад|перепиш|скорот|оформ|перероб|перекаж|узагальн)(?:и|іть)|(?:виправ|перевір|покращ|поправ|підправ)(?:те)?'
+    r'|(?:перефразу|переформулю|відредагу|доопрацю|підсуму|вичита)(?:й|йте))(?![^\W\d_])(?:[^:.!?\n]|\.(?=\S)){0,60}:(?=\s|$)',
     re.IGNORECASE)
 
 _EXTRACT_CATEGORIES = (
@@ -624,7 +746,7 @@ _EXTRACT_CATEGORIES = (
     ([re.compile(r'\bI\s+(?:prefer|like|love|use)\s+\S', re.IGNORECASE),
       re.compile(r'\bmy\s+(?:favorite|favourite|preferred|default)\s+\w+\s+is\s+\S', re.IGNORECASE),
       re.compile(r'\bI\s+(?:always|never|usually)\s+\S', re.IGNORECASE),
-      re.compile(r'^(?>.*?(?<!\S)я\s+(?:предпочитаю|люблю|использую|пользуюсь|обычно|всегда|никогда|не\s+ем'
+      re.compile(r'^' + _RU_NOT_ASKED_LI + r'(?>.*?(?<!\S)' + _RU_LI_SUBJECT + r'я\s+(?:предпочитаю|люблю|использую|пользуюсь|обычно|всегда|никогда|не\s+ем'
                  r'|не\s+пью))' + _ASKED_TO_DO + r'\s+\S', re.IGNORECASE),
       # an adjective ending, so «любимец» (a pet) is not a favourite, as in Ukrainian
       re.compile(r'(?:^|\s)мо(?:й|я|е|ё|и)\s+любим(?:ый|ая|ое|ые|ого|ую|ой|ом|ым|ых|ыми|ому)(?![^\W\d_])\s+\S',
@@ -644,7 +766,7 @@ _EXTRACT_CATEGORIES = (
      "user_pref"),
     ([re.compile(r'\bwe\s+(?:decided|agreed|chose)\s+\S', re.IGNORECASE),
       re.compile(r'\bthe\s+project\s+(?:uses|needs|requires)\s+\S', re.IGNORECASE),
-      re.compile(r'^(?>.*?(?<!\S)мы\s+(?:решили|договорились|выбрали)\s+(?=\S))' + _ONE_DAY_AHEAD, re.IGNORECASE),
+      re.compile(r'^' + _RU_NOT_ASKED_LI + r'(?>.*?(?<!\S)' + _RU_LI_SUBJECT + r'мы\s+(?:решили|договорились|выбрали)\s+(?=\S))' + _ONE_DAY_AHEAD, re.IGNORECASE),
       re.compile(r'(?:^|\s)в\s+проекте\s+(?:используем|используется|нужен|нужна|нужно)\s+\S', re.IGNORECASE),
       *_UK_DECISIONS,
       # A «давай + we-verb» proposal was taken out of this PR (review of #158, as «хочу» was in 0.17.6): it is how a
@@ -709,30 +831,20 @@ _WORD = r"[^\W\d_]+(?:['’][^\W\d_]+)*"  # a word, its apostrophe as Ukrainian 
 # + я / мы / мне …», where the person's own sentence starts («… и я всегда использую тёмную тему.»).
 _TAIL = (r'(?:\s+(?!(?:и|і|й|а|но|але|та)\s+(?:я|мы|ми|мне|мені|нам)(?![^\W\d_]))' + _WORD + r'){0,8}')
 # What the assistant proposed, by «ты / ви» as the doer: a passive participle next to «тобой / тобою / вами»
-# («предложенный тобой вариант», «тобою запропонований варіант»). «Мне нравится работать с тобой.», «… пользоваться
+# («предложенный тобой вариант», «тобою запропонований варіант»), and after the comma of an option's noun («вариант,
+# сделанный вами», «вариант, вами сделанный»); «Мне нравится чай, заваренный тобой в чайнике, а не в кружке.» stays. «Мне нравится работать с тобой.», «… пользоваться
 # тобой для проверки текстов.» are the person's own liking and stay.
 _PARTICIPLE = r'[^\W\d_]+(?:нн|н|т)(?:ый|ая|ое|ые|ую|ого|ой|ом|ым|ых|ий|а|е|і|у|ої|ому|им|их)(?![^\W\d_])'
-_BY_YOU = (r'(?:(?:' + _WORD + r'\s+)?' + _PARTICIPLE + r'\s+(?:тобой|тобою|вами)(?![^\W\d_])'
-           r'|(?:тобой|тобою|вами)\s+' + _PARTICIPLE + r')' + _TAIL)
+_MADE_BY_YOU = (r'(?:(?:' + _WORD + r'\s+)?' + _PARTICIPLE + r'\s+(?:тобой|тобою|вами)(?![^\W\d_])'
+                r'|(?:тобой|тобою|вами)\s+' + _PARTICIPLE + r')')
+_BY_YOU = (r'(?:' + _MADE_BY_YOU + r'|(?:' + _WORD + r'\s+)?(?:' + _RU_OPTION + r'|' + _UK_OPTION + r')\s*,\s*'
+           + _MADE_BY_YOU + r')' + _TAIL)
 # An ordinal is the assistant's option alone («второй», «первая и третья») or with an option's noun, an adjective
 # allowed before it («второй вариант», «во втором абзаце», «третий короткий заголовок»), or a date with a month («Мені
 # зручніше третього травня.»); with any other noun it names a thing of the person's own («Мне нравится первый снег.»,
 # «вторая половина дня»). The noun by stem and case ending.
 _MONTH = (r'(?:января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря|січня|лютого'
           r'|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня)(?![^\W\d_])')
-# The list is closed: a noun the assistant offered that is not in it («второй абзац» is, «вторая ария» is not) is
-# stored, as «первый снег» is — a known limit. «цвет» only as colours: «первые весенние цветы» are flowers.
-_RU_OPTION = (r'(?:(?:вариант|верси|пункт|текст|абзац|ответ|заголовок|заголовк|пример|иде|предложени|способ|подход'
-              r'|формат|дизайн|макет|слайд|экран|логотип|названи|тезис|блок|раздел|строк|строчк|фраз|слоган|картинк'
-              r'|изображени|рисунок|рисунк|фото|кнопк|ссылк|список|списк|шаблон|черновик|редакци|концовк|шрифт'
-              r'|оттенок|оттенк|схем|график|план|решени|сценари|промпт|промт|код|скрипт|функци|метод|пост|сообщени'
-              r'|комментари|перевод|цитат|опци|кусок|куск|кусочек|кусочк|формулировк|формулировок|описани|письм'
-              r'|писем|обложк|обложек|стать|статей|таблиц|трек|видео|отел|гостиниц|ресторан|квартир|маршрут'
-              r'|иллюстраци|песн|песен|глав|сцен|кадр|эскиз|набросок|наброск)'
-              r'(?:|а|я|у|ю|о|ом|ем|ой|ей|ою|е|ы|и|ов|ев|ам|ям|ами|ями|ах|ях|й|ь)'
-              r'|цвет(?:|а|у|ом|е|ов|ам|ами|ах))(?![^\W\d_])')
-_RU_ORDINAL = (r'(?:во?\s+)?(?:перв|втор|трет|четв[её]рт|пят|шест|последн|предыдущ|нижн|верхн|средн)'
-               r'(?:ый|ий|ой|ая|яя|ое|ее|ые|ие|ую|юю|ого|его|ом|ем|ым|им|ья|ье|ьи|ью|ьего|ьем)(?![^\W\d_])')
 _RU_POSSESSIVE = r'(?:тво(?:й|я|[её]|и|ю|его|ей|ем|им|ими|их)|ваш(?:а|е|и|у|его|ей|ем|им|ими|их)?)(?![^\W\d_])'
 _RU_POINTER = (r'(?:вс[её]\s+(?:варианты|версии|идеи|три|два|четыре)|(?:вариант|верси[яю]|номер)\s*№?\s*'
                r'(?:\d+|[^\W\d_]|один|два|три|четыре|пять)(?![^\W\d_])'
@@ -751,7 +863,8 @@ _RU_POINTER = (r'(?:вс[её]\s+(?:варианты|версии|идеи|тр�
                r'|' + _RU_ORDINAL + r'(?:\s+и\s+' + _RU_ORDINAL + r')?'
                r'(?:(?:\s+[^\W\d_]+)?\s+' + _RU_OPTION + r'|\s+' + _MONTH + r')?'
                r'|' + _RU_POSSESSIVE + r'(?:\s+(?!стил)[^\W\d_]+){0,2}'
-               r'|(?:то\s+что|как)\s+[^\W\d_]+(?:\s+[^\W\d_]+)*)')
+               r'|(?:результат(?:ы)?|итог(?:и)?)(?!\s*,?\s*а\s+не(?![^\W\d_]))'
+               r'|(?:то\s+что|(?!' + _RU_HOW_OWN + r')как)\s+[^\W\d_]+(?:\s+[^\W\d_]+)*)')
 # Ukrainian replies, as the Russian ones: «мені подобається цей варіант», «мені зручніше так», a bare «мені
 # подобається, дякую». The degree words close the clause as the Russian ones do, and a text smiley closes it as an
 # emoji does.
@@ -761,46 +874,49 @@ _UK_REACTION_END = (r'(?:\s+(?:більше|дуже|набагато|значн
 # A Ukrainian word: the apostrophe comes as ’, ' or ʼ (U+02BC), and only ʼ is a word character to Python, so «інтерв’ю»
 # with either of the other two is read as one word too.
 _UK_WORD = r"[^\W\d_]+(?:['’][^\W\d_]+)*"
-# An ordinal by stem and ending (any gender and case; «третій», «останній» take the soft endings), and a noun that
-# only starts like one («п’ятниця») is not one. With a noun it is a reply only when the noun is an option's, as in
-# Russian (_RU_OPTION): «Мені подобається перший сніг.» names a thing.
-_UK_OPTION = (r"(?:варіант|версі|пункт|текст|абзац|відповід|заголовок|заголовк|приклад|іде|пропозиці|спосіб|способ"
-              r'|підхід|підход|формат|дизайн|макет|слайд|екран|логотип|назв|тез|блок|розділ|рядок|рядк|фраз|слоган'
-              r'|картинк|зображенн|малюнок|малюнк|фото|кнопк|посиланн|список|списк|шаблон|чернетк|редакці|кінцівк'
-              r'|колір|кольор|шрифт|відтінок|відтінк|схем|графік|план|рішенн|сценарі|промпт|код|скрипт|функці|метод'
-              r'|пост|повідомленн|коментар|переклад|цитат|опці|шматок|шматк|формулюванн|формулювань|опис|лист'
-              r'|обкладинк|обкладинок|статт|статей|таблиц|трек|відео|готел|ресторан|квартир|маршрут|ілюстраці|пісн'
-              r'|пісень|сцен|кадр|ескіз|рішень|зображень|посилань|повідомлень|картинок|кнопок|чернеток'
-              # the locative with «ц» for «к»: «у другому блоці», «в другій чернетці»
-              r'|блоц|картинц|кнопц|чернетц|кінцівц|обкладинц|цитатц)'
-              r'(?:|а|я|у|ю|ом|ем|ої|ей|ою|ею|е|є|и|і|ї|ів|їв|ам|ям|ами|ями|ах|ях|й|ь|ові|еві|єм|єю|ям)(?![^\W\d_])')
-_UK_ORDINAL = (r"(?:перш|друг|трет|четверт|п['’ʼ]ят|шост|сьом|восьм|дев['’ʼ]ят|десят|останн|попередн"
-               r'|нижн|верхн|середн)(?:ий|ій|ого|ього|ому|ьому|им|ім|а|я|ої|ьої|у|ю|е|є|і|их|іх)(?![^\W\d_])')
+# With a noun an ordinal is a reply only when the noun is an option's, as in Russian (_RU_OPTION): «Мені подобається
+# перший сніг.» names a thing.
 # What a Ukrainian reply points at, as the Russian ones: a demonstrative with or without its noun («цей», «той
 # варіант», «ось це»), «те, що …» / «як вийшло», «таке», «так», an ordinal or two («перший і третій», «у другому
 # варіанті»), the assistant's possessive («твій текст» — «стиль» is NOT among them: «Мені подобається твій стиль.» is
 # a lasting preference and stays), an option by number or letter, «все / всі варіанти / обидва», «ідея», a pronoun,
 # a reply word, or a request verb right after the verb («Мені подобається продовжуй»). «все, що …» opens a lasting
 # preference («Мені подобається все, що пов’язано з Rust.») and is not a reply.
-_UK_POINTER = (r'(?:все(?!\s*,\s*що)|(?:всі|усі)\s+(?:варіанти|версії|ідеї|три|два|чотири)'
-               r'|(?:обидва|обидві)(?:\s+' + _UK_WORD + r')?'
-               r'|(?:варіант|версія|номер)\s*(?:№\s*)?(?:\d+|[^\W\d_])(?![^\W\d_])'
-               r'|\d+(?:-?(?:й|а|е|є|я|у|ю|ий|ій|га|ге|го|гу|ма|ме|му|та|те|ту|тя|тє|тю|ша|ше|шу))?\s+(?:варіант|версія|версію|пункт)[^\W\d_]*'
-               r'|це|оце|ось\s+це|ось\s+так|таке|так|так\s+і\s+треба|що\s+вийшло|в\s+цілому|загалом'
-               r'|ідея(?:\s+з\s+' + _UK_WORD + r')?'
-               r'|(?:те\s+що|як)\s+' + _UK_WORD + r'(?:\s+' + _UK_WORD + r')*'
-               r'|(?:цей|ця|це|ці|той|та|те|ті|оцей|оця|оце|оці|отой|ота|оте|оті|таке)'
-               r'(?:(?:\s+' + _UK_WORD + r')?\s+' + _UK_OPTION + _TAIL + r'|(?:\s+' + _UK_WORD + r')?)'
-               r'|(?:такий|така|такі)'
-               r'(?:(?:\s+' + _UK_WORD + r')?\s+' + _UK_OPTION + _TAIL + r'|(?:\s+' + _UK_WORD + r')?(?!' + _RELATIVE + r'))'
-               r'|' + _BY_YOU +
-               r'|(?:(?:у|в)\s+)?' + _UK_ORDINAL + r'(?:\s+(?:і|й|та)\s+' + _UK_ORDINAL + r')?'
-               r'(?:(?:\s+' + _UK_WORD + r')?\s+' + _UK_OPTION + r'|\s+' + _MONTH + r')?'
-               r'|(?:твій|твоя|твоє|твої|твого|твоєму|твоїм|твоїх|ваш|ваша|ваше|ваші|вашого|вашому|вашим|ваших)'
-               r'(?:\s+(?!стил)' + _UK_WORD + r'){0,2}'
-               r'|(?:дякую|спасибі|супер|норм|нормально|клас|класно|чудово|круто|топ|ок|окей|лол|ахах\w*'
-               r'|він|вона|воно|вони)(?![^\W\d_])'
-               r'|(?:' + _UK_REQUEST_VERB + r'|давай)(?:\s+' + _UK_WORD + r')*)')
+
+
+def _uk_pointer(rest: str) -> str:
+    """The Ukrainian reply pointer, with *rest* as the words a reply may run on with after «як …», «давай» or a
+    request verb: any number where the pattern opens the sentence, 30 after «я обираю», which is read anywhere in it
+    (_UK_CHOICE_POINTER)."""
+    return (r'(?:все(?!\s*,\s*що)|(?:всі|усі)\s+(?:варіанти|версії|ідеї|три|два|чотири)'
+            r'|(?:обидва|обидві)(?:\s+' + _UK_WORD + r')?'
+            r'|(?:варіант|версія|номер)\s*(?:№\s*)?(?:\d+|[^\W\d_])(?![^\W\d_])'
+            r'|\d+(?:-?(?:й|а|е|є|я|у|ю|ий|ій|га|ге|го|гу|ма|ме|му|та|те|ту|тя|тє|тю|ша|ше|шу))?\s+(?:варіант|версія|версію|пункт)[^\W\d_]*'
+            r'|це|оце|ось\s+це|ось\s+так|таке|так|так\s+і\s+треба|що\s+вийшло|в\s+цілому|загалом'
+            r'|ідея(?:\s+з\s+' + _UK_WORD + r')?'
+            r'|(?:результат(?:и)?|підсумок|підсумки)(?!\s*,?\s*(?:а|але)\s+не(?![^\W\d_]))'
+            r'|(?:те\s+що|(?!' + _UK_HOW_OWN + r')як)\s+' + _UK_WORD + rest +
+            r'|(?:цей|ця|це|ці|той|та|те|ті|оцей|оця|оце|оці|отой|ота|оте|оті|таке)'
+            r'(?:(?:\s+' + _UK_WORD + r')?\s+' + _UK_OPTION + _TAIL + r'|(?:\s+' + _UK_WORD + r')?)'
+            r'|(?:такий|така|такі)'
+            r'(?:(?:\s+' + _UK_WORD + r')?\s+' + _UK_OPTION + _TAIL + r'|(?:\s+' + _UK_WORD + r')?(?!' + _RELATIVE + r'))'
+            r'|' + _BY_YOU +
+            r'|(?:(?:у|в)\s+)?' + _UK_ORDINAL + r'(?:\s+(?:і|й|та)\s+' + _UK_ORDINAL + r')?'
+            r'(?:(?:\s+' + _UK_WORD + r')?\s+' + _UK_OPTION + r'|\s+' + _MONTH + r')?'
+            r'|(?:твій|твоя|твоє|твої|твого|твоєму|твоїм|твоїх|ваш|ваша|ваше|ваші|вашого|вашому|вашим|ваших)'
+            r'(?:\s+(?!стил)' + _UK_WORD + r'){0,2}'
+            r'|(?:дякую|спасибі|супер|норм|нормально|клас|класно|чудово|круто|топ|ок|окей|лол|ахах\w*'
+            r'|він|вона|воно|вони)(?![^\W\d_])'
+            r'|(?:' + _UK_REQUEST_VERB + r'|давай)' + rest + r')')
+
+
+_UK_POINTER = _uk_pointer(r'(?:\s+' + _UK_WORD + r')*')
+# After «я обираю» the pointer is read wherever the words stand, and with no bound «я обираю як працює» × n + «#» read
+# the rest of the line from each «як» (0.5 s at 10,000 characters in 0.52.1). A choice with more than 30
+# words after «як» is a reply all the same: its first 31 words are taken (_UK_LONG_CHOICE), short of «і я / і ми …».
+_UK_CHOICE_POINTER = _uk_pointer(r'(?:\s+' + _UK_WORD + r'){0,30}')
+_UK_LONG_CHOICE = (r'(?:те\s+що|(?!' + _UK_HOW_OWN + r')як|' + _UK_REQUEST_VERB + r'|давай)'
+                   r'(?:\s+(?!(?:і|й|а|але|та)\s+(?:я|ми|мені|нам)(?![^\W\d_]))' + _UK_WORD + r'){31}')
 # A day after «найкраще / краще за все» makes it a one-off («Мені найкраще завтра після обіду.»), as «лучше всего
 # завтра» does in Russian; after the day only the time of it («о сьомій вечора», «після обіду», «о 15:00»). Another
 # word there is the person's own sentence: «Мені найкраще в середу працюється з дому.»
@@ -831,7 +947,7 @@ _RE_REACTION = re.compile(
     # preference, not a reply (the lookahead keeps it out; the comma branch of the extract pattern stores the whole
     # clause). Russian degree words after the object («больше», «очень») close the clause (_RU_REACTION_END).
     r'|^' + _RU_LEAD + r'мне\s+'
-    r'(?:(?:не\s+(?:очень\s+)?|очень\s+|больше\s+|тоже\s+)?нрав(?:ится|ятся|иться)(?!\s*,\s*когда\b)'
+    r'(?:(?:не\s+(?:очень\s+)?|очень\s+|больше\s+|тоже\s+)?нрав(?:ится|ятся|иться)(?!\s*,\s*(?:когда\b|' + _RU_HOW_OWN + r'))'
     r'(?:\s+' + _RU_POINTER + r')?'
     r'|(?:так\s+|ведь\s+|тоже\s+)?(?:удобн(?:ее|ей)|лучше)\s+' + _RU_POINTER +
     # «лучше всего» + a choice or a day: «Мне лучше всего подходит второй вариант.», «… завтра после обеда» (round 3)
@@ -845,7 +961,7 @@ _RE_REACTION = re.compile(
     # of the extract pattern stores the whole clause).
     r'|^' + _UK_LEAD + r'мені\s+'
     r'(?:(?:не\s+(?:дуже\s+)?|дуже\s+|найбільше\s+|найменше\s+|більше\s+|також\s+|теж\s+)?'
-    r'(?:подоба(?:ється|ються)|імпону(?:є|ють))(?!\s*,\s*коли\b)'
+    r'(?:подоба(?:ється|ються)|імпону(?:є|ють))(?!\s*,\s*(?:коли\b|' + _UK_HOW_OWN + r'))'
     r'(?:\s+(?=\S)' + _UK_POINTER + r')?'
     r'|(?:так\s+|же\s+|теж\s+)?(?:зручніше|найкраще|краще\s+за\s+все|краще)(?:\s+(?:підходить|підійде))?'
     r'\s+(?=\S)' + _UK_POINTER +
@@ -854,8 +970,8 @@ _RE_REACTION = re.compile(
     # «я обираю / вибираю» + the assistant's option is a choice, not a habit («Я обираю другий варіант.», «Я вибираю
     # його.»); «я використовую / користуюсь / волію» only with a bare pronoun («Я користуюсь цим.»), as «я использую
     # это» in Russian — «Я використовую останню версію.» is a habit.
-    r'|(?:^|[\s—–-])я\s+(?:теж\s+|також\s+)?(?:обираю|вибираю)\s+(?=\S)(?:' + _UK_POINTER + r'|його|її|їх)'
-    + _UK_REACTION_END +
+    r'|(?:^|[\s—–-])я\s+(?:теж\s+|також\s+)?(?:обираю|вибираю)\s+(?=\S)'
+    r'(?:(?:' + _UK_CHOICE_POINTER + r'|його|її|їх)' + _UK_REACTION_END + r'|' + _UK_LONG_CHOICE + r')' +
     r'|(?:^|[\s—–-])я\s+(?:теж\s+|також\s+)?(?:використовую|користуюсь|користуюся|волію)\s+'
     r'(?:це|цим|його|її|їх|ним|нею|ними|так)' + _UK_REACTION_END +
     # French: any run of adverbs ("je n'aime pas du tout ça", "j'aime aussi cette proposition"), then "ça / cela /
@@ -929,6 +1045,9 @@ def _person_speech(content: str) -> str:
 
 
 _REACTION_PASSES = 64  # replies taken out one after another in one sentence (_reaction)
+# A run of spaces is read as one (_auto_extract_facts): the patterns look back one space at a time («книги, переклади»
+# in _UK_NOUN_ITEM), so «книги,  переклади» with a typo's second space read as the request.
+_RE_SPACE_RUN = re.compile(r'[^\S\n]{2,}')
 
 
 def _reaction(sentence: str) -> bool:
@@ -4625,11 +4744,12 @@ class HolographicMemoryProvider(MemoryProvider):
                     continue  # the text runs to the end, or starts on the next line: all of it
                 content = content[line_end:]
             for sentence in (m.group(0).strip() for m in _RE_SENTENCE.finditer(content)):
+                said = _RE_SPACE_RUN.sub(" ", sentence)  # read with one space; stored as written
                 if len(sentence) < _extract_floor(sentence) or len(sentence) > _EXTRACT_MAX_CHARS \
-                        or _write_problem(sentence, person=True) or _RE_QUESTION.search(sentence) or _reaction(sentence):
+                        or _write_problem(sentence, person=True) or _RE_QUESTION.search(sentence) or _reaction(said):
                     continue
                 for patterns, category in _EXTRACT_CATEGORIES:
-                    if any(p.search(sentence) for p in patterns):
+                    if any(p.search(said) for p in patterns):
                         text = f"{name}: {sentence}" if name else sentence
                         try:
                             # the bare sentence too: a fact stored or forgotten before names went in (0.39.1)

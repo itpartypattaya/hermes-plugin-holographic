@@ -422,3 +422,54 @@ def test_ukrainian_known_limit_sentence_is_not_stored(provider, sentence):
 def test_ukrainian_text_handed_over_to_translate_is_not_stored(provider, content):
     provider.on_session_end([{"role": "user", "content": content}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# Review of the known-limits fix (Codex, Fable), as in Russian.
+@pytest.mark.parametrize("sentence,category", [
+    ("Я користуюсь айфоном, але хочу перейти на андроїд.", "user_pref"),
+    ("Ми вирішили перевіряти схему на вихідних даних пайплайна.", "project"),
+    ("Мені подобається користуватися тобою для перевірки текстів.", "user_pref"),
+    ("Мені подобається цей варіант оформлення і я завжди використовую темну тему.", "user_pref"),
+])
+def test_ukrainian_review_of_the_limits_fix_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Мені подобається, коли все працює й давай залишимо цей заголовок.",
+    # A request with its object: «переклади перший абзац» after a singular noun is the verb.
+    "Мені не подобається текст, переклади перший абзац і заголовок.",
+    "Мені найкраще завтра ближче до вечора.",
+    "Мені подобається такий варіант, який ти запропонував першим.",
+    # The locative with «ц» and the genitive plural of an option's noun.
+    "Мені подобається у другому блоці.",
+    "Мені зручніше в другій чернетці.",
+    "Мені подобається друга обкладинка.",
+    "Мені подобаються ці п’ять зображень для обкладинки.",
+])
+def test_ukrainian_review_of_the_limits_fix_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content,stored", [
+    ("Перевір https://example.com/page. До речі, я волію короткі відповіді.", ["До речі, я волію короткі відповіді."]),
+    ("Переклади для README.md: Я зазвичай працюю зранку.", []),
+])
+def test_ukrainian_text_handed_over_is_told_from_an_address(provider, content, stored):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert [fact["content"] for fact in provider._store.list_facts(limit=10)] == stored
+
+
+def test_ukrainian_choice_with_degree_words_stays_linear():
+    """Codex: «Я обираю цей варіант » × n + «більше » × n made one _reaction search quadratic once an option's noun
+    took any number of words after it; 2 s at n = 256 against 2 ms before."""
+    import time
+
+    from hermes_plugin_holographic import _reaction
+    text = "Я обираю цей варіант " * 256 + "більше " * 256 + "#"
+    start = time.perf_counter()
+    _reaction(text)
+    assert time.perf_counter() - start < 0.2

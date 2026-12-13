@@ -289,3 +289,61 @@ def test_russian_text_handed_over_to_translate_is_not_stored(provider, content):
     statements: «я обычно работаю утром» there is what to translate."""
     provider.on_session_end([{"role": "user", "content": content}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# Review of the known-limits fix (Codex, Fable): what the first version of it lost or stored wrongly.
+@pytest.mark.parametrize("sentence,category", [
+    # «хочу» is the person's own intent, and a request is looked for only after the habit.
+    ("Я пользуюсь айфоном, но хочу перейти на андроид.", "user_pref"),
+    ("Я люблю кофе, но хочу пить его меньше.", "user_pref"),
+    ("Кстати, хочу сказать, что я не ем мясо.", "user_pref"),
+    ("Слушай, давай так: я предпочитаю короткие ответы.", "user_pref"),
+    # A rule with a weekday, a day in another clause, a day naming when it was decided, «выходные данные».
+    ("Мы решили не деплоить в пятницу.", "project"),
+    ("Мы выбрали Postgres, релиз в пятницу.", "project"),
+    ("Мы решили сегодня, что переходим на Go.", "project"),
+    ("Мы решили проверять схему на выходных данных пайплайна.", "project"),
+    # «цветы» are flowers, not the colours on offer; «тобой» without a participle is not what the assistant proposed.
+    ("Мне нравятся первые весенние цветы.", "user_pref"),
+    ("Мне нравится пользоваться тобой для проверки текстов.", "user_pref"),
+    # A reply's tail stops before the person's own «и я …».
+    ("Мне нравится этот вариант оформления и я всегда использую тёмную тему.", "user_pref"),
+])
+def test_russian_review_of_the_limits_fix_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # «можешь» after «и» in a «когда»-clause still asks.
+    "Мне нравится, когда всё работает и можешь уже выкатывать.",
+    # The time of a day said in words.
+    "Мне лучше всего завтра ближе к вечеру.",
+    "Мне лучше всего завтра после работы.",
+    # The assistant's option with a relative clause about it.
+    "Мне нравится такой вариант, который ты предложил первым.",
+    # More of the nouns the assistant offers.
+    "Мне нравится вторая формулировка.",
+    "Мне больше нравится первое письмо.",
+    "Мне нравится первая иллюстрация.",
+    "Мне удобнее в первой таблице.",
+])
+def test_russian_review_of_the_limits_fix_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content,stored", [
+    # A colon of an address or a time is no text handed over; the person's own sentence after it is kept.
+    ("Проверь https://example.com/page. Кстати, я предпочитаю короткие ответы.",
+     ["Кстати, я предпочитаю короткие ответы."]),
+    ("Проверь почту в 10:30. Я обычно работаю утром.", ["Я обычно работаю утром."]),
+    # «Напиши себе: …» hands over the person's own words.
+    ("Напиши себе: я предпочитаю короткие ответы.", ["Напиши себе: я предпочитаю короткие ответы."]),
+    # A dot inside a file name is not the end of the lead.
+    ("Переведи для README.md: Я обычно работаю утром.", []),
+])
+def test_russian_text_handed_over_is_told_from_an_address_or_a_time(provider, content, stored):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert [fact["content"] for fact in provider._store.list_facts(limit=10)] == stored

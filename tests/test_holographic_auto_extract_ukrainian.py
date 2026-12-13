@@ -588,6 +588,17 @@ def test_ukrainian_remaining_limit_sentence_is_not_stored(provider, sentence):
     assert provider._store.list_facts(limit=10) == []
 
 
+# Review of PR #228 by the Codex bot, as in Russian.
+@pytest.mark.parametrize("content,stored", [
+    ("Не знаю, чи правда, що сервер оновили, але ми вирішили перейти на Go.",
+     [("Не знаю, чи правда, що сервер оновили, але ми вирішили перейти на Go.", "project")]),
+    ("Мені не подобається код, треба запам’ятати новий формат відповіді.", []),
+])
+def test_ukrainian_pr_review_sentence(provider, content, stored):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert [(f["content"], f["category"]) for f in provider._store.list_facts(limit=10)] == stored
+
+
 def test_ukrainian_choice_with_a_how_clause_stays_linear():
     """«я обираю як працює» × n + «#»: the reply's words after «як» had no bound, so each «як» read the rest of the
     line (0.6 s at n = 512 in 0.52.1, 1.4 s with the first «як»-clause check); both are read in steps of fixed size."""

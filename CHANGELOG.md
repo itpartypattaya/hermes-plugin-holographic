@@ -17,8 +17,9 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
     вами.», «… вариант, вами сделанный», «Мені подобається варіант, зроблений вами.»; «Мне нравится чай, заваренный
     тобой в чайнике, а не в кружке.» stays a preference.
   - «нужно (это) помнить», «нужно это учитывать / знать», «треба (це) пам’ятати» ask to keep what was said, not to do
-    something: «Я всегда пью кофе, нужно это помнить.» is stored. With an object of their own «учитывать / учесть /
-    знать» are an instruction («Мне не нравится код, надо учитывать регистр.»), and «нужно» with another verb asks.
+    something: «Я всегда пью кофе, нужно это помнить.» is stored. With an object of their own, before or after the
+    verb, they are an instruction («Мне не нравится код, надо учитывать регистр.», «… нужно запомнить новый формат
+    ответа.»), and «нужно» with another verb asks.
   - A bare «результат / итог(и) / підсумок / підсумки» judges the assistant's output and is a reply: «Мне нравится
     результат.», «Мені подобається результат.» are not stored; «Мне нравится результат тренировок.» and «Мне нравится
     результат, а не процесс.» are.
@@ -33,9 +34,10 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
   - A habit or decision asked about is a question: «ли» right before its subject («Скажи, действительно ли мы решили
     …») or «правда / верно / неужели … ли,» («Правда ли, что мы решили …», «Скажи, правда ли, на твой взгляд, мы
     решили …»); «чи» opening a clause before a parenthesis or as «чи правда / справді,» («Скажи, чи, на твою думку, ми
-    вирішили …», «Чи правда, що ми вирішили …»). «ли / чи» about something else keeps it: «Не знаю, помнишь ли ты, что
-    я никогда не ем мясо.», «Вряд ли я передумаю: я всегда использую Vim.», «Не знаю, правда ли, но я всегда …», «Не
-    пам’ятаю, чи казали, що …, але ми вирішили …».
+    вирішили …», «Чи правда, що ми вирішили …»), when the habit or decision is in the clause asked about. «ли / чи»
+    about something else keeps it: «Не знаю, помнишь ли ты, что я никогда не ем мясо.», «Вряд ли я передумаю: я всегда
+    использую Vim.», «Не знаю, правда ли, но я всегда …», «Не знаю, правда ли, что сервер обновили, но мы решили …»,
+    «Не пам’ятаю, чи казали, що …, але ми вирішили …».
   - «та» joins a request as «і» does: «Мені не подобається текст, та переклади його.» is not stored; the last item of a
     list after «і / й / та» may have words after it («Мені подобаються оповідання та переклади з польської.»).
   - A text handed over to retell, sum up or proofread is passed over as one to translate: «Перескажи: …», «Резюмируй:

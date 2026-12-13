@@ -492,3 +492,16 @@ def test_russian_remaining_limit_sentence_is_stored(provider, sentence, category
 def test_russian_remaining_limit_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# Review of PR #228 by the Codex bot: a question about another clause, a remember-verb with an object of its own.
+@pytest.mark.parametrize("content,stored", [
+    ("Не знаю, правда ли, что сервер обновили, но мы решили перейти на Go.",
+     [("Не знаю, правда ли, что сервер обновили, но мы решили перейти на Go.", "project")]),
+    ("Я всегда пью кофе, нужно это помнить всегда.", [("Я всегда пью кофе, нужно это помнить всегда.", "user_pref")]),
+    ("Мне не нравится код, нужно запомнить новый формат ответа.", []),
+    ("Мне не нравится код, нужно это учитывать при расчёте.", []),
+])
+def test_russian_pr_review_sentence(provider, content, stored):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert [(f["content"], f["category"]) for f in provider._store.list_facts(limit=10)] == stored

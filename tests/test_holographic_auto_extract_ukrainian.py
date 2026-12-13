@@ -307,6 +307,11 @@ def test_ukrainian_author_probe_is_not_stored(provider, sentence):
     ("Мені подобається 64-біт версія.", "user_pref"),
     ("Мені імпонують короткі відповіді.", "user_pref"),
     ("Мені найменше подобаються довгі списки.", "user_pref"),
+    # A bracket, a spaced hyphen and «…» end a clause too.
+    ("На роботі (навіть удома) я завжди використовую Vim.", "user_pref"),
+    ("Чи вдома, чи в офісі - я завжди використовую Vim.", "user_pref"),
+    # An imperative with an object of its own states a rule.
+    ("Правило проєкту — онови його перед кожним релізом.", "project"),
 ])
 def test_ukrainian_second_review_sentence_is_stored(provider, sentence, category):
     provider.on_session_end([{"role": "user", "content": sentence}])
@@ -329,6 +334,12 @@ def test_ukrainian_second_review_sentence_is_stored(provider, sentence, category
     "Мені не подобається таблиця, створи нову.",
     "Мені не подобається файл, завантаж інший.",
     "Мені не подобається тема, віднови стару.",
+    # A quote opens a clause; «чи не я / ми» asks («isn't it me who…»), unlike «чи не щодня».
+    "Скажи: «Чи справді я завжди використовую Vim»",
+    "Чи не я завжди нагадую тобі про дедлайни",
+    "Правила проєкту — будь ласка, надішли мені їх.",
+    "Я вибираю 2-гу версію.",
+    "—Я вибираю його.",
 ])
 def test_ukrainian_second_review_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])

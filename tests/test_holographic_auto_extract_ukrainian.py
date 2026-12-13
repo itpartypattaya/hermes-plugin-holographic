@@ -228,3 +228,248 @@ def test_ukrainian_review_sentence_is_stored(provider, sentence, category):
 def test_ukrainian_review_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# The PR author's probes of 0.52.0 (#224): everyday forms the first lists missed.
+@pytest.mark.parametrize("sentence,category", [
+    ("Мені найбільше подобається темна тема інтерфейсу.", "user_pref"),
+    ("Мені імпонує темна тема.", "user_pref"),
+    ("Я користуюсь Vim для правок.", "user_pref"),
+    ("Я обираю Vim для правок.", "user_pref"),
+    ("Я вибираю короткі відповіді без списків.", "user_pref"),
+    ("Ми домовились використовувати SQLite для цього проєкту.", "project"),
+    ("Правила проєкту — жодних force push.", "project"),
+    ("Наші правила проєкту: коміти англійською.", "project"),
+    # «замість» is a preposition, not a request; «чи» in the middle is «or».
+    ("Мені подобається чай замість кави.", "user_pref"),
+    ("Я зазвичай п’ю чай чи каву.", "user_pref"),
+    # Review of the fix: «3D» is not an option number, and «чи» after a word and a comma may still be «or».
+    ("Мені більше подобається 3D версія.", "user_pref"),
+    ("Чай, чи радше кава, — ось що я зазвичай п’ю вранці.", "user_pref"),
+])
+def test_ukrainian_author_probe_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # A request after the object, with the verbs people use for settings and files.
+    "Мені не подобається шумний інтерфейс, увімкни темну тему.",
+    "Мені не подобається звук, вимкни його.",
+    "Мені подобається Vim, запусти його.",
+    "Мені не подобається сервер, зупини його.",
+    "Мені подобається конфіг, онови його.",
+    "Мені подобається тема, покращ її.",
+    "Мені подобається Vim, скинь конфіг.",
+    "Мені подобається Vim, перезавантаж сервіс.",
+    "Мені подобається Vim, закрий вікно.",
+    "Мені подобається редактор, відкрий файл.",
+    "Мені подобається схема, прикріпи її до листа.",
+    "Мені не подобається абзац, виріж його.",
+    # A reply by option number with its ordinal ending, as «2-й вариант» in Russian.
+    "Мені подобається 2-й варіант.",
+    "Мені подобається 3-я версія.",
+    # The new verbs and degree words keep the reply rules.
+    "Мені найбільше подобається цей варіант.",
+    "Мені імпонує цей варіант.",
+    # A sentence that opens with «чи» is a question, with words between «чи» and the subject too.
+    "Чи зазвичай я використовую Vim",
+    "Скажи, чи справді ми вирішили залишити SQLite",
+    "Скажи мені будь ласка, чи справді я користуюсь Vim",
+    # «я обираю / вибираю» + the assistant's option is a choice, not a habit, as «я использую это» is in Russian.
+    "Я обираю другий варіант.",
+    "Я вибираю цей.",
+    "Я теж обираю варіант Б.",
+    # A request after the rule's dash is a request.
+    "Правила проєкту — надішли мені їх.",
+])
+def test_ukrainian_author_probe_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+# Second review of the fix: «чи» marks a question only in the subject's own clause, an imperative is a fine way to
+# state a rule, and «використовую / волію» + an object stays a habit.
+@pytest.mark.parametrize("sentence,category", [
+    ("Чи то вранці, чи ввечері — я завжди п’ю каву.", "user_pref"),
+    ("Чи вдома, чи в офісі, я завжди використовую Vim.", "user_pref"),
+    ("Чи не щодня я використовую Vim для правок.", "user_pref"),
+    ("Не знаю, чи це важливо, але я завжди використовую Vim.", "user_pref"),
+    ("Байдуже, чи це модно: я завжди використовую Vim.", "user_pref"),
+    ("Питання, чи варто це робити, закрите: ми вирішили залишити SQLite.", "project"),
+    ("Чимало часу я завжди витрачаю на тести.", "user_pref"),
+    ("Правило проєкту — перевір тести перед комітом.", "project"),
+    ("Головні правила проєкту — коміти англійською.", "project"),
+    ("Я використовую останню версію.", "user_pref"),
+    ("Я використовую це щодня.", "user_pref"),
+    ("Я волію перший поверх.", "user_pref"),
+    ("Мені подобається 64-біт версія.", "user_pref"),
+    ("Мені імпонують короткі відповіді.", "user_pref"),
+    ("Мені найменше подобаються довгі списки.", "user_pref"),
+    # A bracket, a spaced hyphen and «…» end a clause too.
+    ("На роботі (навіть удома) я завжди використовую Vim.", "user_pref"),
+    ("Чи вдома, чи в офісі - я завжди використовую Vim.", "user_pref"),
+    # An imperative with an object of its own states a rule.
+    ("Правило проєкту — онови його перед кожним релізом.", "project"),
+])
+def test_ukrainian_second_review_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "А чи справді ми вирішили залишити SQLite",
+    "Скажи, будь ласка, чи справді ми вирішили залишити SQLite",
+    "Не пам’ятаю, чи справді ми вирішили залишити SQLite",
+    "Я вибираю його.",
+    "Я користуюсь цим.",
+    "Мені подобається 2й варіант.",
+    "Мені не подобається тема, ввімкни темну.",
+    "Мені не подобається сервер, перезапусти його.",
+    "Мені не подобається версія, встанови оновлення.",
+    "Мені не подобається шрифт, налаштуй його.",
+    "Мені не подобається приклад, знайди інший.",
+    "Мені не подобається таблиця, створи нову.",
+    "Мені не подобається файл, завантаж інший.",
+    "Мені не подобається тема, віднови стару.",
+    # A quote opens a clause; «чи не я / ми» asks («isn't it me who…»), unlike «чи не щодня».
+    "Скажи: «Чи справді я завжди використовую Vim»",
+    "Чи не я завжди нагадую тобі про дедлайни",
+    "Правила проєкту — будь ласка, надішли мені їх.",
+    "Я вибираю 2-гу версію.",
+    "—Я вибираю його.",
+])
+def test_ukrainian_second_review_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+# Third review: «чи» asks only when it opens its clause (after «а / і / ну» at most); between two words it is «or».
+@pytest.mark.parametrize("sentence,category", [
+    ("Рано чи пізно я завжди повертаюся до Vim.", "user_pref"),
+    ("Так чи інакше ми вирішили залишити SQLite.", "project"),
+    ("Вдома чи в офісі я завжди використовую Vim.", "user_pref"),
+    ("Чай чи каву я зазвичай п’ю вранці.", "user_pref"),
+    ("1) я завжди пишу тести до коду.", "user_pref"),
+    ("У Vim (мій редактор) я завжди вмикаю нумерацію.", "user_pref"),
+    ("Чи то вранці, чи ввечері … я завжди п’ю каву.", "user_pref"),
+])
+def test_ukrainian_third_review_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Ну чи ми вирішили залишити SQLite",
+    "Скажи; чи я завжди використовую Vim",
+    "Правила проєкту — надішли нам їх.",
+    "Я вибираю 3-тю версію.",
+    "Я користуюсь ним.",
+    "Я волію так.",
+    "Я використовую це.",
+    "Мені найменше подобається цей варіант.",
+    "Мені не подобається файл, завантажи інший.",
+])
+def test_ukrainian_third_review_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+# Known limits kept after 0.52.0 «as in the Russian branch», fixed in both languages: see the Russian twins in
+# test_holographic_auto_extract_russian.py.
+@pytest.mark.parametrize("sentence,category", [
+    ("Мені подобається перший сніг.", "user_pref"),
+    ("Мені імпонує перший сніг.", "user_pref"),
+    ("Мені подобається, коли правила прості й потрібно думати самостійно.", "user_pref"),
+    ("Мені подобаються такі книги, у яких немає щасливого кінця.", "user_pref"),
+    ("Мені найкраще в середу працюється з дому.", "user_pref"),
+    ("Мені подобається працювати з тобою.", "user_pref"),
+    # «запусти», «зміни», «переклади» are nouns here, items of the list, not requests to the assistant.
+    ("Мені подобаються колядки й запусти.", "user_pref"),
+    ("Мені не подобаються конфлікти, зміни в останній момент і дедлайни.", "user_pref"),
+    ("Мені подобаються книги, переклади і вірші.", "user_pref"),
+])
+def test_ukrainian_known_limit_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Мені подобається цей варіант оформлення.",
+    "Мені імпонує запропонований тобою варіант.",
+    "Я користуюсь Vim, скинь налаштування.",
+    "Ми вирішили сьогодні повечеряти о сьомій.",
+    "Мені найкраще завтра о сьомій вечора.",
+    # The same words as a request: an object right after it, or alone after a comma.
+    "Мені не подобаються кольори, зміни їх.",
+    "Мені не подобаються заголовки, переклади.",
+    # After «і» and a word that is no plural it is the request.
+    "Мені подобається Vim і запусти.",
+])
+def test_ukrainian_known_limit_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content", [
+    "Переклади, будь ласка: я зазвичай працюю зранку.",
+    "Переклади англійською:\n\nЯ зазвичай працюю зранку. Ми вирішили використовувати SQLite.",
+])
+def test_ukrainian_text_handed_over_to_translate_is_not_stored(provider, content):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+# Review of the known-limits fix (Codex, Fable), as in Russian.
+@pytest.mark.parametrize("sentence,category", [
+    ("Я користуюсь айфоном, але хочу перейти на андроїд.", "user_pref"),
+    ("Ми вирішили перевіряти схему на вихідних даних пайплайна.", "project"),
+    ("Мені подобається користуватися тобою для перевірки текстів.", "user_pref"),
+    ("Мені подобається цей варіант оформлення і я завжди використовую темну тему.", "user_pref"),
+])
+def test_ukrainian_review_of_the_limits_fix_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Мені подобається, коли все працює й давай залишимо цей заголовок.",
+    # A request with its object: «переклади перший абзац» after a singular noun is the verb.
+    "Мені не подобається текст, переклади перший абзац і заголовок.",
+    "Мені найкраще завтра ближче до вечора.",
+    "Мені подобається такий варіант, який ти запропонував першим.",
+    # The locative with «ц» and the genitive plural of an option's noun.
+    "Мені подобається у другому блоці.",
+    "Мені зручніше в другій чернетці.",
+    "Мені подобається друга обкладинка.",
+    "Мені подобаються ці п’ять зображень для обкладинки.",
+])
+def test_ukrainian_review_of_the_limits_fix_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content,stored", [
+    ("Перевір https://example.com/page. До речі, я волію короткі відповіді.", ["До речі, я волію короткі відповіді."]),
+    ("Переклади для README.md: Я зазвичай працюю зранку.", []),
+])
+def test_ukrainian_text_handed_over_is_told_from_an_address(provider, content, stored):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert [fact["content"] for fact in provider._store.list_facts(limit=10)] == stored
+
+
+def test_ukrainian_choice_with_degree_words_stays_linear():
+    """Codex: «Я обираю цей варіант » × n + «більше » × n made one _reaction search quadratic once an option's noun
+    took any number of words after it; 2 s at n = 256 against 2 ms before."""
+    import time
+
+    from hermes_plugin_holographic import _reaction
+    text = "Я обираю цей варіант " * 256 + "більше " * 256 + "#"
+    start = time.perf_counter()
+    _reaction(text)
+    assert time.perf_counter() - start < 0.2

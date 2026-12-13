@@ -237,3 +237,55 @@ def test_russian_reply_followed_by_a_preference_keeps_the_sentence(provider):
     sentence = "Мне нравится это, мне удобнее тёмная тема."
     provider.on_session_end([{"role": "user", "content": sentence}])
     assert [(f["content"], f["category"]) for f in provider._store.list_facts(limit=10)] == [(sentence, "user_pref")]
+
+
+# Known limits of the Russian branch, fixed together with their Ukrainian twins (after the #224 probes of 0.52.0):
+# an ordinal names a lasting thing unless its noun is one of the assistant's options, a «такие …»-object followed by a
+# relative clause names a kind, a «когда»-clause with «и нужно» in it is not a request, a day word ahead of a verb
+# is not a one-off answer, «любимец» is not «любимый».
+@pytest.mark.parametrize("sentence,category", [
+    ("Мне нравится первый снег.", "user_pref"),
+    ("Мне нравится, когда правила простые и нужно думать самому.", "user_pref"),
+    ("Мне нравятся такие книги, в которых нет счастливого конца.", "user_pref"),
+    ("Мне лучше всего в среду работается из дома.", "user_pref"),
+    ("Мне нравится работать с тобой.", "user_pref"),
+    # «и хочу» goes on the person's own habit, as «и нужно» goes on a «когда»-clause.
+    ("Я обычно работаю утром и хочу так продолжать.", "user_pref"),
+])
+def test_russian_known_limit_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # A demonstrative points at the assistant's turn however many words its object has, and so does what «ты»
+    # proposed: stored, the sentence would not say what «этот вариант оформления» is.
+    "Мне нравится этот вариант оформления.",
+    "Мне нравится предложенный тобой вариант.",
+    # A request after a habit is a request, as it is after «мне нравится …».
+    "Я использую Vim, сбрось настройки.",
+    # A one-off plan for a day is not a decision of the project.
+    "Мы решили сегодня поужинать в семь.",
+    # A day for a meeting, as before, with the time after it.
+    "Мне лучше всего завтра в семь вечера.",
+    # The person's own pet is not a favourite.
+    "Мой любимец сегодня заболел.",
+    # Outside a «когда»-clause «и нужно» after the object still asks for something.
+    "Мне не нравится заголовок и нужно короче.",
+])
+def test_russian_known_limit_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content", [
+    "Переведи, пожалуйста: я обычно работаю утром.",
+    # The text to work on may come on its own lines after the colon.
+    "Переведи на английский:\n\nЯ обычно работаю утром. Мы решили использовать SQLite.",
+])
+def test_russian_text_handed_over_to_translate_is_not_stored(provider, content):
+    """A message that hands the assistant a text to translate, fix or check carries the text, not the person's own
+    statements: «я обычно работаю утром» there is what to translate."""
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert provider._store.list_facts(limit=10) == []

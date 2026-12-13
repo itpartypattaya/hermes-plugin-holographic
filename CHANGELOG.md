@@ -16,6 +16,38 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
   користуюсь / обираю / вибираю …», «ми домовились …» and «(наші / головні) правила проєкту — …», where an imperative
   states the rule («— перевір тести перед комітом», «— онови його») unless its receiver is the person («— надішли мені
   їх»). Probes by litle-dragon; reviewed by two independent reviewers before release.
+- **Russian and Ukrainian `auto_extract`: the limits both branches shared.** Fixed in the two languages at once, so
+  they read the same:
+  - A demonstrative with an option's noun is a reply however many words follow («Мне нравится этот вариант
+    оформления.», «Мені подобається цей варіант оформлення.»), and so is what the assistant proposed («предложенный
+    тобой вариант», «запропонований тобою варіант»); «Мне нравится работать с тобой.» stays a preference, and so does
+    a demonstrative with any other noun and more words («Мені подобається ця тема інтерфейсу.»).
+  - An ordinal is the assistant's option only alone, with an option's noun («второй вариант», «во втором абзаце») or
+    in a date («третього травня»): «Мне нравится первый снег.», «Мені імпонує перший сніг.» are stored now.
+  - «такие / такі …» followed by a relative clause names a kind and is stored («Мне нравятся такие книги, в которых
+    нет счастливого конца.»).
+  - A habit followed by a request to the assistant is the request («Я использую Vim, сбрось настройки.», «Я користуюсь
+    Vim, скинь налаштування.»); «сбрось» and «скинь» are request verbs in Russian too.
+  - «и нужно / і потрібно» inside a «когда / коли»-clause or a habit goes on the person's own thought («Мне нравится,
+    когда правила простые и нужно думать самому.», «Я обычно работаю утром и хочу так продолжать.»); after the object
+    it still asks for something («Мне не нравится заголовок и нужно короче.»).
+  - A decision for one day is a plan, not the project's («Мы решили сегодня поужинать в семь.», «Ми вирішили в суботу
+    поїхати на море.»); «по субботам» recurs and stays, and «Сегодня мы решили перейти на Go.» says when it was
+    decided.
+  - A message that opens by handing over a text to translate, rewrite, fix or check («Переведи, пожалуйста: …»,
+    «Переклади англійською:» and the lines after it) is passed over whole; «Запомни: …», «Сохрани: …» are read as
+    usual.
+  - «Мой любимец …» is a pet, not a favourite, as «улюбленець» already was; «Моё любимое …» with «ё» is stored.
+  - «зміни», «заміни», «переклади», «запусти» as plural nouns in a list are not requests («Мені подобаються книги,
+    переклади і вірші.», «… конфлікти, зміни в останній момент і дедлайни.», «колядки й запусти.»); with an object
+    («зміни їх»), alone after a comma or after «і» and a word that is no plural («Vim і запусти») they are.
+  - «Мне лучше всего в среду работается из дома.», «Мені найкраще в середу працюється з дому.» are stored: after a
+    day only the time of it («завтра после обеда», «о сьомій вечора», «в 15:00») makes the sentence a reply.
+
+  Known limits: «Мы решили завтра перейти на Go.» is not stored (a day after the decision reads as a one-off plan);
+  «…, зміни на синій і зелений» reads as a list; a text handed over without a colon or by a verb outside the list
+  («Перескажи …») is read as the person's own; «Я всегда пью кофе, нужно это помнить.» is not stored («, нужно» after a
+  habit asks the assistant).
 
 ## 0.52.0 — 2026-12-14
 

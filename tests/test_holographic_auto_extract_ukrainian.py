@@ -376,3 +376,49 @@ def test_ukrainian_third_review_sentence_is_stored(provider, sentence, category)
 def test_ukrainian_third_review_sentence_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# Known limits kept after 0.52.0 «as in the Russian branch», fixed in both languages: see the Russian twins in
+# test_holographic_auto_extract_russian.py.
+@pytest.mark.parametrize("sentence,category", [
+    ("Мені подобається перший сніг.", "user_pref"),
+    ("Мені імпонує перший сніг.", "user_pref"),
+    ("Мені подобається, коли правила прості й потрібно думати самостійно.", "user_pref"),
+    ("Мені подобаються такі книги, у яких немає щасливого кінця.", "user_pref"),
+    ("Мені найкраще в середу працюється з дому.", "user_pref"),
+    ("Мені подобається працювати з тобою.", "user_pref"),
+    # «запусти», «зміни», «переклади» are nouns here, items of the list, not requests to the assistant.
+    ("Мені подобаються колядки й запусти.", "user_pref"),
+    ("Мені не подобаються конфлікти, зміни в останній момент і дедлайни.", "user_pref"),
+    ("Мені подобаються книги, переклади і вірші.", "user_pref"),
+])
+def test_ukrainian_known_limit_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Мені подобається цей варіант оформлення.",
+    "Мені імпонує запропонований тобою варіант.",
+    "Я користуюсь Vim, скинь налаштування.",
+    "Ми вирішили сьогодні повечеряти о сьомій.",
+    "Мені найкраще завтра о сьомій вечора.",
+    # The same words as a request: an object right after it, or alone after a comma.
+    "Мені не подобаються кольори, зміни їх.",
+    "Мені не подобаються заголовки, переклади.",
+    # After «і» and a word that is no plural it is the request.
+    "Мені подобається Vim і запусти.",
+])
+def test_ukrainian_known_limit_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content", [
+    "Переклади, будь ласка: я зазвичай працюю зранку.",
+    "Переклади англійською:\n\nЯ зазвичай працюю зранку. Ми вирішили використовувати SQLite.",
+])
+def test_ukrainian_text_handed_over_to_translate_is_not_stored(provider, content):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert provider._store.list_facts(limit=10) == []

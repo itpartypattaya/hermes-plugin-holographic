@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.52.2 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
 
 ### Fixed
-- **Russian and Ukrainian `auto_extract`: the known limits of 0.52.1**, fixed in both languages at once:
+- **Russian and Ukrainian `auto_extract`: the known limits of 0.52.1 (#228)**, fixed in both languages at once:
   - A decision to switch with a day ahead of it is the project's: «Мы решили завтра перейти на Go.», «… перейти на Go
     в понедельник», «Ми вирішили завтра перейти на Go.» — a verb of switching in the clause («перейти», «мигрировать»,
     «внедрить», «переїхати» …) keeps it, and so does «начать / перестать / почати / перестати» + an infinitive, which
@@ -127,7 +127,7 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
   list, so an ordinal with one outside it («Мне нравится вторая ария.») is stored, and one inside it can name the
   person's own thing («Мне нравится такой график работы.» is a reply); «Мені не подобаються кольори, зміни на синій і
   зелений.» reads as a list; «Проверь время: 10:30 подходит. Я обычно работаю утром.» loses its second sentence; a text
-  handed over without a colon is read as the person's own. The others are fixed in Unreleased.
+  handed over without a colon is read as the person's own. The others are fixed in 0.52.2.
 
 ## 0.52.0 — 2026-12-14
 
@@ -149,7 +149,7 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
   хочу …». The perfective «сподобалося / сподобався» is a one-off event and is not matched; «мені краще …» stays only as
   «найкраще / краще за все», as «мне лучше» does. «найкраще / краще за все» + an option or a day («Мені найкраще завтра
   після обіду.») is a reply or a one-off. The apostrophe may be ’, ' or ʼ. Known limits (fixed in 0.52.1 and
-  Unreleased): «Мені подобається результат.» and «Мені подобається цей варіант оформлення.» were stored, «Мені
+  0.52.2): «Мені подобається результат.» and «Мені подобається цей варіант оформлення.» were stored, «Мені
   подобається, як працює Vim.» and «Мені подобаються такі книги, у яких …» were not, «Ми вирішили сьогодні
   повечеряти о сьомій.» was stored as `project`. PR #224 by litle-dragon, with the maintainer's review fixes.
 

@@ -404,3 +404,58 @@ def test_russian_text_handed_over_to_retell_is_not_stored(provider, content):
     """Retelling, summing up and proofreading work on a text as translating does."""
     provider.on_session_end([{"role": "user", "content": content}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# Review of the 0.52.1-limits fix (Codex, Fable): what its first version lost or stored wrongly.
+@pytest.mark.parametrize("sentence,category", [
+    # «ли» about something else, or before a subject that is not the decision's.
+    ("Не помню, говорили ли, что сервер уже обновили, но мы решили перейти на Go.", "project"),
+    ("Независимо от того, обновили ли мы сервер, мы решили вести журнал изменений.", "project"),
+    ("Не знаю, помнишь ли ты, что я никогда не ем мясо.", "user_pref"),
+    ("Вряд ли я передумаю: я всегда использую Vim.", "user_pref"),
+    ("Не знаю, правда ли, но я всегда пью кофе.", "user_pref"),
+    # «тобой» with a thing the assistant does not offer; «результат, а не …» is the person's own.
+    ("Мне нравится чай, заваренный тобой в чайнике, а не в кружке.", "user_pref"),
+    ("Мне нравится результат, а не процесс.", "user_pref"),
+    ("Я всегда пью кофе, нужно всегда это учитывать.", "user_pref"),
+    ("Мне нравится, как поёт соловей.", "user_pref"),
+])
+def test_russian_review_of_the_0_52_1_limits_fix_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # «начать» with a day is a one-off as often as not.
+    "Мы решили завтра начать встречу на час раньше.",
+    "Мы договорились начать завтра в 10:00.",
+    # «учитывать / учесть + an object» is a request; only «это» keeps it a reminder.
+    "Мне не нравится код, надо учитывать регистр.",
+    "Я всегда храню чек, нужно учесть доставку при расчёте.",
+    # A «как»-clause about the result, an option by ordinal, «всё», or with no subject («смотрится»).
+    "Мне нравится, как выглядит результат.",
+    "Мне нравится, как смотрится на телефоне.",
+    "Мне нравится, как звучит второй.",
+    "Мне нравится, как всё работает.",
+    # A reply of any length.
+    "Мне нравится как ты одним простым примером объяснил разницу между старым и новым подходом к разработке"
+    " внутренних сервисов для нашей небольшой команды и ещё привёл несколько очень удачных примеров из практики"
+    " работы над прошлым проектом.",
+    "Скажи, правда ли, на твой взгляд, мы решили перейти на Go.",
+    "Мне нравится вариант, вами сделанный.",
+    "Мне нравятся итоги.",
+])
+def test_russian_review_of_the_0_52_1_limits_fix_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+@pytest.mark.parametrize("content", [
+    "Подытожь мою позицию: я всегда использую Vim.",
+    "Суммируй: мы решили использовать SQLite.",
+    "Обобщи: я всегда пишу тесты до кода.",
+])
+def test_russian_text_handed_over_to_sum_up_is_not_stored(provider, content):
+    provider.on_session_end([{"role": "user", "content": content}])
+    assert provider._store.list_facts(limit=10) == []

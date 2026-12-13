@@ -522,6 +522,44 @@ def test_ukrainian_text_handed_over_to_retell_is_not_stored(provider, content):
     assert provider._store.list_facts(limit=10) == []
 
 
+# Review of the 0.52.1-limits fix (Codex, Fable), as in Russian.
+@pytest.mark.parametrize("sentence,category", [
+    ("Не пам’ятаю, чи казали, що сервер уже оновили, але ми вирішили перейти на Go.", "project"),
+    ("Не знаю, чи пам’ятаєш ти, що я ніколи не їм м’яса.", "user_pref"),
+    ("Не знаю, чи правда, але я завжди п’ю каву.", "user_pref"),
+    # The last item of a list after «та» with words after it.
+    ("Мені подобаються оповідання та переклади з польської.", "user_pref"),
+    ("Мені подобається чай, заварений тобою в чайнику, а не в чашці.", "user_pref"),
+    ("Мені подобається результат, а не процес.", "user_pref"),
+])
+def test_ukrainian_review_of_the_0_52_1_limits_fix_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Ми вирішили завтра почати зустріч на годину раніше.",
+    "Ми домовилися почати завтра о десятій.",
+    "Мені не подобається дизайн, потрібно враховувати бренд.",
+    "Я завжди зберігаю чек, треба врахувати доставку під час розрахунку.",
+    "Мені подобається, як виглядає результат.",
+    "Мені подобається, як усе працює.",
+    "Мені подобається, як звучить другий.",
+    # «моє» is no verb.
+    "Мені подобається, як зроблено моє резюме.",
+    "Мені подобаються підсумки.",
+])
+def test_ukrainian_review_of_the_0_52_1_limits_fix_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+def test_ukrainian_text_handed_over_to_sum_up_is_not_stored(provider):
+    provider.on_session_end([{"role": "user", "content": "Узагальни: я завжди використовую Vim."}])
+    assert provider._store.list_facts(limit=10) == []
+
+
 def test_ukrainian_choice_with_a_how_clause_stays_linear():
     """«я обираю як працює» × n + «#»: the reply's words after «як» had no bound, so each «як» read the rest of the
     line (0.6 s at n = 512 in 0.52.1, 1.4 s with the first «як»-clause check); both are read in steps of fixed size."""

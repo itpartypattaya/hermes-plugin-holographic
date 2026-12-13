@@ -7,45 +7,56 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
 ### Fixed
 - **Russian and Ukrainian `auto_extract`: the known limits of 0.52.1**, fixed in both languages at once:
   - A decision to switch with a day ahead of it is the project's: «Мы решили завтра перейти на Go.», «… перейти на Go
-    в понедельник», «Ми вирішили завтра перейти на Go.» — a verb of change in the clause («перейти», «начать»,
-    «отказаться», «переїхати», «почати» …) keeps it. «Мы решили завтра поужинать в семь.» is still a plan.
+    в понедельник», «Ми вирішили завтра перейти на Go.» — a verb of switching in the clause («перейти», «мигрировать»,
+    «внедрить», «переїхати» …) keeps it. «начать / почати» with a day stays a plan («Мы решили завтра начать встречу
+    на час раньше.»), as does «Мы решили завтра поужинать в семь.».
   - A run of spaces is read as one space and the sentence is stored as written: «Мені подобаються книги,  переклади і
     вірші.» is a list, as with one space.
-  - What the assistant made is a reply after its noun's comma too: «Мне нравится вариант, сделанный вами.», «Мені
-    подобається варіант, зроблений вами.».
-  - «нужно / надо (это) помнить, запомнить, учитывать, знать», «треба / потрібно (це) пам’ятати …» ask to keep what was
-    said, not to do something: «Я всегда пью кофе, нужно это помнить.» is stored; «…, нужно сбросить настройки» still
-    asks.
-  - A bare «результат / итог / підсумок» judges the assistant's output and is a reply: «Мне нравится результат.»,
-    «Мені подобається результат.» are not stored, «Мне нравится результат тренировок.» is.
+  - What the assistant made is a reply after the comma of an option's noun too: «Мне нравится вариант, сделанный
+    вами.», «… вариант, вами сделанный», «Мені подобається варіант, зроблений вами.»; «Мне нравится чай, заваренный
+    тобой в чайнике, а не в кружке.» stays a preference.
+  - «нужно (это) помнить», «нужно это учитывать / знать», «треба (це) пам’ятати» ask to keep what was said, not to do
+    something: «Я всегда пью кофе, нужно это помнить.» is stored. With an object of their own «учитывать / учесть /
+    знать» are an instruction («Мне не нравится код, надо учитывать регистр.»), and «нужно» with another verb asks.
+  - A bare «результат / итог(и) / підсумок / підсумки» judges the assistant's output and is a reply: «Мне нравится
+    результат.», «Мені подобається результат.» are not stored; «Мне нравится результат тренировок.» and «Мне нравится
+    результат, а не процесс.» are.
   - «мне нравится, как … / мені подобається, як …» is a preference when the clause says how a thing works now: «Мне
-    нравится, как работает Vim.», «Мені подобається, як працює Vim.», «Мне нравится, как выглядит тёмная тема.». The
-    clause needs a present-tense verb and a second word, and is a reply with «ты / твой», a pronoun, «это / сейчас»,
-    one of the assistant's options or a verb of the result: «как ты это сделал», «как получилось», «как работает новая
-    версия». It is read 100 characters at most.
-  - A habit or decision asked about is a question: «Правда ли, что мы решили …», «Скажи, действительно ли мы решили
-    …» (Russian «ли» in the subject's clause or before «, что»), «Скажи, чи, на твою думку, ми вирішили …», «Чи правда,
-    що ми вирішили …» (Ukrainian «чи» before a parenthesis or «, що»). «Не знаю, важно ли это, но я всегда пью кофе.»
-    and «Чи то вранці, чи ввечері — я завжди п’ю каву.» keep the habit.
-  - «та» joins a request as «і» does: «Мені не подобається текст, та переклади його.» is not stored.
+    нравится, как работает Vim.», «Мені подобається, як працює Vim.», «Мне нравится, как поёт соловей.». The clause
+    needs a present-tense verb that is not reflexive and a second word; it is a reply with «ты / твой», a pronoun,
+    «это / сейчас / всё», «результат», an ordinal, one of the assistant's options or a verb of the result: «как ты это
+    сделал», «как получилось», «как смотрится на телефоне», «как звучит второй», «как работает новая версия». It is
+    read 100 characters at most.
+  - A habit or decision asked about is a question: «ли» right before its subject («Скажи, действительно ли мы решили
+    …») or «правда / верно / неужели … ли,» («Правда ли, что мы решили …», «Скажи, правда ли, на твой взгляд, мы
+    решили …»); «чи» opening a clause before a parenthesis or as «чи правда / справді,» («Скажи, чи, на твою думку, ми
+    вирішили …», «Чи правда, що ми вирішили …»). «ли / чи» about something else keeps it: «Не знаю, помнишь ли ты, что
+    я никогда не ем мясо.», «Вряд ли я передумаю: я всегда использую Vim.», «Не знаю, правда ли, но я всегда …», «Не
+    пам’ятаю, чи казали, що …, але ми вирішили …».
+  - «та» joins a request as «і» does: «Мені не подобається текст, та переклади його.» is not stored; the last item of a
+    list after «і / й / та» may have words after it («Мені подобаються оповідання та переклади з польської.»).
   - A text handed over to retell, sum up or proofread is passed over as one to translate: «Перескажи: …», «Резюмируй:
-    …», «Вычитай: …», «Упрости: …», «Перекажи: …», «Підсумуй: …», «Вичитай: …», «Спрости: …».
-  - The words of a reply after «как / як», «давай», «погнали» or a request verb are read 30 at most: in Ukrainian they
-    follow «я обираю» anywhere in a sentence, and «я обираю як працює» × n + «#» was quadratic (0.5 s at 10,000
-    characters).
+    …», «Подытожь: …», «Суммируй: …», «Обобщи: …», «Вычитай: …», «Перекажи: …», «Підсумуй: …», «Узагальни: …»,
+    «Вичитай: …».
+  - After «я обираю / вибираю» a reply's words after «як», «давай» or a request verb are read 30 at most: that branch is
+    read anywhere in a sentence, and «я обираю як працює» × n + «#» was quadratic in 0.52.1 (0.5 s at 10,000
+    characters, now 0.02 s).
 
-  Known limits: the option nouns are a closed list, so an ordinal with one outside it («Мне нравится вторая ария.») is
-  stored and one inside it can name the person's own thing («Мне нравится такой график работы.» is a reply) — the same
-  sentence is a reply or a preference by what the assistant offered, which one sentence does not say («Мне нравится
+  Reviewed by two independent reviewers (Codex, Fable) before release. Known limits: the option nouns are a closed
+  list, so an ordinal with one outside it («Мне нравится вторая ария.») is stored and one inside it can name the
+  person's own thing («Мне нравится такой график работы.» is a reply), and «как выглядит шапка» is stored while «как
+  выглядит кнопка» is a reply — whether a noun is the assistant's option one sentence does not say («Мне нравится
   первый снег.» has the shape of «вторая ария»); «Мені не подобаються кольори, зміни на синій і зелений.» reads as a
   list, since «Мені не подобаються переробки, зміни на роботі і дедлайни.» has the same shape; «Проверь время: 10:30
   подходит. Я обычно работаю утром.» loses its second sentence, since the handed-over text has no end mark of its own
   («Переведи: я обычно работаю утром. Мне нравится тёмная тема.» is all text); a text handed over without a colon is
   read as the person's own, since nothing marks where the request ends («Перепиши заголовок. Я всегда пишу заголовки
   коротко.» is the person's own); a motto after «:» or «—» reads as a request («Мені подобається підхід — запусти і
-  забудь.»: «Мне не нравится подход — переделай и сократи.» has the same shape); a one-off told with a verb of change
-  is stored («Мы решили в субботу перейти в другой ресторан.»); the present tense is told by the ending, so «Мне
-  нравится, как устроен Rust.» is not stored and «Мне нравится, как оформлен бюджет.» is («бюджет» ends as «работает»).
+  забудь.»: «Мне не нравится подход — переделай и сократи.» has the same shape); a one-off told with a verb of
+  switching is stored («Мы решили в субботу перейти в другой ресторан.») and a lasting start with a day is not («Мы
+  решили завтра начать бегать.»); the present tense is told by the ending, so «Мне нравится, как оформлен бюджет.» is
+  stored, and the Ukrainian «-е» («як пише Жадан», «як пахне хліб») is not read, being the neuter of an adjective as
+  often («нове», «моє»); a choice with more than 30 words after «я обираю як» is stored as a habit.
 
 ## 0.52.1 — 2026-12-14
 

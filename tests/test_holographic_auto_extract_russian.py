@@ -459,3 +459,36 @@ def test_russian_review_of_the_0_52_1_limits_fix_sentence_is_not_stored(provider
 def test_russian_text_handed_over_to_sum_up_is_not_stored(provider, content):
     provider.on_session_end([{"role": "user", "content": content}])
     assert provider._store.list_facts(limit=10) == []
+
+
+# The limits the 0.52.1-limits fix left, and two the work found (request verbs, mottos).
+@pytest.mark.parametrize("sentence,category", [
+    # «начать / перестать» + an infinitive starts or stops a habit; with a noun it stays a plan.
+    ("Мы решили завтра начать бегать.", "project"),
+    ("Мы решили завтра перестать есть сладкое.", "project"),
+    # A motto after the noun that names it is no request, in both languages.
+    ("Мне нравится подход — запусти и забудь.", "user_pref"),
+    ("Мне нравится принцип: сделай и забудь.", "user_pref"),
+    # A subject before the verb, one that ends as a participle does not, is no participle.
+    ("Мне нравится, как Иван поёт.", "user_pref"),
+])
+def test_russian_remaining_limit_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # «бюджет» after a short participle is the clause's subject, not a verb.
+    "Мне нравится, как оформлен бюджет.",
+    # The request verbs the Ukrainian list has had since 0.52.1.
+    "Мне не нравится Windows, переустанови его.",
+    "Мне не нравится сервер, перезапусти его.",
+    "Я использую Docker, обнови образ.",
+    "Мне не нравится окно, закрой его.",
+    # A motto only after liking: after a dislike the same words are the request.
+    "Мне не нравится подход — переделай и сократи.",
+])
+def test_russian_remaining_limit_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []

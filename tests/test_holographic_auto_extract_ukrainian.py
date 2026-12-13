@@ -560,6 +560,34 @@ def test_ukrainian_text_handed_over_to_sum_up_is_not_stored(provider):
     assert provider._store.list_facts(limit=10) == []
 
 
+# The limits the 0.52.1-limits fix left, as in Russian.
+@pytest.mark.parametrize("sentence,category", [
+    # The third person in «-е» («пише», «пахне») when no neuter noun follows it.
+    ("Мені подобається, як пише Жадан.", "user_pref"),
+    ("Мені подобається, як пахне хліб.", "user_pref"),
+    ("Ми вирішили завтра почати бігати.", "project"),
+    ("Мені подобається підхід — запусти і забудь.", "user_pref"),
+])
+def test_ukrainian_remaining_limit_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # «нове» before a neuter noun is its adjective.
+    "Мені подобається, як зроблено нове оновлення.",
+    # A choice of any length is a reply, as the «мені подобається, як …» one is.
+    "Я обираю як ти пояснив різницю між старим і новим підходом до розробки внутрішніх сервісів для нашої"
+    " невеликої команди та ще навів кілька дуже вдалих прикладів з практики роботи над минулим проєктом у нашій"
+    " компанії.",
+    "Мені не подобається підхід — перероби і скороти.",
+])
+def test_ukrainian_remaining_limit_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
 def test_ukrainian_choice_with_a_how_clause_stays_linear():
     """«я обираю як працює» × n + «#»: the reply's words after «як» had no bound, so each «як» read the rest of the
     line (0.6 s at n = 512 in 0.52.1, 1.4 s with the first «як»-clause check); both are read in steps of fixed size."""

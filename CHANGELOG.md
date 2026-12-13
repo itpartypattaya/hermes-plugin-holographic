@@ -8,8 +8,9 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
 - **Russian and Ukrainian `auto_extract`: the known limits of 0.52.1**, fixed in both languages at once:
   - A decision to switch with a day ahead of it is the project's: «Мы решили завтра перейти на Go.», «… перейти на Go
     в понедельник», «Ми вирішили завтра перейти на Go.» — a verb of switching in the clause («перейти», «мигрировать»,
-    «внедрить», «переїхати» …) keeps it. «начать / почати» with a day stays a plan («Мы решили завтра начать встречу
-    на час раньше.»), as does «Мы решили завтра поужинать в семь.».
+    «внедрить», «переїхати» …) keeps it, and so does «начать / перестать / почати / перестати» + an infinitive, which
+    starts or stops a habit («Мы решили завтра начать бегать.», «Ми вирішили завтра почати бігати.»). With a noun it
+    stays a plan («Мы решили завтра начать встречу на час раньше.»), as does «Мы решили завтра поужинать в семь.».
   - A run of spaces is read as one space and the sentence is stored as written: «Мені подобаються книги,  переклади і
     вірші.» is a list, as with one space.
   - What the assistant made is a reply after the comma of an option's noun too: «Мне нравится вариант, сделанный
@@ -23,7 +24,9 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
     результат, а не процесс.» are.
   - «мне нравится, как … / мені подобається, як …» is a preference when the clause says how a thing works now: «Мне
     нравится, как работает Vim.», «Мені подобається, як працює Vim.», «Мне нравится, как поёт соловей.». The clause
-    needs a present-tense verb that is not reflexive and a second word; it is a reply with «ты / твой», a pronoun,
+    needs a present-tense verb that is not reflexive and a second word — Ukrainian «-е» too («як пише Жадан», «як
+    пахне хліб») unless a neuter word stands next to it («нове оновлення», «моє резюме»), and not a word right after a
+    short participle («как оформлен бюджет»); it is a reply with «ты / твой», a pronoun,
     «это / сейчас / всё», «результат», an ordinal, one of the assistant's options or a verb of the result: «как ты это
     сделал», «как получилось», «как смотрится на телефоне», «как звучит второй», «как работает новая версия». It is
     read 100 characters at most.
@@ -38,9 +41,17 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
   - A text handed over to retell, sum up or proofread is passed over as one to translate: «Перескажи: …», «Резюмируй:
     …», «Подытожь: …», «Суммируй: …», «Обобщи: …», «Вычитай: …», «Перекажи: …», «Підсумуй: …», «Узагальни: …»,
     «Вичитай: …».
-  - After «я обираю / вибираю» a reply's words after «як», «давай» or a request verb are read 30 at most: that branch is
-    read anywhere in a sentence, and «я обираю як працює» × n + «#» was quadratic in 0.52.1 (0.5 s at 10,000
-    characters, now 0.02 s).
+  - After «я обираю / вибираю» a reply's words after «як», «давай» or a request verb are read 31 at most, and a longer
+    one is a reply all the same: that branch is read anywhere in a sentence, and «я обираю як працює» × n + «#» was
+    quadratic in 0.52.1 (20 s at 47,000 characters, now 0.07 s).
+  - The Russian request verbs the Ukrainian list has had since 0.52.1: «запусти / перезапусти / останови», «обнови /
+    восстанови», «установи / переустанови», «создай», «загрузи / перезагрузи / скачай», «открой / закрой»,
+    «прикрепи», «вырежи», «почини» — «Мне не нравится Windows, переустанови его.», «Я использую Docker, обнови образ.»
+    are not stored. Not «настрой»: it is also a noun, the mood.
+  - A motto after the noun that names it is the thing liked, not a request: «Мне нравится подход — запусти и забудь.»,
+    «Мне нравится принцип: сделай и забудь.», «Мені подобається підхід — запусти і забудь.» are stored (in 0.52.1 the
+    Russian one was and the Ukrainian one was not). After a dislike the same words ask: «Мне не нравится подход —
+    переделай и сократи.».
 
   Reviewed by two independent reviewers (Codex, Fable) before release. Known limits: the option nouns are a closed
   list, so an ordinal with one outside it («Мне нравится вторая ария.») is stored and one inside it can name the
@@ -51,12 +62,11 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
   подходит. Я обычно работаю утром.» loses its second sentence, since the handed-over text has no end mark of its own
   («Переведи: я обычно работаю утром. Мне нравится тёмная тема.» is all text); a text handed over without a colon is
   read as the person's own, since nothing marks where the request ends («Перепиши заголовок. Я всегда пишу заголовки
-  коротко.» is the person's own); a motto after «:» or «—» reads as a request («Мені подобається підхід — запусти і
-  забудь.»: «Мне не нравится подход — переделай и сократи.» has the same shape); a one-off told with a verb of
-  switching is stored («Мы решили в субботу перейти в другой ресторан.») and a lasting start with a day is not («Мы
-  решили завтра начать бегать.»); the present tense is told by the ending, so «Мне нравится, как оформлен бюджет.» is
-  stored, and the Ukrainian «-е» («як пише Жадан», «як пахне хліб») is not read, being the neuter of an adjective as
-  often («нове», «моє»); a choice with more than 30 words after «я обираю як» is stored as a habit.
+  коротко.» is the person's own); a one-off told with a verb of switching or with «начать» + an infinitive is stored
+  («Мы решили в субботу перейти в другой ресторан.», «Мы решили сегодня начать готовить ужин в семь.»); the present
+  tense is told by the ending, so a name ending as a short participle hides the verb after it («Мне нравится, как
+  Казахстан живёт.» is not stored), a neuter word next to a Ukrainian «-е» verb does too («Мені подобається, як пахне
+  море.»), and a noun in «-е» passes for one («Мені подобається, як у кафе.» is stored).
 
 ## 0.52.1 — 2026-12-14
 

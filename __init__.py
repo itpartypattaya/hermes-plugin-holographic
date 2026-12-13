@@ -552,10 +552,11 @@ _UK_MNE_EXTRACT = (
 # in another clause («Чи то вранці, чи ввечері — я завжди п’ю каву.», «Не знаю, чи це важливо, але я завжди …»). «Чи
 # не щодня …» («almost») is not a question, «Чи не я …» («isn't it me who …») is. A clause starts at the sentence's
 # start, a comma, colon, semicolon, dash, spaced hyphen, «…», bracket or quote; a lone hyphen is a boundary, never a
-# word, and each word is matched whole (possessive) up to a space, so a clause is scanned once.
+# word, and each word has to end at a space, so a shorter cut of it fails at once and a clause is scanned once. No
+# possessive quantifier: hermes-dreaming runs a copy of the screen on Python 3.9 (test_holographic_v0172).
 _UK_SUBJECT = (r'(?:^|[,;:—–()…«»"]|\s-(?=\s))\s*'
                r'(?!(?:(?:а|і|й|ну)\s+)?чи(?![^\W\d_])(?!\s+не\s+(?!(?:я|ми)(?![^\W\d_]))))'
-               r'(?:(?!-\s)[^\s,;:—–()…«»"]++\s+)*?(?<![^\W\d_])')
+               r'(?:(?!-\s)[^\s,;:—–()…«»"]+\s+)*?(?<![^\W\d_])')
 # A habit followed by a request to the assistant is the request («Я користуюсь Vim, скинь налаштування.»), as a
 # «мені подобається …» sentence with one is: the sentence would be replayed as an instruction. What comes before the
 # habit is not read («Слушай, давай так: я предпочитаю …»). The first habit of the sentence is taken whole (an atomic

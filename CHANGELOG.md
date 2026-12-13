@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.52.1 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
 

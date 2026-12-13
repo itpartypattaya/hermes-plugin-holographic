@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
+
+### Added
+- **Ukrainian preferences and decisions in `auto_extract`**: «мені (не) подобається …», «мені подобається, коли …»,
+  «мені зручніше …», «мені найкраще / краще за все …», «я волію …», «я надаю перевагу …», «я завжди / ніколи / зазвичай
+  …», «я використовую …» and «мій / моя / моє / мої улюблений …» are stored as `user_pref`; «ми вирішили / домовилися /
+  вибрали …», «у проєкті використовуємо …» and «правило проєкту — …» (also spelled «проект») as `project`. As in
+  Russian, «мені» must open the sentence (a short lead-in — «так,», «а», «ну», «до речі,», a list marker — is allowed),
+  so indirect questions and conditions («Підкажи, як мені краще …», «Якщо мені подобається …») are not stored, nor are
+  questions without «?» («чи», «або», «як вважаєш»; «чи я / чи ми …» for the habit and decision sentences). A reply to
+  the assistant is not a preference: a demonstrative («це», «той варіант»), «те, що …», «як вийшло», an ordinal or two,
+  a possessive of the assistant's turn («твій текст»; «стиль» stays), an option by number or letter, «все», «обидва», a
+  reply word («дякую», «ок»), a smiley, «Мені так зручніше.», a bare «Мені подобається.». A request after the object is
+  not a preference: an imperative from a list in its three shapes («перероби», «виправ», «продовжуй»), after a comma, a
+  colon, a dash or «і / а / але», with «будь ласка / ну / просто …» allowed before it, or «треба / потрібно / давай /
+  хочу …». The perfective «сподобалося / сподобався» is a one-off event and is not matched; «мені краще …» stays only as
+  «найкраще / краще за все», as «мне лучше» does. «найкраще / краще за все» + an option or a day («Мені найкраще завтра
+  після обіду.») is a reply or a one-off. The apostrophe may be ’, ' or ʼ. Known limits, the same as in Russian: «Мені
+  подобається результат.» and «Мені подобається цей варіант оформлення.» judge the assistant's output and are stored;
+  «Мені подобається, як працює Vim.» is not (only «коли» opens a preference after the comma), nor is «Мені подобаються
+  такі книги, у яких …»; «Ми вирішили сьогодні повечеряти о сьомій.» is stored as `project`. Review fixes by the
+  maintainer (#224).
+
 ## 0.51.1 — 2026-12-13
 
 ### Fixed

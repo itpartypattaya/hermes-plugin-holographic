@@ -111,7 +111,7 @@ In `config.yaml` under `plugins.hermes-memory-store`:
 | Key | Default | Description |
 |-----|---------|-------------|
 | `db_path` | `$HERMES_HOME/memory_store.db` | SQLite database path |
-| `auto_extract` | `false` | Store user sentences that state a preference or decision (English, Russian, Chinese, French, Spanish) after each completed turn, and also before context compression and at session end (not in `scope: user`, where a whole transcript cannot be attributed), at trust 0.4; questions, replies to the assistant ("I like that, sounds good") and restatements of a stored fact are skipped. In a store several people write to (not `scope: user`) the fact opens with its author's display name ("Leon: I prefer green tea."), and a sentence nobody can be named for — an observed group message, a transcript without authors, an author without a plain name — is not stored (0.39.1) |
+| `auto_extract` | `false` | Store user sentences that state a preference or decision (English, Russian, Ukrainian, Chinese, French, Spanish) after each completed turn, and also before context compression and at session end (not in `scope: user`, where a whole transcript cannot be attributed), at trust 0.4; questions, replies to the assistant ("I like that, sounds good") and restatements of a stored fact are skipped. In a store several people write to (not `scope: user`) the fact opens with its author's display name ("Leon: I prefer green tea."), and a sentence nobody can be named for — an observed group message, a transcript without authors, an author without a plain name — is not stored (0.39.1) |
 | `mirror_memory_writes` | `false` | Also store every built-in memory `add` (MEMORY.md / USER.md) as a fact |
 | `default_trust` | `0.5` | Trust score of a new fact |
 | `min_trust_threshold` | `0.3` | Facts below this trust are not recalled |
@@ -1272,7 +1272,20 @@ message about 15 ms at 2,000 facts). A gram no fact holds, such as a question wo
 facts about Leon when all of them name him; the price is a small store (under about 30 facts), where grammar a
 message shares with every fact is the rarest thing it shares and recalls them, as before. Stems are search keys, not lemmas: an irregular form can miss (`ponies` / `pony`). A
 negation counts for the whole clause up to a "but" ("likes cats but not dogs" is detail, not a conflict), not for a
-single word. `auto_extract` recognises English, Russian, Chinese and French phrasing. French covers a sentence that
+single word. `auto_extract` recognises English, Russian, Ukrainian, Chinese and French phrasing. Ukrainian covers a
+sentence that opens with a preference — «Мені подобається…», «Мені зручніше…», «Мені найкраще / краще за все…», «Я
+волію…», «Я надаю перевагу…», «Я завжди / ніколи / зазвичай…», «Я використовую…», «Мій / моя улюблений…» — or with a
+decision made together (`Ми вирішили…`, `Ми домовилися…`, `У проєкті використовуємо…`, `Правило проєкту — …`;
+«проект» is accepted too). «Мені»
+must open the sentence (a short lead-in — «так,», «а», «ну», «до речі,», a list marker — is allowed), so an indirect
+question or a condition (`Підкажи, як мені краще налаштувати nginx.`, `Якщо мені подобається темна тема, я її
+залишаю.`) is not extracted, and neither is a request after the object (`Мені не подобається заголовок, перероби
+його.`). A reply to the assistant (`Мені подобається той варіант.`, `Мені найкраще завтра.`) is skipped, as in Russian and
+Spanish, and so is the perfective `сподобалося /
+сподобався`, which states a one-off event rather than a preference. `Мені краще …` is mostly «I'd better» and stays
+only as `найкраще` / `краще за все`. Known limits: `Мені подобається результат.` judges the assistant's output and is
+stored, as its Russian equivalent is, and `Мені подобається, як працює Vim.` is not, as only «коли» opens a
+preference after the comma. French covers a sentence that
 opens with a preference (`Je préfère…`, `J'aime…`, `J'adore…`, `J'utilise…`, `Je n'aime pas / plus…`, `Je n'utilise
 pas…`) or with a decision made together (`Nous avons décidé…`, `On a choisi…`); straight and curly apostrophes.
 `J'ai décidé…` is left out, as "I decided" is in English, and so is `Nous préférons…`. Only the start of a sentence

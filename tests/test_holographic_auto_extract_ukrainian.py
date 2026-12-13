@@ -1,0 +1,230 @@
+"""Ukrainian preferences and decisions follow the existing opt-in extraction path."""
+
+import pytest
+
+from hermes_plugin_holographic import HolographicMemoryProvider
+
+
+@pytest.fixture
+def provider(tmp_path):
+    instance = HolographicMemoryProvider(config={
+        "db_path": str(tmp_path / "facts.db"), "hrr_dim": 64, "auto_extract": True,
+    })
+    instance.initialize(session_id="ukrainian-extraction")
+    yield instance
+    instance.shutdown()
+
+
+@pytest.mark.parametrize("sentence,category", [
+    ("Мені подобається темна тема інтерфейсу.", "user_pref"),
+    ("Мені більше подобається PostgreSQL, ніж MySQL.", "user_pref"),
+    ("Мені не подобається шумний інтерфейс.", "user_pref"),
+    ("Мені не дуже подобається світла тема.", "user_pref"),
+    ("Мені подобається працювати вранці.", "user_pref"),
+    ("Мені подобається, коли тести зелені.", "user_pref"),
+    ("Мені зручніше відповідати короткими повідомленнями.", "user_pref"),
+    ("Мені зручніше, коли повідомлення короткі.", "user_pref"),
+    ("Мені найкраще працюється зранку.", "user_pref"),
+    ("Я волію писати тести до коду.", "user_pref"),
+    ("Я надаю перевагу коротким відповідям без списків.", "user_pref"),
+    ("Я завжди використовую Vim для правок.", "user_pref"),
+    ("Мій улюблений формат конфігів — YAML.", "user_pref"),
+    ("Ми вирішили використовувати SQLite для цього проєкту.", "project"),
+    ("У проєкті використовуємо Python 3.12.", "project"),
+    ("Правило проєкту — жодних force push.", "project"),
+    # A short lead-in is allowed, as «А мне …» / «Кстати, мне …» are in Russian.
+    ("Так, мені подобається темна тема.", "user_pref"),
+    ("А мені зручніше працювати зранку.", "user_pref"),
+    ("До речі, мені подобається Vim.", "user_pref"),
+    # «я люблю» is the Russian pattern's and reads Ukrainian too: the language is judged by the words, not by a
+    # detector, so a sentence the Russian branch already stores must not be stored twice.
+    ("Я люблю працювати вранці.", "user_pref"),
+])
+def test_ukrainian_sentence_is_stored_verbatim_with_its_category(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+    assert facts[0]["trust_score"] == pytest.approx(0.4)
+
+
+@pytest.mark.parametrize("sentence", [
+    # A question is not a preference, whatever its subject.
+    "Тобі подобається темна тема?",
+    "Чи подобається тобі темна тема",
+    "Мені подобається темна тема?",
+    # «мені» mid-sentence is an indirect question or a condition, not a preference.
+    "Як вважаєш, що мені краще вибрати",
+    "Підкажи, як мені краще налаштувати nginx.",
+    "Якщо мені подобається темна тема, я її залишаю.",
+    # A reply to the assistant: it points at what the assistant just said and stores nothing on its own.
+    "Мені подобається цей варіант.",
+    "Мені подобається це.",
+    "Мені подобається так.",
+    "Мені подобається твій останній текст.",
+    "Мені подобається :)",
+    "Мені подобається.",
+    "Мені подобається, дякую.",
+    "Ок, подобається.",
+    # A request to the assistant after the object.
+    "Мені не подобається заголовок, перероби його.",
+    "Мені не подобається колір — зроби синім.",
+    "Мені не подобається цей шрифт, змініть його.",
+    # The perfective is a one-off event, not a lasting preference.
+    "Мені сподобалося, як ти відповів.",
+    "Мені сподобався цей фільм.",
+    # «мені краще» is mostly «I'd better», and a «давай + we-verb» is how a person gives the assistant a task.
+    "Мені краще піти.",
+    "Давай зробимо міграцію на вихідних.",
+    "Зроби мені таблицю з даними.",
+    # After the comma only «коли» opens a preference, as in Russian.
+    "Мені подобається, як працює Vim.",
+])
+def test_ukrainian_question_request_or_reaction_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []
+
+
+def test_ukrainian_extraction_stays_opt_in(tmp_path):
+    instance = HolographicMemoryProvider(config={"db_path": str(tmp_path / "facts.db"), "hrr_dim": 64})
+    instance.initialize(session_id="ukrainian-no-extraction")
+    try:
+        instance.on_session_end([{"role": "user", "content": "Мені подобається темна тема інтерфейсу."}])
+        assert instance._store.list_facts(limit=10) == []
+    finally:
+        instance.shutdown()
+
+
+def test_ukrainian_reply_followed_by_a_preference_keeps_the_sentence(provider):
+    # The reply ends at the comma and the person's own preference after «але» stays (as the Russian branch does).
+    sentence = "Мені подобається цей варіант, але я завжди використовую Vim."
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [fact["content"] for fact in facts] == [sentence]
+
+
+def test_ukrainian_reply_followed_by_a_mene_preference_keeps_the_sentence(provider):
+    # The remainder after the reply opens with «мені …» itself: it is tried without its leading space, as in Russian
+    # («Мне нравится это, мне удобнее тёмная тема.»).
+    sentence = "Мені подобається це, мені зручніше темна тема."
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert [fact["content"] for fact in provider._store.list_facts(limit=10)] == [sentence]
+
+
+def test_ukrainian_reply_followed_by_a_project_rule_keeps_the_sentence(provider):
+    # «правило проєкту» opens the sentence only; after a reply it opens the remainder, which counts the same.
+    sentence = "I like that, правило проєкту — використовувати SQLite."
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert [fact["content"] for fact in provider._store.list_facts(limit=10)] == [sentence]
+
+
+# Review of #224: each sentence below is a lasting preference or decision a Ukrainian speaker writes this way.
+@pytest.mark.parametrize("sentence,category", [
+    # Every gender and number of «улюблений», as «мой / моя / моё / мои любимый» are in Russian.
+    ("Моя улюблена мова — Rust.", "user_pref"),
+    ("Моє улюблене місто — Львів.", "user_pref"),
+    ("Мої улюблені фільми — комедії.", "user_pref"),
+    # «проект» is a common spelling next to «проєкт», in both project patterns.
+    ("У проекті використовуємо Python 3.12.", "project"),
+    ("Правило проекту — жодних force push.", "project"),
+    ("До речі, правило проєкту — коміти англійською.", "project"),
+    # The other habit and decision words the patterns list.
+    ("Я віддаю перевагу коротким відповідям.", "user_pref"),
+    ("Я ніколи не п’ю каву після обіду.", "user_pref"),
+    ("Я зазвичай працюю зранку.", "user_pref"),
+    ("Я користуюся Linux на роботі.", "user_pref"),
+    ("Ми домовилися писати коміти англійською.", "project"),
+    ("Ми обрали PostgreSQL для звітів.", "project"),
+    ("У проєкті потрібен Python 3.12.", "project"),
+    # A demonstrative that opens a longer object is not a pointer at the assistant's turn.
+    ("Мені подобається ця тема інтерфейсу.", "user_pref"),
+    # «підстав» / «постави» are also nouns («grounds», «postures»), not only requests.
+    ("Мені не подобаються звільнення без пояснень, підстав для них часто немає.", "user_pref"),
+    ("Мені подобається дизайн і постави персонажів.", "user_pref"),
+    # «чи» blocks only the subject right after it: a later «чи я / чи ми» clause keeps the habit or decision.
+    ("Я зазвичай працюю вдома, чи я сам, чи з колегами.", "user_pref"),
+    ("Ми вирішили залишити SQLite, байдуже, чи ми змінюватимемо хостинг.", "project"),
+    ("Ми ухвалили писати тести до коду.", "project"),
+    ("У проєкті використовується Python 3.12.", "project"),
+    # «перестав», «встав» are also the past tense («I stopped», «I got up»), not only requests.
+    ("Мені більше подобається чай, перестав пити каву.", "user_pref"),
+    ("Мені подобається ранок, встав о шостій і працюю.", "user_pref"),
+    # «все, що …» opens a lasting preference, not a reply.
+    ("Мені подобається все, що пов’язано з Rust.", "user_pref"),
+    # A rule named as «our / the main» rule of the project still opens the sentence.
+    ("Наше правило проєкту — коміти англійською.", "project"),
+])
+def test_ukrainian_review_sentence_is_stored(provider, sentence, category):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    facts = provider._store.list_facts(limit=10)
+    assert [(fact["content"], fact["category"]) for fact in facts] == [(sentence, category)]
+
+
+@pytest.mark.parametrize("sentence", [
+    # A request after the object, in the imperative forms people use: a bare stem («виправ», «перевір»), «-уй»
+    # («продовжуй», «перефразуй»), the plural «-те», and verbs the Russian list has («спробуй», «придумай»).
+    "Мені не подобається заголовок, виправ його.",
+    "Мені не подобається заголовок, виправте його.",
+    "Мені не подобається висновок, перевір його.",
+    "Мені не подобається лист, відправ інший.",
+    "Мені не подобається приклад, встав інший.",
+    "Мені подобається Vim, продовжуй.",
+    "Мені подобається продовжуй",
+    "Мені не подобається абзац, перефразуй його.",
+    "Мені не подобається вступ, переформулюй.",
+    "Мені не подобається текст, спробуй ще раз.",
+    "Мені не подобається назва, придумай іншу.",
+    "Мені не подобається колір, поміняй його.",
+    "Мені не подобається заголовок, скоротіть його.",
+    "Мені не подобається вступ, перефразуйте його.",
+    "Мені не подобається заголовок, будь ласка, скороти його.",
+    "Мені не подобається заголовок, треба коротше.",
+    "Мені не подобається вступ, можеш переписати.",
+    "Мені не подобається таблиця, залиш тільки два стовпці.",
+    # «найкраще / краще за все» + an option or a day is a reply or a one-off, as «мне лучше всего этот / завтра».
+    "Мені краще за все цей варіант.",
+    "Мені найкраще цей.",
+    "Мені найкраще підходить другий варіант.",
+    "Мені краще за все завтра.",
+    "Мені найкраще завтра після обіду.",
+    "Мені найкраще в п’ятницю.",
+    # Pointers at the assistant's options the Russian branch already knows.
+    "Мені подобається той варіант.",
+    "Мені подобається оцей варіант.",
+    "Мені подобається те, що ти написав.",
+    "Мені подобається те що вийшло.",
+    "Мені подобається як вийшло.",
+    "Мені подобаються всі варіанти.",
+    "Мені подобаються обидва варіанти.",
+    "Мені подобається перший і третій.",
+    "Мені подобається другий варіант.",
+    "Мені зручніше третього травня.",
+    "Мені подобається варіант 2.",
+    "Мені подобається все.",
+    "Мені подобається що вийшло.",
+    "Мені подобається в цілому.",
+    "Мені подобається у другому.",
+    "Мені подобається ідея.",
+    "Мені подобається він.",
+    "Мені подобається варіант №2.",
+    "Мені подобається, ок.",
+    "Мені подобається супер",
+    "Мені подобається цей варіант більше.",
+    "Мені зручніше так.",
+    # The Ukrainian apostrophe comes as ’, ' or ʼ (U+02BC): a word with any of them is one word.
+    "Мені подобається пʼятий варіант.",
+    "Мені подобається п’ятий варіант.",
+    "Мені подобається це інтерв’ю.",
+    "Мені подобається це інтерв'ю.",
+    # A question without «?»: «чи» or «або» in the clause, for the «мені» sentences and the habit / decision ones.
+    "Мені подобається темна тема чи світла",
+    "Чи ми вирішили залишити SQLite",
+    "Скажи, чи я завжди використовую Vim",
+    # «улюбленець» is a pet, not a favourite.
+    "Мій улюбленець сьогодні захворів.",
+    # «правило проекту» opens a project rule only at the start of the sentence.
+    "Це правило проекту — тільки на шкоду.",
+    "Translate правило проекту: use tabs.",
+])
+def test_ukrainian_review_sentence_is_not_stored(provider, sentence):
+    provider.on_session_end([{"role": "user", "content": sentence}])
+    assert provider._store.list_facts(limit=10) == []

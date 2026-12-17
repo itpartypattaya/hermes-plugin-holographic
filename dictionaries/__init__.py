@@ -6,6 +6,8 @@
   3.1); build_en_derivation.py.
 - ja_variants.tsv.gz — Japanese spelling variants, from SudachiDict's synonym source (Apache-2.0); build_ja_variants.py.
 - zh_words.txt.gz — Chinese words and their frequencies, from jieba's dictionary (MIT); build_zh_words.py.
+- ko_verbs.tsv.gz — Korean verb and adjective stems, contracted forms and endings, from mecab-ko-dic 2.1.1 (Apache-2.0);
+  build_ko_verbs.py.
 - de_compounds.tsv.gz, de_es_forms.tsv.gz — German compounds, German and Spanish verb forms, from Wikidata Lexemes
   (CC0); build_de_es_lexicon.py.
 

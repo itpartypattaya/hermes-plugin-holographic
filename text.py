@@ -17,7 +17,8 @@ of Southeast Asia are compared by character n-grams instead (see UNSEGMENTED); T
 as Simplified ones (not Japanese kanji: text with kana keeps them), in text with kana a Japanese spelling variant
 compares as the word's representative spelling
 (子ども / 子供, 引越し / 引っ越し; see _ja_fold), and Chinese text is also split into words, so a pair of characters
-across two words is not that pair (和服 in 我和服务员) and a one-character word is searched alone (see zh_words)."""
+across two words is not that pair (和服 in 我和服务员) and a one-character word is searched alone (see zh_words); a form of
+a Korean verb also finds its other forms (마셔요 / 마신다; see ko_verbs)."""
 
 from __future__ import annotations
 
@@ -658,6 +659,7 @@ def contrastive(a: "Analysis") -> frozenset:
 # is one unsegmented run in analyze(), so the character branch of FactRetriever._claim sees it before any NEGATORS
 # word list could: the negation is found on the analyzed words instead, each read with the words before and after it.
 _KO_HANGUL = re.compile(r"[가-힯]")
+_KO_RUN = re.compile(r"[가-힣]+")
 # A negation a word holds by itself. «머지않아» (soon), «못지않게» (no less than), «마지않다» (sincerely) are none, nor
 # are «페이지마다» (a noun in «지» and "every") and «돼지말고기»; «없이» is "without", a detail of the claim as in
 # English; «없애다» (remove) and «없어지다» (disappear) are verbs of their own; «틀림없다», «끊임없다» … say "surely",
@@ -679,7 +681,7 @@ _KO_ONLY_NOT = re.compile(r"(?:뿐(?:만)?이?|만이)$")
 _KO_BUT = re.compile(r"(?<!바)(?<!강아)(?<!돼)(?<!편)(?<!반)(?<!먼)(?<!아버)(?<!이미)(?<!페이)(?<!메시)(?<!패키)(?<!잡)(?<!휴)(?<!나머)"
                      r"지만$|[는은인]데$")
 # «안» / «못» as adverbs stand before a verb or adjective form; «안» is also "inside" («집 안 청소», «방 안 의자») and «못» a
-# nail («벽에 못 박는다»). The next word tells: the forms of everyday verbs always, a plain predicate ending unless
+# nail («벽에 못 박는다»). The next word tells: a form of a verb (ko_verbs) always, a plain predicate ending unless
 # the word before is a place, an ending that nouns have too («의자», «보고서», «사진») only where the word before ends
 # a phrase (a particle, an adverb) or there is none.
 _KO_VERB = re.compile(r"^(?:마시|마[셔신실심십셨]|먹|피[우워운울움웠]|좋|하[고지면는다게기]|한다|한$|해|했|함|합니|쓰[고지면는다]|쓴|쓸|써|씀|씁"
@@ -700,9 +702,13 @@ def _ko_adverb_negates(words, index: int) -> bool:
     before, after = words[index - 1].text if index else "", words[index + 1].text
     if words[index].text == "못" and after[0] in "박뽑":
         return False
-    if _KO_VERB.match(after):
+    # the dictionary knows a verb form and the nouns that look like one («해결책», «돼지», «먹이»); a word of one syllable
+    # (해, 돼, 가), «가요» (goes; also a pop song) and an install without the dictionary are told by the everyday verbs
+    inside = words[index].text == "안" and _KO_PLACE.search(before) is not None  # «학교 안 가요», but «집 안 먼지»
+    if ko_verbs(after) and (not inside or _KO_VERB.match(after) or _KO_PREDICATE.search(after)) or (
+            len(after) == 1 or after == "가요" or not _ko_table().starts) and _KO_VERB.match(after):
         return True
-    if _KO_PLACE.search(before) and words[index].text == "안" or after.endswith(("이에요", "예요")):
+    if inside or after.endswith(("이에요", "예요")):
         return False
     if _KO_PREDICATE.search(after):
         return True
@@ -2465,6 +2471,11 @@ class Analysis:
     suffix_words: frozenset | None = None  # German words the compound dictionary knows nothing of (None: all)
     cyrillic: tuple = ("ru",)  # the language of its Cyrillic words: Russian, Ukrainian or Belarusian (_cyrillic_langs)
 
+    @cached_property
+    def ko_stems(self) -> frozenset:
+        """The stems its Korean verbs may be forms of (ko_verbs)."""
+        return frozenset().union(*(ko_verbs(run) for run in _KO_RUN.findall(self.text)))
+
 
 def _stop(word: str, script: str, votes: dict, sentence: bool, ethiopic: tuple = ("am", "ti"),
           cyrillic: tuple = ("ru",)) -> bool:
@@ -3391,6 +3402,122 @@ def is_sea(run: str) -> bool:
     return _SEA.search(run) is not None
 
 
+# -- Korean verbs -----------------------------------------------------------------------------------------------------
+# A Korean verb changes its syllables with the ending: 마셔요, 마신다 and 마시는 (마시다, to drink) share no pair of them. The
+# stems, contracted forms and endings of mecab-ko-dic (ko_verbs.tsv.gz, tools/build_ko_verbs.py) read such a word back
+# to the stems it may be a form of (사는 is of 사다, to buy, and of 살다, to live). Two uses: a gram of a message's verb is
+# held by a fact with a form of the same verb (gram_held), and «안» is "not" before a verb (_ko_adverb_negates). Nouns
+# need no dictionary: their particles follow them, so their pairs stay. Nothing is added to a text or to the index.
+_KO_FILE = _DICTIONARIES / "ko_verbs.tsv.gz"
+_KO_LOCK = threading.Lock()
+_KO_TABLE: list = []
+_KO_ENDINGS = 4  # endings one after another (마시 | 었 | 겠 | 지만 | 요)
+# Verbs that carry no topic — auxiliaries, to be, do, become, go, come, see, give, know, be good: a question and a fact
+# that share one have nothing in common.
+_KO_LIGHT = frozenset("하 되 있 없 이 아니 같 그러 이러 저러 어떻 어떠 그렇 이렇 저렇 않 못하 말 싶 주 드리 보 가 오 나 내 놓 두 버리 지 치 대 "
+                      "들 알 모르 좋 좋아하 싫 싫어하 많 계시 시키 나오 나가 가지 갖 위하 통하 대하 따르 관하 의하 돼 뵈 보이 해보".split())
+# The final consonants ㄴ, ㄹ, ㅁ, ㅂ an ending may begin with, and what follows them in it: ㄴ다, ㄴ데, ㄹ까, ㅂ니다, ㅂ시다; nothing,
+# but for ㅂ; no vowel (살아요 is of 살다, not 사 + ㄹ + 아요)
+_KO_BARE = {4: re.compile("$|[^아-잏]"), 8: re.compile("$|[^아-잏]"), 16: re.compile("$|[^아-잏]"), 17: re.compile("[니시디]")}
+_KO_AFTER_NOMINAL = re.compile(r"^(?:요|도|는|은|만|를|을|가|이|서|에|로|까지|부터)$")
+
+
+_KO_PARTICLES = ("는", "은", "가", "이", "를", "을", "의", "에", "도", "만", "로", "와", "과")
+
+
+class _KoTable(NamedTuple):
+    starts: dict  # form -> ((stem, whether an ending has to follow), …)
+    ends: dict  # ending -> frozenset of the same flag
+    nouns: frozenset  # words that also read as a verb form and are likelier a noun, an adverb …
+    with_particle: frozenset  # ... that do so with a particle after them (다리를)
+    with_topic: frozenset  # ... with «는 / 은», which are verb endings as well (가지는)
+
+
+def _ko_table() -> _KoTable:
+    """The dictionary, loaded on the first Korean word; empty without the data file."""
+    if not _KO_TABLE:
+        with _KO_LOCK:
+            if not _KO_TABLE:
+                starts, ends, nouns, more, topic = {}, {}, set(), set(), set()
+                try:
+                    with gzip.open(_KO_FILE, "rt", encoding="utf-8") as fh:
+                        for line in fh:
+                            kind, rest = line[0], line[1:].rstrip("\n")
+                            if kind == "=":
+                                starts[rest] = ((rest, True),)
+                            elif kind == "~":
+                                ends[rest.rstrip("-+")] = _KO_FLAGS[rest[-1]] if rest[-1] in "-+" else _KO_FLAGS[""]
+                            elif kind == "!":
+                                noun = rest.rstrip("=+*")
+                                for mark in rest[len(noun):]:
+                                    {"=": nouns, "+": more, "*": topic}[mark].add(noun)
+                            elif kind != "#":
+                                form, _, stems = line.rstrip("\n").partition("\t")
+                                starts[form] = starts.get(form, ()) + tuple((s.lstrip("-"), s[0] == "-")
+                                                                           for s in stems.split(" "))
+                except (OSError, EOFError, ValueError, IndexError, zlib.error) as exc:  # missing or damaged
+                    _unreadable(_KO_FILE, exc)
+                    starts, ends, nouns, more, topic = {}, {}, set(), set(), set()
+                _KO_TABLE.append(_KoTable(starts, ends, frozenset(nouns), frozenset(more), frozenset(topic)))
+    return _KO_TABLE[0]
+
+
+_KO_FLAGS = {"": frozenset({False}), "-": frozenset({True}), "+": frozenset({False, True})}
+
+
+def _ko_ends(rest: str, table: _KoTable, left: int = _KO_ENDINGS) -> bool:
+    """Is *rest* one or more endings, the last of which may end a word?"""
+    for k in range(len(rest), 0, -1):
+        flags = table.ends.get(rest[:k])
+        if flags is None:
+            continue
+        tail = rest[k:]
+        if False in flags and (not tail or rest[k - 1] in "기음지고면서" and _KO_AFTER_NOMINAL.match(tail)):
+            return True
+        if True in flags and tail and left > 1 and _ko_ends(tail, table, left - 1):
+            return True
+    return False
+
+
+def _ko_parse(word: str, table: _KoTable) -> frozenset:
+    """The stems *word* may be a form of, by *table*; frozenset() for a word that is no verb form."""
+    if word in table.nouns or word.endswith(_KO_PARTICLES) and word[:-1] in (
+            table.with_topic if word[-1] in "는은" else table.with_particle):
+        return frozenset()
+    stems = set()
+    for k in range(1, len(word) + 1):
+        for stem, follows in table.starts.get(word[:k], ()):
+            if stem not in stems and (_ko_ends(word[k:], table) if follows else word[k:] in ("", "요")):
+                stems.add(stem)
+        # an ending that begins with a bare ㄴ, ㄹ, ㅁ or ㅂ closes the stem's last syllable (가르치 + ㄴ다: 가르친다), where a stem
+        # in ㄹ loses it (팔 + ㅂ니다: 팝니다)
+        last = word[k - 1]
+        final = (ord(last) - 0xAC00) % 28
+        if final in _KO_BARE and _KO_BARE[final].match(word[k:]) and (k == len(word) or _ko_ends(word[k:], table)):
+            for stem in (word[:k - 1] + chr(ord(last) - final), word[:k - 1] + chr(ord(last) - final + 8)):
+                if (stem, True) in table.starts.get(stem, ()):
+                    stems.add(stem)
+    # 마신다 is of 마시다, not of 마다 with the honorific 시: the longer of two stems one of which begins the other
+    return frozenset(s for s in stems if not any(other != s and other.startswith(s) for other in stems))
+
+
+@lru_cache(maxsize=65536)
+def ko_verbs(word: str) -> frozenset:
+    """The stems of the Korean verb or adjective *word* (one Hangul run) may be a form of. A word of one syllable is too
+    short to tell (사, 자, 배), and one of more than twelve is a run of words."""
+    return _ko_parse(word, _ko_table()) if 1 < len(word) <= 12 else frozenset()
+
+
+class _KoGram(str):
+    """A gram of a message's Korean verb, which knows the verb's stems (gram_held)."""
+    stems: frozenset = frozenset()
+
+
+def gram_held(gram: str, text: Analysis) -> bool:
+    """Does *text* hold the query gram: as it stands, or, of a Korean verb, in another form of the same verb."""
+    return gram in text.text or isinstance(gram, _KoGram) and not gram.stems.isdisjoint(text.ko_stems)
+
+
 def run_grams(run: str, chinese: bool = False, query: bool = True) -> list[tuple[str, float]]:
     """(n-gram, weight) of one unsegmented run; a run no longer than n is one gram; a filler run has none. *chinese*:
     the run is of a Chinese text (is_chinese), so its words are used too: a pair across a seam is written with SEAM,
@@ -3425,8 +3552,12 @@ def query_grams(text: str) -> list[tuple[str, float]]:
     grams: dict[str, float] = {}
     chinese = is_chinese(lowered)
     for run in UNSEGMENTED.findall(lowered):
+        stems = ko_verbs(run) - _KO_LIGHT if _KO_HANGUL.match(run) else None
         for g, weight in run_grams(run, chinese):
             if weight:
+                if stems and g not in grams:
+                    g = _KoGram(g)
+                    g.stems = stems
                 grams[g] = max(grams.get(g, 0.0), weight)
     for m in _LATIN_IN_CJK.finditer(UNSEGMENTED.sub(" ", lowered)):
         token = m.group(0).strip("._:/-")
@@ -3458,7 +3589,7 @@ def gram_coverage(grams: list[tuple[str, float]], text, words: bool = False, tot
         text = Analysis((), frozenset(), frozenset(), folded, (), seamed=zh_seamed(folded) if words else "")
     if words and text.seamed:
         return sum(w for g, w in grams if g in text.seamed) / total
-    return sum(w for g, w in grams if (g.replace(SEAM, "") if SEAM in g else g) in text.text) / total
+    return sum(w for g, w in grams if gram_held(g.replace(SEAM, "") if SEAM in g else g, text)) / total
 
 
 def zh_char_text(grams: list[tuple[str, float]], analysis: Analysis) -> str:

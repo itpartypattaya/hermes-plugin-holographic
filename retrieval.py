@@ -19,7 +19,7 @@ from . import text as _text
 from .embeddings import FIRST_MODEL_FLOOR, VECTORS, Meaning, VectorIndex
 from .history import CLOSED, error_kind, version_state
 from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_chars, contrastive, korean_negation,
-                   negators, content_keys, content_stems, gram_coverage, is_chinese, is_greeting, is_sea, name_forms,
+                   negators, content_keys, content_stems, gram_coverage, gram_held, is_chinese, is_greeting, is_sea, name_forms,
                    name_lemmas, query_grams, query_terms, question_parts, run_grams, soft_jaccard, soft_overlap, words,
                    zh_char_text)
 
@@ -650,10 +650,10 @@ class FactRetriever:
         # so Traditional and Simplified characters meet; the analysis is cached per fact, as for the word scan. A
         # Chinese query's pairs are matched as they stand in Chinese facts (gram_coverage, inlined: it runs per fact).
         zh, total = is_chinese(query or ""), sum(weight for _, weight in grams)
-        plain = [(g.replace(_text.SEAM, ""), w) for g, w in grams]
+        plain = [(g.replace(_text.SEAM, "") if _text.SEAM in g else g, w) for g, w in grams]
         texts = self._texts(category, min_trust, corpus)
         held = ((sum(w for g, w in grams if g in a.seamed) if zh and a.seamed else
-                 sum(w for g, w in plain if g in a.text), trust, rid) for rid, trust, a in texts)
+                 sum(w for g, w in plain if gram_held(g, a)), trust, rid) for rid, trust, a in texts)
         ranked = sorted(((share / total, trust, rid) for share, trust, rid in held), reverse=True)
         rank = {rid: score for score, _, rid in ranked[:limit] if score > 0}
         rows = self._rows(list(rank), category, min_trust, corpus)
@@ -1076,7 +1076,7 @@ class FactRetriever:
             # 75 % -> 48 %, the right fact as before.
             texts = self._texts()
             n = max(len(texts), 1)
-            df = {g: sum(1 for _, _, a in texts if g in a.text) for g, _ in grams}
+            df = {g: sum(1 for _, _, a in texts if gram_held(g, a)) for g, _ in grams}
             idf = {g: math.log(1.0 + n / d) for g, d in df.items() if d}
             unheld = max(idf.values(), default=1.0)
             grams = [(g, w * idf.get(g, unheld) * (0.5 if all("\u3041" <= c <= "\u309f" for c in g) else 1.0))

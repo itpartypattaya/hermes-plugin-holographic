@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`prefetch_skip_phrases`: approvals that bring no facts** (#231). "go" typed as an approval recalled "The compiler
+  is written in Go.": a word match, which no embedding threshold changes. The new setting lists messages that skip the
+  recall before a turn, as a YAML list or one comma-separated line. The whole message has to be the phrase; case,
+  spacing, commas, the Unicode form and a closing `.`, `!` or `…` do not matter, so "go?" and "go compiler" still recall. Empty
+  by default, since "Go" also answers "which language?". A skipped turn is counted as before, and `fact_store` search is
+  unchanged.
+
 ## 0.52.2 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.

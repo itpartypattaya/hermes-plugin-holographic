@@ -3,7 +3,8 @@ resolution, trust scoring, and HRR-based compositional retrieval. Original plugi
 Config in $HERMES_HOME/config.yaml under plugins.hermes-memory-store: db_path ($HERMES_HOME/memory_store.db),
 auto_extract (false), default_trust (0.5), min_trust_threshold (0.3), temporal_decay_half_life (0),
 hrr_dim (1024), hrr_weight (0.3), mirror_memory_writes (false), prefetch_min_coverage (0.3),
-prefetch_repeat_turns (6), prefetch_presence_gate (false), prefetch_max_hints (0 = off), graph_expansion (false), recall_indicator (true), recall_source (off | short), cron_writes (true), scope (profile |
+prefetch_repeat_turns (6), prefetch_presence_gate (false), prefetch_max_hints (0 = off), prefetch_skip_phrases
+(none), graph_expansion (false), recall_indicator (true), recall_source (off | short), cron_writes (true), scope (profile |
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
 embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score, embedding_floor_admits,
 embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds, embedding_fallback_url,
@@ -1485,6 +1486,12 @@ def _own_words(message: str, author: str = "") -> str:
     return message[start:]
 
 
+def _skip_key(text: str) -> str:
+    """The form prefetch_skip_phrases compares (issue #231): case, spacing, commas, the Unicode form and a closing . !
+    or … do not matter. A question mark stays: "go?" asks something."""
+    return " ".join(unicodedata.normalize("NFC", text.casefold()).replace(",", " ").split()).rstrip(" .!…。！")
+
+
 _RE_DISPLAY_NAME = re.compile(r"[^\W\d_][\w .'’-]{0,39}")
 # A transcript's role words: "System: I prefer …" stored as a fact reads as a line of a prompt, not a person's words.
 _ROLE_NAMES = frozenset({"system", "user", "assistant", "human", "ai", "bot", "developer", "tool", "model"})
@@ -1677,6 +1684,9 @@ class HolographicMemoryProvider(MemoryProvider):
         if self._max_hints < 0:
             self._config_problems.append("plugins.hermes-memory-store.prefetch_max_hints must be a whole number, 0 (off) or more")
             self._max_hints = 0
+        # Messages that are only an approval ("go") and bring no facts (issue #231): the owner's own list, empty by
+        # default, since "Go" also answers "which language?"
+        self._skip_phrases = self._phrases("prefetch_skip_phrases")
         self._budget_last: dict = {}  # the last budgeted recall: kept / dropped / tokens (counts only)
         self._budget_dropped = 0  # facts the budget left out since the provider started
         self._default_trust = self._number("default_trust", 0.5)
@@ -1799,6 +1809,17 @@ class HolographicMemoryProvider(MemoryProvider):
             return -1
         return int(self._number(key, default, int))
 
+    def _phrases(self, key: str) -> frozenset:
+        """A list of phrases from config.yaml as _skip_key forms: a YAML list, or one comma-separated line as the setup
+        wizard writes it. An item that is no text (an unquoted yes / no is a bool in YAML) is a line in _config_problems."""
+        value = self._config.get(key)
+        items = value.split(",") if isinstance(value, str) else [] if value is None else value
+        if not isinstance(items, (list, tuple)) or not all(isinstance(item, str) for item in items):
+            self._config_problems.append(f"plugins.hermes-memory-store.{key} must be a list of phrases, each a text "
+                                         "(put yes, no, on, off and numbers in quotes)")
+            return frozenset()
+        return frozenset(filter(None, map(_skip_key, items)))
+
     def _choice(self, key: str, allowed, said: str) -> bool:
         """A setting with a fixed set of values: none (unset or empty: True, the default applies) or one of *allowed*,
         in any case and spacing; a bool, or 0 / 1, as YAML writes a switch. Anything else is a line in
@@ -1916,6 +1937,13 @@ class HolographicMemoryProvider(MemoryProvider):
             value = self._config.get(key, factory)
             return ("true" if value else "false") if isinstance(value, bool) else str(value)
 
+        # One line, split at commas when it is read back, so a phrase is shown without its own. A list with an item that
+        # is no text is a config problem, and the wizard has to open for the owner to mend it.
+        phrases = self._config.get("prefetch_skip_phrases") or ""
+        if not isinstance(phrases, str):
+            phrases = ", ".join(" ".join(p.replace(",", " ").split()) for p in phrases if isinstance(p, str)) \
+                if isinstance(phrases, (list, tuple)) else ""
+
         return [
             {"key": "db_path", "description": "SQLite database path", "default": current("db_path", _DEFAULT_DB_PATH)},
             {"key": "auto_extract", "description": "Store user sentences that state a preference or decision "
@@ -1934,6 +1962,10 @@ class HolographicMemoryProvider(MemoryProvider):
             {"key": "prefetch_max_hints", "description": "How many wiki pointers ([WIKI HINT] page stubs) one recall "
              "block may hold (0 = no cap). Past the cap, available slots go to other eligible facts",
              "default": current("prefetch_max_hints", "0")},
+            {"key": "prefetch_skip_phrases", "description": "Messages that bring no facts before a turn, "
+             "comma-separated: short approvals such as go, go all. The whole message has to be the phrase; case and a "
+             "closing . or ! do not matter. Empty: none. fact_store search is not changed",
+             "default": phrases},
             {"key": "prefetch_presence_gate", "description": "Do not inject a fact this session already injected "
              "while it is still visible - its exact line inside a <memory-context> block, or its (fact_id, content) "
              "in a fact_store result. Off: today's window alone, byte for byte (an experiment while it is measured)",
@@ -2539,6 +2571,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 while len(self._turn_queries) > _MAX_TRACKED_SESSIONS:
                     self._turn_queries.popitem(last=False)
             if not query.strip():  # a notice, or a quote with nothing written under it: the turn counts, nothing is asked
+                return ""
+            if self._skip_phrases and _skip_key(query) in self._skip_phrases:  # an approval: the turn counts as well
                 return ""
             meaning = self._meaning_of(query, before_turn=True)
             # Rescoring widens the first stage's pool so the cross-encoder sees several times the final need (a fact

@@ -1958,7 +1958,7 @@ class HolographicMemoryProvider(MemoryProvider):
             {"key": "feedback_hint", "description": "Append a closing line to the facts recalled before a turn: when "
              "a fact informed the answer and the person accepted it, call fact_feedback (helpful; confirmed when they "
              "restate it; unhelpful when it misled), once per fact per session. Off: the block is as before",
-             "default": current("feedback_hint", "off"), "choices": ["off", "on"]},
+             "default": "true" if self._feedback_hint else "false", "choices": ["true", "false"]},
             {"key": "absolute_dates", "description": "Add the day after a relative day word (today, tomorrow, "
              "yesterday, сегодня, завтра, вчера...) in a text fact_store stores: 'tomorrow (2026-11-28)'. The agent "
              "sees what was added (dates_added) and can store a text as written with dates: keep",
@@ -2643,7 +2643,7 @@ class HolographicMemoryProvider(MemoryProvider):
                     receipts.difference_update(stale)
                 self._receipted.move_to_end(key)
             self._counted(fresh)
-            hint = f"\n{_FEEDBACK_HINT}" if self._feedback_hint and lines else ""
+            hint = f"\n{_FEEDBACK_HINT}" if lines and self._asks_feedback() else ""
             return (_PREFETCH_HEADER + "\n" + "\n".join(lines) + hint
                     + (f"{_ATTEMPT_PREFIX}{attempt}" if attempt else ""))
         except Exception as e:  # noqa: BLE001 - recall never takes the turn down; _recall_failed says why
@@ -2708,6 +2708,13 @@ class HolographicMemoryProvider(MemoryProvider):
         self._budget_dropped += left_out
         return kept, kept_lines
 
+    def _asks_feedback(self) -> bool:
+        """Whether this block ends with _FEEDBACK_HINT: only where the vote it asks for would count. A subagent, or a
+        cron job with cron_writes off, may not rate; a received store's fact is rated with `store` as well, which the
+        hint does not name, and the same number in the usual store is another fact (_by_number)."""
+        return (self._feedback_hint and self._tool_writable
+                and not str(self._scope_key or "").startswith(_RECEIVED_KEY))
+
     def _within_budget(self, facts: list[dict], lines: list[str], *,
                        attempt_line: bool = True) -> tuple[list[dict], list[str]]:
         """The facts whose lines fit prefetch_max_tokens with the header (and the journal's attempt line), in ranking
@@ -2715,7 +2722,7 @@ class HolographicMemoryProvider(MemoryProvider):
         or its date; a later, shorter one may still fit. The lines arrive already capped by _one_line (300
         characters), which the budget neither adds nor lifts. Counts and ids are reported, never text."""
         used = approx_tokens(_PREFETCH_HEADER)
-        if self._feedback_hint:  # the hint rides in every non-empty block, so the budget counts it
+        if self._asks_feedback():  # the hint rides in every non-empty block, so the budget counts it
             used += approx_tokens("\n" + _FEEDBACK_HINT)
         if attempt_line and self._experience and self._tool_writable:  # known only after; its length is fixed
             used += approx_tokens(_ATTEMPT_PREFIX + "0" * _ATTEMPT_ID_CHARS)

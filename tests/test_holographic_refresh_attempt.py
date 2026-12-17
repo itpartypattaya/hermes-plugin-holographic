@@ -179,6 +179,34 @@ def test_a_failed_attempt_after_a_compaction_does_not_leave_the_old_receipt(make
     assert len(attempts(p)) == recorded + 1
 
 
+def test_a_failed_attempt_after_the_view_showed_the_fact_gone_does_not_leave_the_old_receipt(make, monkeypatch):
+    """Gate on, no compaction: a view of the context proves the fact left, its re-delivery could not write its attempt,
+    and the next view cannot be used. The receipt names a block the model no longer reads, so the delivery after that
+    records an attempt of its own (Codex review of #87)."""
+    p = make(prefetch_presence_gate="true")
+    add(p, FACT)
+    assert "Memory attempt:" in p.prefetch(QUERY, session_id="s")
+    p.sync_turn("u", "a", session_id="s", messages=[{"role": "user", "content": "unrelated"}])
+    expire_window(p)
+    written = p._store.record_attempt
+
+    def locked(*_args, **_kwargs):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(p._store, "record_attempt", locked)
+    redelivery = p.prefetch(QUERY, session_id="s")
+    assert FACT in redelivery and "Memory attempt:" not in redelivery
+    monkeypatch.setattr(p._store, "record_attempt", written)
+    p.sync_turn("u", "a", session_id="s", messages=None)  # the core gave no messages: the view is dropped
+    recorded = len(attempts(p))
+
+    expire_window(p)
+    block = p.prefetch(QUERY, session_id="s")
+
+    assert FACT in block and "Memory attempt:" in block
+    assert len(attempts(p)) == recorded + 1
+
+
 def test_with_a_view_after_the_compaction_the_delivery_records_its_attempt(make):
     """Guard (review of 0.26.3): the test above runs without any view of the context; with the gate on the core
     also syncs after the compaction. A view that no longer shows the fact makes its return a real delivery, which

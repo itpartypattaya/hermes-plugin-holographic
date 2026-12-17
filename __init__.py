@@ -1185,6 +1185,7 @@ def _results(items: list, key: str = "results") -> str:
 
 
 _MAX_LIMIT = 100
+_CONFIG_RESET = threading.Lock()  # held from reading config.yaml to saving it when a field is cleared
 # Agent contexts that may write (contract: skip writes for subagent / cron / flush contexts).
 _WRITER_CONTEXTS = frozenset({"", "primary"})
 _WRITE_ACTIONS = frozenset({"add", "update", "remove", "alias", "change", "end", "correct", "revert", "forget", "merge",
@@ -1908,13 +1909,13 @@ class HolographicMemoryProvider(MemoryProvider):
         token = set_hermes_home_override(hermes_home)
         try:
             if clear_fields:
-                from hermes_cli.config import require_readable_config_before_write
-                from hermes_cli.config_backend import CONFIG_MUTATION_LOCK
+                from hermes_cli.config import read_raw_config
 
                 # Partial merges cannot remove keys. Edit the raw config so reset does not freeze
-                # defaults or expanded env references from the selected profile.
-                with CONFIG_MUTATION_LOCK:
-                    raw = require_readable_config_before_write()
+                # defaults or expanded env references from the selected profile. Public names of the core only: a
+                # file that cannot be read comes back empty here, and save_config refuses to replace it.
+                with _CONFIG_RESET:  # two forms saved at once: the second reads what the first wrote
+                    raw = read_raw_config()
                     plugins = raw.get("plugins")
                     if not isinstance(plugins, dict):
                         plugins = {}
@@ -2651,12 +2652,14 @@ class HolographicMemoryProvider(MemoryProvider):
                 if self._max_tokens:  # a refresh carries no attempt line: no room is kept for one
                     fresh, lines = self._budgeted(key, fresh, lines)
             refresh = self._refresh_only(key, fresh)  # read before _remember moves the injection turns
-            # receipts older than the last compaction, read before _remember moves the injection turns: only these
-            # may name a block the model no longer reads
-            compacted = self._compacted_at.get(key)
+            # receipts that name a block the model no longer reads, read before _remember moves the injection turns:
+            # one from before the last compaction, or one a view of the context taken since no longer shows (review of
+            # #87: such a fact is here because the view let it through)
+            left = max((t for t in (self._compacted_at.get(key), (self._snapshots.get(key) or {}).get("turn"))
+                        if t is not None), default=None)
             injected = self._injected.get(key, {})
-            stale = {_revision(f) for f in fresh if compacted is not None
-                     and injected.get(_revision(f)) is not None and injected[_revision(f)] <= compacted}
+            stale = {_revision(f) for f in fresh if left is not None
+                     and injected.get(_revision(f)) is not None and injected[_revision(f)] <= left}
             # only what goes into the block counts as recalled: a skipped fact may come next turn; the line
             # rides along for the presence gate (the exact emitted form, cut and suffixes included)
             for fact, line in zip(fresh, lines):
@@ -2679,9 +2682,9 @@ class HolographicMemoryProvider(MemoryProvider):
                 receipts = self._receipted.setdefault(key, set())
                 if attempt:
                     receipts.update(_revision(f) for f in fresh)
-                else:  # a delivery that needed an attempt and got none: a receipt from before a compaction no longer
-                    # names what the model reads, so the next delivery records its own (#79 review); without a
-                    # compaction between, the earlier block and its attempt line are still there (review of 0.26.4)
+                else:  # a delivery that needed an attempt and got none: a receipt of a block that left no longer names
+                    # what the model reads, so the next delivery records its own (#79 review); with nothing showing
+                    # that it left, the earlier block and its attempt line are still there (review of 0.26.4)
                     receipts.difference_update(stale)
                 self._receipted.move_to_end(key)
             self._counted(fresh)

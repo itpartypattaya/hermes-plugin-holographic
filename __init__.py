@@ -1916,7 +1916,7 @@ class HolographicMemoryProvider(MemoryProvider):
             value = self._config.get(key, factory)
             return ("true" if value else "false") if isinstance(value, bool) else str(value)
 
-        return [
+        fields = [
             {"key": "db_path", "description": "SQLite database path", "default": current("db_path", _DEFAULT_DB_PATH)},
             {"key": "auto_extract", "description": "Store user sentences that state a preference or decision "
              "(English, Russian, Chinese and French patterns) after each turn, before context compression and at session end",
@@ -2005,6 +2005,14 @@ class HolographicMemoryProvider(MemoryProvider):
              "embeddings are on) + rerank_timeout fit the prefetch budget, like README and CHANGELOG say",
              "default": current("rerank_timeout", "3.0")},
         ]
+        # The wizard takes the first choice when the default is none of them, and Enter saves it: `recall_history: off`,
+        # which YAML reads as the bool False, came back "on". A switch is offered in its own pair of words.
+        for field in fields:
+            choices = field.get("choices") or ()
+            if choices and all(choice in _TRUE_WORDS | _FALSE_WORDS for choice in choices):
+                saved = is_truthy_value(field["default"])
+                field["default"] = next(choice for choice in choices if (choice in _TRUE_WORDS) == saved)
+        return fields
 
     def _db_path(self, hermes_home: str) -> str:
         db_path = self._config.get("db_path", _DEFAULT_DB_PATH)

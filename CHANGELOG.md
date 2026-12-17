@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`hermes memory setup` keeps the saved switches.** Enter on every question could turn a setting round: `off` in
+  `config.yaml` is a bool once YAML reads it, the wizard was given "false" among the choices "on" and "off", took the
+  first one and saved it. `embeddings`, `rerank`, `experience` and `experience_trace` came back off, `recall_history`
+  and `absolute_dates` came back on; a quoted `"off"` turned the true / false switches on. If you went through the
+  wizard on an earlier version, check these keys in `config.yaml`.
+
 ## 0.52.2 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.

@@ -1033,13 +1033,24 @@ A word matches another when they share its plain form or its stem in the languag
   `药一天吃几次？` finds `降压药`; not function characters, numerals, units of the calendar, the commonest words (`过`,
   `看`, `去`), characters jieba tags as a person name (most surnames), or two side by side in a question, which are more
   likely a name the dictionary lacks (`怡君`, `思琪`: found by their pair, as before). Traditional text is split after
-  folding; Japanese and Korean text is compared as before. The dictionary is jieba's (`zh_words.txt.gz`, all 347,549
+  folding; Japanese and Korean text is compared as before this. The dictionary is jieba's (`zh_words.txt.gz`, all 347,549
   words of its `dict.txt`, folded to Simplified, frequencies kept to a quarter of a natural-log step; 1.45 MB; MIT,
   [licence](LICENSES/jieba-MIT.txt); its author has said the frequencies were counted on the People's Daily 1998 and
   MSR segmentation corpora, which carry research terms of their own — the dictionary is used as jieba publishes it);
   the segmenter is the plugin's own, jieba is not a dependency. Loaded on the first
   Chinese text: 0.2 s, 30 MB. Splitting every fact once adds 0.3–0.7 s to the first search after start at 5,000
   facts; later searches are unchanged within measurement noise. `_ZH_WORDS = False` in `text.py` turns it off.
+- **Korean verbs** (unreleased): a verb changes its syllables with the ending, so `마셔요` and `마신다` (마시다, to drink)
+  share no character pair. The stems, contracted forms and endings of mecab-ko-dic (`ko_verbs.tsv.gz`, 227 KB,
+  Apache-2.0, [licence](LICENSES/mecab-ko-dic-Apache-2.0.txt)) read a form back to its stem, and the pairs of a question's
+  verb count as found in a fact that says the same verb in another form: `뭘 마신다고 했지?` finds `보리차를 마셔요`. Nothing is
+  added to the stored text or the index. Verbs without a topic (하다, 있다, 가다, 보다, 좋다, 알다 …) and forms of one syllable
+  are left as they were, and a noun that looks like a form (`보고서`, `사진`, `의자`) is none. Measured on a blind set (40
+  facts; the questions share only a verb with their fact, in another form; written by an agent that had not seen the
+  code; [results](results/2026-12-ko-verbs/README.md)), held-out half: the fact found first 3 → 18 of 30, in the first
+  five 5 → 23, recalled on its own 0 → 6; look-alike traps 0 of 15 before and after; small talk that recalls something
+  2 → 3 of 20. Two verbs written alike stay one (`산다` is of 사다, to buy, and of 살다, to live). Loaded on the
+  first Korean text: about 0.1 s; a missing file leaves the character pairs.
 - **Arabic, Indic scripts, Indonesian, German, Turkish, Polish and Dutch** are also matched word by word against the
   text of the facts (so are Latin words of a question of undetermined language, when the store holds facts in one of
   those Latin languages): the SQLite FTS5 index splits Indic words at their vowel signs and cannot see past Arabic and
@@ -1197,7 +1208,7 @@ How the numbers were obtained, honestly:
   tied language writes them), and a malformed compound row raising instead of being skipped; each has a test. The
   German set gives the same numbers after these fixes, quiet 8 of 10 again; every other set is unchanged.
 - **Not measured**: other languages (exact words, no stems, no function-word list): among them Vietnamese, Ukrainian
-  (compared with Russian stems), Korean beyond its n-grams.
+  (compared with Russian stems), Korean nouns beyond their n-grams.
 
 ### Synonyms and other roots: keywords
 
@@ -1275,7 +1286,12 @@ message about 15 ms at 2,000 facts). A gram no fact holds, such as a question wo
 facts about Leon when all of them name him; the price is a small store (under about 30 facts), where grammar a
 message shares with every fact is the rarest thing it shares and recalls them, as before. Stems are search keys, not lemmas: an irregular form can miss (`ponies` / `pony`). A
 negation counts for the whole clause up to a "but" ("likes cats but not dogs" is detail, not a conflict), not for a
-single word. `auto_extract` recognises English, Russian, Ukrainian, Chinese and French phrasing. Ukrainian covers a
+single word. Korean negation is read from the words around it rather than from a word list: the endings `-지 않다 / 못하다 /
+말다 / 마세요`, the adverbs `안 / 못` before a verb or adjective, and the predicates `없다` and `아니다` flip the claim's polarity
+up to a contrastive word or ending (`하지만`, `그러나`, `…지만`), so a contradicting Korean pair is seen, and a merge that
+would drop a negation anywhere in the text is refused. Not negations: `안` "inside" (`집 안 청소`, `상자 안 먹이`), `못` "nail"
+(`벽에 못 박는다`), `페이지마다` (every page), `머지않아` (soon), `못지않게` (no less than), `아니면` (or), `없애다` (remove), `커피뿐만
+아니라` (not only), `커피밖에 안 마신다` (only coffee), `먹지 않으면 안 된다` (has to), and `설탕 없이` (without: a detail, but a loss in a merge). `auto_extract` recognises English, Russian, Ukrainian, Chinese, French, Spanish and Korean phrasing. Ukrainian covers a
 sentence that opens with a preference — «Мені подобається…», «Мені зручніше…», «Мені найкраще / краще за все…», «Я
 волію…», «Я надаю перевагу…», «Я завжди / ніколи / зазвичай…», «Я використовую…», «Мій / моя улюблений…» — or with a
 decision made together (`Ми вирішили…`, `Ми домовилися…`, `У проєкті використовуємо…`, `Правило проєкту — …`;
@@ -1302,6 +1318,17 @@ Belarusian) have no such phrases of their own yet: in Ukrainian and Belarusian a
 (`пароль`) is caught, an instruction is not; a token whose shape gives it away is caught in any language. The main
 sets of those eighteen languages run in CI (`tests/test_holographic_languages.py`); the ten newer ones have their own
 (`tests/test_african_languages.py`, `tests/test_ukrainian_belarusian.py`).
+Korean covers a sentence that opens with the person (`저는 / 저도 / 제가 / 나는 / 내가 / 전 / 난`) and ends with a liking or a
+dislike (`…선호해요`, `좋아해요`, `좋아요`, `싫어해요`, `좋아하지 않아요`), a thing used (`사용해요`, `써요`), a tendency (`…는 편이에요`) or, with a
+word of habit or a negation, with what the person eats, drinks, reads or wears (`매일 커피를 마셔요`, `고기를 안 먹어요`; `점심을 먹어요`
+is told of now), in polite or plain endings; `제가 좋아하는 … 은 …이에요` and `제 취향은 …이에요`; or, for a decision, with `우리는 /
+저희는` (`…기로 했어요`, `…로 결정했어요`, `정했어요`), the project (`이 프로젝트는 … 사용해요`) or its rule (`프로젝트 규칙은 …하는 거예요 / …해야
+합니다 / …하면 안 돼요`). Not stored: a question without `?`, a request after the preference, the past (`좋아했어요`), one moment
+(`지금`, `오늘`, `내일 회의를 하기로 했어요`), what is not decided yet (`아직 안 정했어요`), a state (`기분이 좋아요`, `몸이 안 좋아요`) and a reply to
+the assistant (`저는 이게 좋아요`, `두 번째가 좋아요`, `다 좋아요`, `우리는 그렇게 하기로 했어요`), somebody else's habit (`남편이 커피를 안 마셔요`) and a private plan
+(`우리는 결혼하기로 했어요`, `3시에 만나기로 했어요`). Known limits: a preference without its
+subject (`탭 들여쓰기를 선호해요.`) is not extracted, nor one followed by another clause; `전` before a thing one has a
+previous one of (`전 버전이 …`) is told by a closed list, and so are the words that point at the assistant's options.
 
 ## Search by meaning (optional, online)
 
@@ -1865,7 +1892,9 @@ derived from OpenCC under Apache-2.0 ([LICENSES/OpenCC-Apache-2.0.txt](LICENSES/
 derivation pairs in `ru_derivation.tsv.gz` from DerivBase.Ru (UDer 1.1) under Apache-2.0
 ([LICENSES/DerivBase.Ru-Apache-2.0.txt](LICENSES/DerivBase.Ru-Apache-2.0.txt)), the Japanese spelling variants in
 `ja_variants.tsv.gz` from SudachiDict's synonym source (Works Applications) under Apache-2.0
-([LICENSES/SudachiDict-Apache-2.0.txt](LICENSES/SudachiDict-Apache-2.0.txt)), the Chinese words in `zh_words.txt.gz`
+([LICENSES/SudachiDict-Apache-2.0.txt](LICENSES/SudachiDict-Apache-2.0.txt)), the Korean verb forms in
+`ko_verbs.tsv.gz` from mecab-ko-dic (Yongwoon Lee, Yungho Yu) under Apache-2.0
+([LICENSES/mecab-ko-dic-Apache-2.0.txt](LICENSES/mecab-ko-dic-Apache-2.0.txt)), the Chinese words in `zh_words.txt.gz`
 from jieba's dictionary (Sun Junyi) under MIT ([LICENSES/jieba-MIT.txt](LICENSES/jieba-MIT.txt)), the English
 derivation pairs in `en_derivation.tsv.gz` from Open English Wordnet 2025 (the Open English Wordnet team) under CC BY
 4.0, built on Princeton WordNet 3.1 ([LICENSES/OEWN-CC-BY-4.0.md](LICENSES/OEWN-CC-BY-4.0.md),

@@ -11,18 +11,26 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-# (pattern, offset in days); the longer phrases first, so "the day after tomorrow" is not read as "tomorrow"
+# (phrase, offset in days); the longer phrases first, so "the day after tomorrow" is not read as "tomorrow"
 _WORDS = (
     (r"the day after tomorrow", 2), (r"the day before yesterday", -2),
+    (r"day after tomorrow", 2), (r"day before yesterday", -2),  # said without the article (review of #144)
     (r"tomorrow", 1), (r"yesterday", -1), (r"today", 0), (r"tonight", 0),
     (r"послезавтра", 2), (r"позавчера", -2), (r"завтра", 1), (r"вчера", -1), (r"сегодня", 0),
 )
 _ISO = r"\d{4}-\d{2}-\d{2}"
+# After these words "day" is counted or described ("every day before yesterday", "the next business day after
+# tomorrow"), and only the last word names a day.
+_NOT_THE_DAY = "".join(rf"(?<!\b{w}[ \t\u00a0])" for w in (
+    "every", "each", "any", "one", "first", "last", "next", "same", "whole", "full", "single", "business", "working",
+    "work", "school", "rest"))
 # Not part of a longer word ("сегодняшний", "todays"), not a possessive ("today's", "today’s": the day would split
 # the phrase), not already followed by a date ("tomorrow (2026-11-28)", "tomorrow 2026-11-28").
 _RE_DAY = re.compile(
     # spaces, tabs and no-break spaces inside a phrase, not a line break: "the day after\n\nTomorrow we return"
-    r"(?<![\w-])(" + "|".join(w.replace(" ", "[ \t ]+") for w, _ in _WORDS) + r")(?![\w-])(?!['’]s\b)(?!\s*\(?" + _ISO + ")",
+    r"(?<![\w-])(" + "|".join((_NOT_THE_DAY if w.startswith("day ") else "") + w.replace(" ", "[ \t\u00a0]+")
+                            for w, _ in _WORDS)
+    + r")(?![\w-])(?!['’]s\b)(?!\s*\(?" + _ISO + ")",
     re.IGNORECASE)
 _OFFSETS = {w.lower(): d for w, d in _WORDS}
 # Spans the text quotes rather than says: «…», "…", “…”, „…“, `…`, and URLs

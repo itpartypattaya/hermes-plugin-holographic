@@ -24,6 +24,13 @@ DAY = date(2026, 11, 27)
     ("The parcel comes the day after tomorrow", "The parcel comes the day after tomorrow (2026-11-29)"),
     ("Отчёт сдали позавчера, созвон послезавтра", "Отчёт сдали позавчера (2026-11-25), созвон послезавтра (2026-11-29)"),
     ("Tonight the server reboots", "Tonight (2026-11-27) the server reboots"),
+    # said without "the", the phrase still means its own day, not the day of its last word (review of #144)
+    ("I arrived day before yesterday", "I arrived day before yesterday (2026-11-25)"),
+    ("Day after tomorrow we move", "Day after tomorrow (2026-11-29) we move"),
+    # here "day" is counted or described, and only "tomorrow" / "yesterday" names a day
+    ("It rained every day before yesterday", "It rained every day before yesterday (2026-11-26)"),
+    ("Delivery is the next business day after tomorrow", "Delivery is the next business day after tomorrow (2026-11-28)"),
+    ("The first day after tomorrow is free", "The first day after tomorrow (2026-11-28) is free"),
     ("YESTERDAY the backup failed", "YESTERDAY (2026-11-26) the backup failed"),
 ])
 def test_a_relative_day_word_gets_its_day(text, expected):

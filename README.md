@@ -378,7 +378,8 @@ months on, a rule the user set and a guess the agent made looked the same.
   takes only the origin it is given. A session opened before an update keeps the tools it was given and offers no
   `origin` until a new session starts: its facts land without one. A new fact or a changed version stored with no
   origin has none (`unknown` in `stats`), and the tool description says so; an `add` of a text already stored
-  keeps that fact's origin and trust. In the database the origin is kept with
+  keeps that fact's origin and trust, unless it comes with `origin: said` or `confirmed` in a later session: that
+  confirms the fact (see Confirmations below). In the database the origin is kept with
   the version, in `fact_versions.src_origin` of the current row (`status = 'current'`), not on `facts`. Stored
   times are UTC (`fact_versions.recorded_at`, `facts.created_at` / `updated_at`); for a window in local days use
   `fact_versions.recorded_on`, the same moment as a date in Hermes's timezone (UTC when none is set).
@@ -390,7 +391,7 @@ months on, a rule the user set and a guess the agent made looked the same.
   with a step of 0.05, 0.1 or 0.15, in 40 of 40, in `search` and before a turn alike. An inference with no rival
   was still recalled every time (10 of 10). 0.1 keeps the order after a helpful vote or two on the inference.
 - **Confirmations.** `fact_feedback {action: confirmed, fact_id}` records that the person confirmed a fact — said it
-  again or agreed when asked — and the same text added again with `origin: said` in a later session counts too (not
+  again or agreed when asked — and the same text added again with `origin: said` or `confirmed` in a later session counts too (not
   in the session that stored it: that is the agent repeating itself). At most one confirmation per fact per session,
   or per day where there is no session. Trust rises by 0.05 for each person who confirms a fact the first time:
   one group-chat member saying "yes, true" session after session raises it once (without a known id, once per

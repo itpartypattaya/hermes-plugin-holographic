@@ -1908,31 +1908,30 @@ class HolographicMemoryProvider(MemoryProvider):
         token = set_hermes_home_override(hermes_home)
         try:
             if clear_fields:
-                from hermes_cli.config import require_readable_config_before_write
-                from hermes_cli.config_backend import CONFIG_MUTATION_LOCK
+                from hermes_cli.config import read_raw_config
 
                 # Partial merges cannot remove keys. Edit the raw config so reset does not freeze
-                # defaults or expanded env references from the selected profile.
-                with CONFIG_MUTATION_LOCK:
-                    raw = require_readable_config_before_write()
-                    plugins = raw.get("plugins")
-                    if not isinstance(plugins, dict):
-                        plugins = {}
-                    stored = plugins.get("hermes-memory-store")
-                    if not isinstance(stored, dict):
-                        stored = {}
-                    for key in clear_fields:
-                        stored.pop(key, None)
-                    stored.update(values)
-                    if stored:
-                        plugins["hermes-memory-store"] = stored
-                    else:
-                        plugins.pop("hermes-memory-store", None)
-                    if plugins:
-                        raw["plugins"] = plugins
-                    else:
-                        raw.pop("plugins", None)
-                    save_config(raw)
+                # defaults or expanded env references from the selected profile. Public names of the core only: a
+                # file that cannot be read comes back empty here, and save_config refuses to replace it.
+                raw = read_raw_config()
+                plugins = raw.get("plugins")
+                if not isinstance(plugins, dict):
+                    plugins = {}
+                stored = plugins.get("hermes-memory-store")
+                if not isinstance(stored, dict):
+                    stored = {}
+                for key in clear_fields:
+                    stored.pop(key, None)
+                stored.update(values)
+                if stored:
+                    plugins["hermes-memory-store"] = stored
+                else:
+                    plugins.pop("hermes-memory-store", None)
+                if plugins:
+                    raw["plugins"] = plugins
+                else:
+                    raw.pop("plugins", None)
+                save_config(raw)
             else:
                 save_config({"plugins": {"hermes-memory-store": values}}, merge_existing=True)
         finally:
@@ -2651,12 +2650,14 @@ class HolographicMemoryProvider(MemoryProvider):
                 if self._max_tokens:  # a refresh carries no attempt line: no room is kept for one
                     fresh, lines = self._budgeted(key, fresh, lines)
             refresh = self._refresh_only(key, fresh)  # read before _remember moves the injection turns
-            # receipts older than the last compaction, read before _remember moves the injection turns: only these
-            # may name a block the model no longer reads
-            compacted = self._compacted_at.get(key)
+            # receipts that name a block the model no longer reads, read before _remember moves the injection turns:
+            # one from before the last compaction, or one a view of the context taken since no longer shows (review of
+            # #87: such a fact is here because the view let it through)
+            left = max((t for t in (self._compacted_at.get(key), (self._snapshots.get(key) or {}).get("turn"))
+                        if t is not None), default=None)
             injected = self._injected.get(key, {})
-            stale = {_revision(f) for f in fresh if compacted is not None
-                     and injected.get(_revision(f)) is not None and injected[_revision(f)] <= compacted}
+            stale = {_revision(f) for f in fresh if left is not None
+                     and injected.get(_revision(f)) is not None and injected[_revision(f)] <= left}
             # only what goes into the block counts as recalled: a skipped fact may come next turn; the line
             # rides along for the presence gate (the exact emitted form, cut and suffixes included)
             for fact, line in zip(fresh, lines):
@@ -2679,9 +2680,9 @@ class HolographicMemoryProvider(MemoryProvider):
                 receipts = self._receipted.setdefault(key, set())
                 if attempt:
                     receipts.update(_revision(f) for f in fresh)
-                else:  # a delivery that needed an attempt and got none: a receipt from before a compaction no longer
-                    # names what the model reads, so the next delivery records its own (#79 review); without a
-                    # compaction between, the earlier block and its attempt line are still there (review of 0.26.4)
+                else:  # a delivery that needed an attempt and got none: a receipt of a block that left no longer names
+                    # what the model reads, so the next delivery records its own (#79 review); with nothing showing
+                    # that it left, the earlier block and its attempt line are still there (review of 0.26.4)
                     receipts.difference_update(stale)
                 self._receipted.move_to_end(key)
             self._counted(fresh)

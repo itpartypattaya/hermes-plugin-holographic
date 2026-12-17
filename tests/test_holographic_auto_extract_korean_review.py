@@ -234,12 +234,12 @@ def test_a_decomposed_sentence_is_read_and_stored_as_written(stored):
 
 
 @pytest.mark.parametrize("unit", ["저는 ", "저는 정말 ", "저는 이 ", "우리는 그렇게 ", "우리는 금요일에 안 ", "가", "ㅋ", "기로 했",
-                                  "프로젝트 규칙은 안 ", "제가 좋아하는 것은 ", "해 ", "저는 어떤 ", "좋아", "첫 번째 "])
+                                  "프로젝트 규칙은 안 ", "제가 좋아하는 것은 ", "해 ", "저는 어떤 ", "좋아", "첫 번째 ", "1"])
 def test_korean_patterns_read_a_long_line_in_linear_time(unit):
     """on_session_end reads 300 characters of a sentence, a direct call on a pasted line may read more. A run of spaces
     is not among them: _auto_extract_facts reads it as one space before any pattern does (_RE_SPACE_RUN)."""
     def spent(n):
-        texts = [head + unit * (n // len(unit)) + "좋" for head in ("저는 ", "우리는 ", "프로젝트 규칙은 ", "제 취향은 ")]
+        texts = [head + unit * (n // len(unit)) + end for end in ("좋", " 회의하기로 했어요") for head in ("저는 ", "우리는 ", "프로젝트 규칙은 ", "제 취향은 ")]
         best = float("inf")
         for _ in range(3):
             start = time.perf_counter()

@@ -729,7 +729,7 @@ _KO_MAY_NOT = re.compile(r"^안[되돼된됩될]")
 
 def _ko_must(words) -> set:
     """The places of the two negations that together say "has to": «먹지 않으면 안 된다», «안 먹으면 안 돼요», «여권이 없으면 안 됩니다»,
-    «없어서는 안 될 사람», «먹지 않을 수 없다»."""
+    «없어서는 안 될 사람», «먹지 않을 수(가) 없다»."""
     texts, places = [w.text for w in words], set()
     for i, text in enumerate(texts):
         if text.endswith(("면", "없어서는")) and _KO_MAY_NOT.match("".join(texts[i + 1:i + 3])):
@@ -737,7 +737,7 @@ def _ko_must(words) -> set:
                 places |= {i - 1, i + 1}
             elif _KO_NEG_WORD.search(text):
                 places |= {i, i + 1}
-        elif text.endswith("않을") and texts[i + 1:i + 2] == ["수"] and "".join(texts[i + 2:i + 3]).startswith("없"):
+        elif text.endswith("않을") and texts[i + 1:i + 2] in (["수"], ["수가"], ["수는"], ["수도"]) and "".join(texts[i + 2:i + 3]).startswith("없"):
             places |= {i, i + 2}
     return places
 

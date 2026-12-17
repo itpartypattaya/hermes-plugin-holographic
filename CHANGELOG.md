@@ -1,9 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.53.0 — 2026-12-17
+
+No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
 
 ### Added
 
+- **`prefetch_skip_phrases`: approvals that bring no facts** (#231). "go" typed as an approval recalled "The compiler
+  is written in Go.": a word match, which no embedding threshold changes. The new setting lists messages that skip the
+  recall before a turn, as a YAML list or one comma-separated line. The whole message has to be the phrase; case,
+  spacing, commas, the Unicode form and a closing `.`, `!` or `…` do not matter, so "go?" and "go compiler" still
+  recall. Empty by default, since "Go" also answers "which language?". A skipped turn is counted as before, and
+  `fact_store` search is unchanged.
 - **`feedback_hint`: the feedback ask rides with the recalled facts.** The system prompt's own line ("Rate recalled
   facts (#id) with fact_feedback when they help or are wrong") stands far from where a fact is read; in one heavily
   used install it was never acted on. With `feedback_hint: on` (default off), a non-empty recall block ends with one constant
@@ -12,6 +20,14 @@
   block that has it, counted in `prefetch_max_tokens`; it sits before the journal's attempt line. Not shown where a vote is
   refused (a subagent, a cron job with `cron_writes: false`) or under facts received over the bridge. Off: the block is
   byte-identical to 0.52.2.
+
+### Fixed
+
+- **`hermes memory setup` keeps the saved switches.** Enter on every question could turn a setting of
+  `plugins.hermes-memory-store` round: `off` in `config.yaml` is a bool once YAML reads it, the wizard was given
+  "false" among the choices "on" and "off", took the first one and saved it. `embeddings`, `rerank`, `experience` and
+  `experience_trace` came back off, `recall_history` and `absolute_dates` came back on; a quoted `"off"` turned the
+  true / false switches on. If you went through the wizard on an earlier version, check these keys in `config.yaml`.
 
 ## 0.52.2 — 2026-12-14
 

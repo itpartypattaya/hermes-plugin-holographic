@@ -684,7 +684,7 @@ _KO_SURE = frozenset({"틀림", "변함", "끊임", "빠짐", "어김", "다름"
 _KO_ONLY_NOT = re.compile(r"(?:뿐(?:만)?이?|만이)$")
 # «-지만» ends a clause as "but" does, after a verb form (ko_verbs), 하다 or 이다; «바지만», «오렌지만» are a noun and "only". Not
 # «-는데»: it gives the background of what follows («비가 오는데 우산이 없어요»), which may well be the negation.
-_KO_BUT = re.compile(r"(?:[하있없았었였겠했렇같]|(?<!페)이)지만$")
+_KO_BUT = re.compile(r"(?:[하있없았었였겠했렇같]|(?<!페)(?<!스테)이)지만$")
 _KO_ONLY = re.compile(r"[^창집문방](?<!건물)(?<!회사)(?<!학교)밖에$")
 # «안» / «못» as adverbs stand before a verb or adjective form; «안» is also "inside" («집 안 청소», «방 안 의자») and «못» a
 # nail («벽에 못 박는다»). The next word tells: a form of a verb (ko_verbs) always, a plain predicate ending unless
@@ -712,7 +712,7 @@ def _ko_adverb_negates(words, index: int) -> bool:
     # the dictionary knows a verb form and the nouns that look like one («해결책», «돼지», «먹이»); a word of one syllable
     # (해, 돼, 가), «가요» (goes; also a pop song) and an install without the dictionary are told by the everyday verbs
     inside = words[index].text == "안" and _KO_PLACE.search(before) is not None  # «학교 안 가요», but «집 안 먼지»
-    if ko_verbs(after) and (not inside or _KO_VERB.match(after) or _KO_PREDICATE.search(after)) or (
+    if ko_verbs(after) or (
             len(after) == 1 or after == "가요" or not _ko_table().starts) and _KO_VERB.match(after):
         return True
     if inside or after.endswith(("이에요", "예요")):
@@ -3464,8 +3464,10 @@ _KO_ENDINGS = 4  # endings one after another (마시 | 었 | 겠 | 지만 | 요)
 _KO_LIGHT = frozenset("하 긋 그리하 그러하 되 있 없 이 아니 같 그러 이러 저러 어떻 어떠 그렇 이렇 저렇 않 못하 말 싶 주 드리 보 가 오 나 내 놓 두 버리 지 치 대 "
                       "들 알 모르 좋 좋아하 싫 싫어하 많 계시 시키 나오 나가 가지 갖 위하 통하 대하 따르 관하 의하 돼 뵈 보이 해보".split())
 # The final consonants ㄴ, ㄹ, ㅁ, ㅂ an ending may begin with, and what follows them in it: ㄴ다, ㄴ데, ㄹ까, ㅂ니다, ㅂ시다; nothing,
-# but for ㅂ; no vowel (살아요 is of 살다, not 사 + ㄹ + 아요)
-_KO_BARE = {4: re.compile("$|[^아-잏]"), 8: re.compile("$|[^아-잏]"), 16: re.compile("$|[^아-잏]"), 17: re.compile("[니시디]")}
+# but for ㅂ. No other ending comes after them: 살고 is of 살다 (to live) alone, not 사 (to buy) + ㄹ + 고, and 남고 is of 남다,
+# not of 날다 (Antigravity review of 0.54.0)
+_KO_BARE = {4: re.compile("$|[다데지가걸들즉대답담단댄댔바]"), 8: re.compile("$|[까께게지래걸껄거건수뿐텐망라세듯는진밖]"),
+            16: re.compile("$"), 17: re.compile("[니시디]")}
 _KO_AFTER_NOMINAL = re.compile(r"^(?:요|도|는|은|만|를|을|가|이|서|에|로|까지|부터)$")
 
 

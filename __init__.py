@@ -399,7 +399,7 @@ _KO_QWORD = (r'(?<![가-힣])(?:'
              r'|무엇(?:을|이|은|는|에|으로|로|이에요|예요|인가|인지|이야|이지|이냐|과|와|도|만)?'
              r'|(?:무슨|어떤|어느)(?!\s+[가-힣]+(?:보다|든|든지|도)\s)|왜'
              r'|어디(?:에|서|로|야|예요|에요|인가|인지|가|를|의|까지|부터|서부터)?'
-             r'|언제(?:부터|까지|야|예요|인가|인지)?'
+             r'|언제(?:부터|까지|야|예요|에요|인가|인지|가|로|쯤)?'
              r'|누구(?:를|가|의|에게|한테|야|예요|세요|인가|인지|냐|도|만)?'
              r'|누가|어떻게|얼마나?(?!\s?(?:전|동안))|몇(?!\s?(?:년|달|개월|주|해)\s?(?:째|동안|간|전부터))'
              r')(?![가-힣])')
@@ -469,7 +469,7 @@ _KO_I = (r'(?:저는|저도|제가|나는|나도|내가|난|전(?!\s+(?:버전|�
 _KO_NOT_THEIRS = (r'(?![^\n]*?(?<![가-힣])(?:남편|아내|엄마|아빠|어머니|아버지|친구|동생|형|누나|언니|오빠|아들|딸|아이|동료|상사|[가-힣]{2,4}\s?씨|네|너|니)'
                   r'(?:이|가|만)\s+(?!' + _KO_DEGREE + r'*[좋싫][^\n ]*$))')
 _KO_STATED = (_KO_NOT_ASKED + _KO_NOT_REQUESTED + r'(?![^?!\n]*?' + _KO_POINTER + r')' + _KO_LASTING)
-_KO_IS = r'(?:(?<!아니)(?:이에요|예요)|입니다|이다|(?<=[가-힣])야|임|(?<=[A-Za-z0-9])다)'
+_KO_IS = r'(?:(?<!아니)(?:이에요|예요)|입니다|이다|(?<=[가-힣])(?<!아니)야|임|(?<=[A-Za-z0-9])다)'
 _KO_PREFERENCES = (
     re.compile(r'^' + _KO_LEAD + _KO_I + _KO_STATED + r'(?!(?:' + _KO_DEGREE + r'|' + _KO_NOTHING + r')*(?:' + _KO_LIKE + r'|'
                + _KO_USE + r'|' + _KO_ACT + r'|' + _KO_ACT_NOT + r')' + _KO_END + r')' + _KO_GOOD + _KO_NOT_CHOSEN + _KO_NOT_THEIRS +
@@ -484,7 +484,7 @@ _KO_PREFERENCES = (
                + _KO_END),
 )
 _KO_DID = r'(?:했(?:어요|습니다|다|음|어|죠|네요)?|함)'
-_KO_WE = (r'(?:우리는|우리가|우린|저희는|저희가|저희'
+_KO_WE = (r'(?:우리는|우리가|우린|저희는|저희가|저흰'
           r'|(?:우리|저희)\s+(?:팀|프로젝트|회사|조직|그룹)(?:은|는|이|가)?)\s+')
 # «-기로 했다» is "decided to"; «정했다» / «결정했다» as whole words («수정했다» is "corrected", «측정했다» "measured") and
 # not after «안 / 못» ("not decided yet"); «정했다» says what it was set to («Foo로 정했어요»; «메뉴를 정했어요» does not)
@@ -506,7 +506,7 @@ _KO_DECISIONS = (
     re.compile(r'^' + _KO_LEAD + _KO_WE + _KO_NOT_ASKED + _KO_NOT_REQUESTED +
                r'(?!(?:' + _KO_DEGREE + r'|' + _KO_NOTHING + r')*(?:(?:(?:하|쓰|사용하|선택하|도입하)기로\s?(?:결정|정|합의)?\s?'
                r'|(?:결정|정|확정|선택|합의))' + _KO_DID + r')' + _KO_END + r')'
-               r'(?![^\n]*?' + _KO_POINTER + r'\s+' + _KO_DECIDED.replace('(?<=[가-힣])', '[가-힣]', 1) + _KO_END + r')' + _KO_NOT_ONE_DAY + _KO_NOT_PRIVATE +
+               r'(?![^\n]*?' + _KO_POINTER + r'\s+' + _KO_DECIDED.replace('(?<=[가-힣])', '[가-힣]{1,6}', 1) + _KO_END + r')' + _KO_NOT_ONE_DAY + _KO_NOT_PRIVATE +
                r'\S[^\n]{0,80}?' + _KO_DECIDED + _KO_END),
     re.compile(r'^' + _KO_LEAD + r'(?:(?:이|우리|저희|본)\s+)?프로젝트(?:에서는|에서|에는|는|은|가)\s+' + _KO_NOT_ASKED +
                _KO_NOT_REQUESTED + _KO_LASTING + r'(?![^\n]*?(?:(?:도움|조언|의견|피드백|시간|사람|인력|예산)[이은]?|더)\s+필요)\S[^\n]{0,80}?'
@@ -1323,7 +1323,7 @@ def _results(items: list, key: str = "results") -> str:
 
 
 _MAX_LIMIT = 100
-_CONFIG_RESET = threading.Lock()  # held from reading config.yaml to saving it when a field is cleared
+_CONFIG_RESET = threading.Lock()  # held while a form is saved: clearing a field reads config.yaml and writes it whole
 # Agent contexts that may write (contract: skip writes for subagent / cron / flush contexts).
 _WRITER_CONTEXTS = frozenset({"", "primary"})
 _WRITE_ACTIONS = frozenset({"add", "update", "remove", "alias", "change", "end", "correct", "revert", "forget", "merge",
@@ -2046,34 +2046,34 @@ class HolographicMemoryProvider(MemoryProvider):
             values["db_path"] = _DEFAULT_DB_PATH
         token = set_hermes_home_override(hermes_home)
         try:
-            if clear_fields:
+            with _CONFIG_RESET:  # two forms saved at once: the second reads what the first wrote
+                if not clear_fields:
+                    save_config({"plugins": {"hermes-memory-store": values}}, merge_existing=True)
+                    return
                 from hermes_cli.config import read_raw_config
 
                 # Partial merges cannot remove keys. Edit the raw config so reset does not freeze
                 # defaults or expanded env references from the selected profile. Public names of the core only: a
                 # file that cannot be read comes back empty here, and save_config refuses to replace it.
-                with _CONFIG_RESET:  # two forms saved at once: the second reads what the first wrote
-                    raw = read_raw_config()
-                    plugins = raw.get("plugins")
-                    if not isinstance(plugins, dict):
-                        plugins = {}
-                    stored = plugins.get("hermes-memory-store")
-                    if not isinstance(stored, dict):
-                        stored = {}
-                    for key in clear_fields:
-                        stored.pop(key, None)
-                    stored.update(values)
-                    if stored:
-                        plugins["hermes-memory-store"] = stored
-                    else:
-                        plugins.pop("hermes-memory-store", None)
-                    if plugins:
-                        raw["plugins"] = plugins
-                    else:
-                        raw.pop("plugins", None)
-                    save_config(raw)
-            else:
-                save_config({"plugins": {"hermes-memory-store": values}}, merge_existing=True)
+                raw = read_raw_config()
+                plugins = raw.get("plugins")
+                if not isinstance(plugins, dict):
+                    plugins = {}
+                stored = plugins.get("hermes-memory-store")
+                if not isinstance(stored, dict):
+                    stored = {}
+                for key in clear_fields:
+                    stored.pop(key, None)
+                stored.update(values)
+                if stored:
+                    plugins["hermes-memory-store"] = stored
+                else:
+                    plugins.pop("hermes-memory-store", None)
+                if plugins:
+                    raw["plugins"] = plugins
+                else:
+                    raw.pop("plugins", None)
+                save_config(raw)
         finally:
             reset_hermes_home_override(token)
 
@@ -2189,12 +2189,16 @@ class HolographicMemoryProvider(MemoryProvider):
              "default": current("rerank_timeout", "3.0")},
         ]
         # The wizard takes the first choice when the default is none of them, and Enter saves it: `recall_history: off`,
-        # which YAML reads as the bool False, came back "on". A switch is offered in its own pair of words.
+        # which YAML reads as the bool False, came back "on". A switch is offered in its own pair of words, another
+        # choice as it is written here («Logit», «recall_source: off»).
         for field in fields:
             choices = field.get("choices") or ()
             if choices and all(choice in _TRUE_WORDS | _FALSE_WORDS for choice in choices):
                 saved = is_truthy_value(field["default"])
                 field["default"] = next(choice for choice in choices if (choice in _TRUE_WORDS) == saved)
+            elif choices:
+                saved = field["default"].strip().lower()
+                field["default"] = "off" if saved == "false" and "off" in choices else saved
         return fields
 
     def _db_path(self, hermes_home: str) -> str:

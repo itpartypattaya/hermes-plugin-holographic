@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.54.1 — 2026-12-17
+
+Fixes from a review of 0.53.0 and 0.54.0, and the README and diagrams brought up to date. No default or schema change.
+`screen.py` changed: hermes-dreaming 3.15.1 carries the new copy.
+
+### Security
+- **A password is refused however its letters are written.** Text copied from a macOS file name or from some PDFs holds "é" as "e"
+  and an accent, and a Hangul syllable as its parts (Unicode NFD). `contraseña: …`, `clé API: …`, `şifre: …`, `비밀번호: …` and
+  `パスワード: …` written so passed the credential screen: the fact was stored, recalled and could go to the embeddings
+  endpoint. The screen now reads every text with its letters composed, on the way in, on the way out and before sending, so
+  such a fact from an older version is no longer recalled. English, and words without such a letter, were not affected.
+
+### Fixed
+- **Korean `auto_extract`** stored what is no fact: somebody else's choice after a bare `저희` (`저희 엄마는 파란색을 선택했어요`), an answer
+  that points at the assistant's option (`우리는 그 방법으로 진행하기로 했어요`), `내 취향은 아니야`, and questions with `언제가` / `언제로`.
+- **Korean verbs**: `살고` (lives) was read as a form of `사다` (to buy) too, `남고` (is left) as one of `날다` (to fly), and
+  `엄마는` (mother) as a verb, so a question found facts about something else.
+- **Korean negation**: `안` after a word for a place was taken for "inside" before a casual or note-like verb (`냉장고 안 닫아`,
+  `녹차 안 즐김`), so a merge could drop the "not" without a warning; `스테이지만` ("only the stage") ended the clause.
+- A time-out before the endpoint answers at all is called `timeout` in `stats` and the log too, not `cannot reach the endpoint
+  (TimeoutError)`.
+- `hermes memory setup`: Enter keeps `recall_source` and `rerank_scale` written in another case (`Short`, `Logit`); it saved the
+  first choice of the list.
+- Desktop: a form saved while another one clears a field is no longer undone by it.
+
+### Changed
+- README and diagrams describe 0.53.0 and 0.54.0: skip phrases, the limits of the recall block, the feedback line, the fact
+  bridge, the spare and reserve embeddings endpoints, Korean, thirty languages.
+
 ## 0.54.0 — 2026-12-17
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.

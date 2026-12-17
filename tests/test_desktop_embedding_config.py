@@ -187,3 +187,36 @@ def test_two_forms_saved_at_once_both_clear_their_field(_isolated_hermes_home, m
         form.join(10)
     raw = yaml.safe_load(config.read_text(encoding="utf-8"))
     assert raw["plugins"]["hermes-memory-store"] == {"rerank": True}
+
+
+def test_a_form_saved_while_another_clears_a_field_is_kept(_isolated_hermes_home, monkeypatch):
+    """Clearing a field writes config.yaml whole: what a form without a cleared field saved in between was undone."""
+    import threading
+
+    from hermes_cli import config as core_config
+    config = _isolated_hermes_home / "config.yaml"
+    config.write_text("plugins:\n  hermes-memory-store:\n    rerank: false\n    embedding_dimensions: 256\n", encoding="utf-8")
+    read, reading, other_done = core_config.read_raw_config, threading.Event(), threading.Event()
+
+    def slow_read():
+        raw = read()
+        if threading.current_thread() is clearing:
+            reading.set()
+            other_done.wait(0.5)  # the other form is saved meanwhile, unless it waits for its turn
+        return raw
+
+    def save_another():
+        reading.wait(10)
+        HolographicMemoryProvider().write_config_fields({"embedding_weight": 0.7}, str(_isolated_hermes_home))
+        other_done.set()
+
+    monkeypatch.setattr(core_config, "read_raw_config", slow_read)
+    clearing = threading.Thread(target=HolographicMemoryProvider().write_config_fields,
+                                args=({"embedding_dimensions": None}, str(_isolated_hermes_home)))
+    other = threading.Thread(target=save_another)
+    for form in (clearing, other):
+        form.start()
+    for form in (clearing, other):
+        form.join(10)
+    stored = yaml.safe_load(config.read_text(encoding="utf-8"))["plugins"]["hermes-memory-store"]
+    assert stored == {"rerank": False, "embedding_weight": 0.7}

@@ -186,7 +186,8 @@ risk: [docs/two-topics.md](docs/two-topics.md).
   name only the old text gave; revert brings back the names of the version it restores (see
   [Who a new text is about](docs/history.md#who-a-new-text-is-about-0220)). Its answer lists `similar` facts,
   `possible_conflicts` (same subject, a different claim) and `past_versions`; the agent decides. Text that is not a
-  fact (JSON, tool or chat-role markup, instruction-like phrasing, a credential with its value or a token whose shape
+  fact (JSON, tool or chat-role markup, instruction-like phrasing, a credential with its value, also with its accents or
+  Hangul syllables written in parts, as macOS file names are (0.54.1), or a token whose shape
   alone says it is one — an API key prefix, a Telegram bot token (also inside a Bot API address), a JWT, a private key
   (0.14.5) —; instructions and credentials in the eighteen languages of 0.15.1 (not the ten added in 0.33, see
   [Languages](#languages)), also glued

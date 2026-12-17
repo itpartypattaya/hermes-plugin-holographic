@@ -926,13 +926,14 @@ def test_fact_vectors_get_the_after_turn_budget_not_the_message_timeout(tmp_path
     p.shutdown()
 
 
-def test_a_time_out_has_one_name_whichever_clock_ends_it(tmp_path, endpoint):
+@pytest.mark.parametrize("raised", [TimeoutError("read timed out"), urllib.error.URLError(TimeoutError("timed out"))])
+def test_a_time_out_has_one_name_whichever_clock_ends_it(tmp_path, endpoint, raised):
     """The wait of the caller and the read of the request end at the same moment, so the status named one time-out
-    "timeout" or "TimeoutError" by chance (a red Windows run of 0.53.0)."""
+    "timeout" or "TimeoutError" by chance (a red Windows run of 0.53.0). urllib wraps one that comes before the headers."""
     p = _provider(tmp_path, **ON)
     _fill(p, BACKUP)
     p.sync_turn("hello", "hi")
-    endpoint.fail = TimeoutError("read timed out")
+    endpoint.fail = raised
     p._embedder._queries.clear()
     assert p._meaning_of("which machine copies our data while we sleep?", before_turn=True) is None
     assert p._embedder.status().startswith("paused after an error (no answer (timeout))")

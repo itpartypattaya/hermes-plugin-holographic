@@ -49,3 +49,17 @@ def test_recall_source_keeps_both_answers(tmp_path, monkeypatch):
     for value, kept in ((False, "off"), ("off", "off"), ("short", "short")):
         provider = HolographicMemoryProvider({"db_path": str(tmp_path / "w.db"), "recall_source": value})
         assert _enter_through(monkeypatch, provider)["recall_source"] == kept
+
+
+@pytest.mark.parametrize("key, value, kept", [("recall_source", "Short", "short"), ("rerank_scale", " Unit ", "unit"),
+                                              ("rerank_scale", "Logit", "logit")])
+def test_enter_keeps_a_choice_written_in_another_case(tmp_path, monkeypatch, key, value, kept):
+    """The plugin reads «Short» as short; the wizard took the first choice of the list instead."""
+    provider = HolographicMemoryProvider({"db_path": str(tmp_path / "w.db"), key: value})
+    assert _enter_through(monkeypatch, provider)[key] == kept
+
+
+def test_every_default_the_wizard_offers_is_one_of_its_choices(tmp_path):
+    for value in ("off", False, "Short"):
+        provider = HolographicMemoryProvider({"db_path": str(tmp_path / "w.db"), "recall_source": value})
+        assert [f["key"] for f in provider.get_config_schema() if f.get("choices") and f["default"] not in f["choices"]] == []

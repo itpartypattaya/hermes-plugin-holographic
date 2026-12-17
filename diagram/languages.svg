@@ -170,5 +170,5 @@
   <text x="620" y="1029" class="note">Ukrainian and Belarusian need two telling words, so a Russian message reads as before;</text>
   <text x="620" y="1045" class="note">Swahili, Hausa, Yoruba, Somali, Zulu, Afrikaans and Tigrinya compare words as written.</text>
 
-  <text x="30" y="1167" class="note">Every pair was run against the code (0.54.0): the question finds the fact by search; in a no-match pair the two words share no key (qx-other and qx-vps only their part qx), and the fact is not recalled.</text>
+  <text x="30" y="1167" class="note">Every pair was run against the code (0.54.1): the question finds the fact by search; in a no-match pair the two words share no key (qx-other and qx-vps only their part qx), and the fact is not recalled.</text>
 </svg>

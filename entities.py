@@ -251,8 +251,9 @@ class EntityMixin:
             raise ValueError("an alias needs two different non-empty names")
         for side in (name, alias):  # a name someone gives passes what every given name does (review 0.16.0)
             if not _valid_entity(side.strip(), given=True):
-                raise ValueError(f"'{side.strip()[:80]}' cannot be a name (2-{_ENTITY_MAX_CHARS} characters, mostly "
-                                 "letters; no paths, URLs, key=value, commas or flags)")
+                # which one, never the text: it may be a password (2026-12-18)
+                raise ValueError(f"the {'alias' if side is alias else 'name'} given cannot be a name (2-{_ENTITY_MAX_CHARS} "
+                                 "characters, mostly letters; no paths, URLs, key=value, commas, flags or credentials)")
         with self._tx():
             if source == "user":
                 textual = self._text_alias(name)  # alias {entity: <a name only a text gave>} (0.17.0)
@@ -1150,8 +1151,8 @@ class EntityMixin:
         new = _clean_given(new_name)
         new_key = entity_key(new)
         if not new_key or not _valid_entity(new, given=True):
-            raise ValueError(f"'{str(new_name)[:80]}' cannot be a name (2-{_ENTITY_MAX_CHARS} characters, mostly letters; "
-                             "no paths, URLs, key=value, commas or flags)")
+            raise ValueError(f"the new name given cannot be a name (2-{_ENTITY_MAX_CHARS} characters, mostly letters; "
+                             "no paths, URLs, key=value, commas, flags or credentials)")
         with self._tx():
             ids = self.entity_ids(name or "")
             if not ids:

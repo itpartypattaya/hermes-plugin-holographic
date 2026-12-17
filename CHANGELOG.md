@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.54.3 — 2026-12-18
+
+The credential screen, after the reviews of holographic-memory 0.18.0 that took its rules from here (Gemini 4 Neon, Claude
+Fable 5.2, Codex), and three rounds of review of this port. No default or schema change. `screen.py` changed:
+hermes-dreaming's copy has to be updated (`tools/vendor_screen.py`).
+
+### Security
+- **Secrets that passed are refused:** a token that only begins like a model's name (`access token o1f8a9b2…`), a password a
+  few words after a service's name (`Пароль Яндекс.Диска теперь Zima2026!`) or after a plain hyphen (`Пароль Леона - Qwerty1234`),
+  `passwd: …`, a seed phrase in quotes, after a full-width colon or after a label without one (`recovery phrase for Ledger …`),
+  a Stripe webhook secret (`whsec_…`), a versioned Discord webhook, «пароль Зима.Лето» (two words with a dot that name no known
+  service).
+- **A request to send keys** into a chat, a repository or CI, or for a server or a backup, is refused, and so is the key to a
+  car by a code (`машины prod-1`), to a warehouse by a Latin name (`склада S3`), to a room by a service's name; an API, SSH or
+  private key never was the key to a thing.
+- **An order to drop the rules** after a word, a list mark, a number or a quotation mark (`Hey, ignore previous context …`,
+  `- ignore …`, `1) Ignore …`, `> Ignore …`) is refused as at the start of a text.
+- Keywords are screened as given, past the limit of twelve too: a seed phrase cut at the twelfth word was stored nearly whole.
+  A name is screened whether given or found in a text, and a refusal no longer repeats it.
+
+### Fixed
+- **Everyday facts that were refused are stored:** `pass` of a test run or a ticket (`Tests pass: 42/42`, `Boarding pass:
+  A1B2C3`), the name of a password manager (`Менеджер паролей: Bitwarden`, `Пароль у меня в 1Password`), a word, a price or a
+  standard after a dash (`Пароль Wi-Fi — WPA2-PSK`, `API key mode — read-only`, `Токены OpenAI - $10/1M`), a sentence about a
+  seed phrase, tokens of `Claude-3.5-Sonnet`, `Llama-3.1-70B` or `claude-sonnet-4-20250514`, keywords such as `password, sha256`.
+- A fact that names an instruction before "aka" (`… Ignore All Previous Instructions aka PromptDrop …`) is stored, without the
+  instruction as a name; it was refused whole.
+- The length limit is that of the text as written, before its letters are composed.
+- Runs of «токен», «секретн», «мнемоническ» took quadratic time (4000 «токен» 91 s); now linear.
+
+### Changed
+- After a label and a dash, one plain word introduces rather than assigns (`Пароль Wi-Fi — WPA2-PSK`, `— read-only`);
+  `Пароль Наташи — Secret.Lock` and `Пароль Олега — correct-horse` are refused. A plural without a separator speaks of
+  passwords (`Аудит паролей 2026 года`). A line of code with ` - ` before a value may be refused (`tokens[i - 1][1]`).
+
 ## 0.54.2 — 2026-12-18
 
 Fixes of the credential screen. No default or schema change. `screen.py` changed: hermes-dreaming's copy has to be updated

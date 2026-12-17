@@ -384,6 +384,49 @@ _ES_DECISIONS = (
 )
 _ES_EXTRACT = _ES_PREFERENCES + _ES_DECISIONS
 
+# Korean (issue #234): the sentence has to open with the person (저는 / 제가 / 나는 / 내가) or with the project / we for a
+# decision (우리는 / 저희는 / 프로젝트는). A question without «?» ends in 까 / 나 / 니 (+ 요) or carries a question word
+# (뭐 / 뭘 / 어떤 / 왜 …), and a request to the assistant after the preference («…, 바꿔주세요») excludes the sentence, as
+# in Ukrainian. A demonstrative object («이게», «이 프로젝트를») points at the assistant's turn and is a reply.
+_KO_LEAD = r'(?:[-–—•*]\s*)?(?:사실,?\s+|아,?\s+|음,?\s+|저기,?\s+)?'
+_KO_NOT_ASKED = (r'(?![^?!\n]*?(?:[?？]'
+                 r'|(?:까|나|니)(?:요)?\s*[.!]?\s*$'
+                 r'|(?:는지|인지|은지|을지)(?:요)?\s*[.!]?\s*$'
+                 r'|(?<![^\W\d_])(?:뭐|뭘|무엇|무슨|어떤|어느|왜|어디|언제|누구|몇)(?![^\W\d_])))')
+_KO_REQUEST = (r'(?:(?:^|[\s,;:])(?:해|하)\s*(?:줘|주세요|주십시오|봐|봐요|자)'
+               r'|(?:^|[\s,;:])(?:바꿔|고쳐|수정해|만들어|보여줘|보여주세요|알려줘|알려주세요|확인해|설명해|추가해|삭제해'
+               r'|빼|넣어|정리해|요약해|번역해|다시\s*해)(?:줘|주세요|봐|봐요)?(?![^\W\d_]))')
+_KO_POINTER = (r'(?:(?<![가-힯])(?:이게|그게|저게|이거|그거|저거|이걸|그걸|저걸|이것|그것|저것|이런|그런|저런)(?![가-힯])'
+               r'|(?<![가-힯])(?:이|그|저)\s+[^\W\d_]+)')
+_KO_PREF_VERB = (r'(?:선호(?:합니다|해요|해|한다|함|했어요|했습니다)'
+                 r'|좋아(?:합니다|해요|해|한다|함|했어요|했습니다)|좋아요|좋습니다'
+                 r'|(?:사용|이용)(?:합니다|해요|해|한다|함|했어요|했습니다)'
+                 r'|즐겨(?:요|합니다|해요|한다)'
+                 r'|쓰(?:어요|어|는\s*편(?:이에요|이다|입니다))'
+                 r'|(?:항상|늘|자주|보통|매일|평소에?|주로)\s+\S+'
+                 r'|(?:하는|마시는|먹는|일하는|쓰는)\s*편(?:이에요|이다|입니다))')
+_KO_ENDINGS = r'(?:어요|아요|습니다|니다|다|음|어|아|함)?'
+_KO_DECISION_VERB = (r'(?:(?:하기로|쓰기로|사용하기로|도입하기로|선택하기로)\s*(?:(?:결정|정)?\s*)?했' + _KO_ENDINGS +
+                     r'|(?:결정|정)했' + _KO_ENDINGS + r'|(?:선택|도입)했' + _KO_ENDINGS + r')')
+_KO_PREFERENCES = (
+    re.compile(r'^' + _KO_LEAD + r'(?:저는|저도|제가|나는|내가|전|난)\s+' + _KO_NOT_ASKED +
+               r'(?![^?!\n]*?' + _KO_REQUEST + r')(?![^?!\n]*?' + _KO_POINTER + r')'
+               r'\S[^\n]{0,80}?' + _KO_PREF_VERB + r'\s*[.!]?\s*$'),
+    re.compile(r'^' + _KO_LEAD + r'제가\s+좋아하는\s+' + _KO_NOT_ASKED + r'(?![^?!\n]*?' + _KO_REQUEST + r')\S'),
+    re.compile(r'^' + _KO_LEAD + r'제\s+취향(?:은|는)?\s+' + _KO_NOT_ASKED + r'(?![^?!\n]*?' + _KO_REQUEST + r')\S'),
+)
+_KO_DECISIONS = (
+    re.compile(r'^' + _KO_LEAD + r'(?:우리는|우리가|우린|우리|저희는|저희가|저희)\s+' + _KO_NOT_ASKED +
+               r'(?![^?!\n]*?' + _KO_REQUEST + r')\S[^\n]{0,80}?' + _KO_DECISION_VERB + r'\s*[.!]?\s*$'),
+    re.compile(r'^' + _KO_LEAD + r'(?:이\s+)?프로젝트(?:에서는|에서|는|가)?\s+' + _KO_NOT_ASKED +
+               r'(?![^?!\n]*?' + _KO_REQUEST + r')\S[^\n]{0,80}?'
+               r'(?:사용(?:해요|합니다|한다|해)|써요|씁니다|쓴다|필요해요|필요합니다|필요하다|요구해요|요구합니다)'
+               r'\s*[.!]?\s*$'),
+    re.compile(r'^' + _KO_LEAD + r'(?:(?:이\s+)?프로젝트|우리|팀)\s*규칙(?:은|는)\s+' + _KO_NOT_ASKED +
+               r'(?![^?!\n]*?' + _KO_REQUEST + r')\S'),
+)
+_KO_EXTRACT = _KO_PREFERENCES + _KO_DECISIONS
+
 # Auto-extraction: (patterns, category) — preferences -> user_pref, decisions -> project. Matched per sentence; the
 # sentence is stored, not the whole message.
 # A Russian «мне …» sentence OPENS with it (review of #158), a short lead-in allowed («А мне …», «Кстати, мне …»);
@@ -762,7 +805,8 @@ _EXTRACT_CATEGORIES = (
       re.compile(r'^(?:我|本人)?(?:也|還是|还是|一直|通常|比較|比较|較|较|更)?'
                  r'(?:偏好|習慣|习惯|喜歡|喜欢|愛用|爱用|傾向|倾向|會先?選用|会先?选用)[^。；！？?\n]{2,40}'),
       re.compile(r'^(?:我|本人)(?:一律|向來|向来|總是|总是|從不|从不|不習慣|不习惯|不接受|不再)[^。；！？?\n]{2,40}'),
-      *_ES_PREFERENCES],
+      *_ES_PREFERENCES,
+      *_KO_PREFERENCES],
      "user_pref"),
     ([re.compile(r'\bwe\s+(?:decided|agreed|chose)\s+\S', re.IGNORECASE),
       re.compile(r'\bthe\s+project\s+(?:uses|needs|requires)\s+\S', re.IGNORECASE),
@@ -781,7 +825,8 @@ _EXTRACT_CATEGORIES = (
                  r'(?:使用|採用|采用|需要|必須用|必须用|一律用|統一用|统一用)[^。；！？?\n]{2,40}'),
       re.compile(r'^(?:這個|这个|本|我們的|我们的)?(?:專案|项目|項目)?的?'
                  r'(?:命名規則|命名规则|命名規範|命名规范|規範|规范|慣例|惯例)(?:是|為|为|採用|采用)[^。；！？?\n]{2,40}'),
-      *_ES_DECISIONS],
+      *_ES_DECISIONS,
+      *_KO_DECISIONS],
      "project"),
 )
 # A reply to the assistant is not a preference (hermes-agent#22907): "I like that, sounds good", "ok, I love it", "I
@@ -1073,7 +1118,8 @@ def _reaction(sentence: str) -> bool:
     # тёмная тема.» keeps its second half).
     return not (any(p.search(rest) for patterns, _ in _EXTRACT_CATEGORIES for p in patterns)
                 or any(p.search(rest.lstrip())
-                       for p in _FR_EXTRACT + _ES_EXTRACT + _RU_MNE_EXTRACT + _UK_MNE_EXTRACT + (_UK_RULE,)))
+                       for p in _FR_EXTRACT + _ES_EXTRACT + _RU_MNE_EXTRACT + _UK_MNE_EXTRACT + _KO_EXTRACT
+                       + (_UK_RULE,)))
 
 
 def _person_today() -> date | None:

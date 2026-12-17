@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Korean `auto_extract` (#234)**: preferences (first person and `제가 좋아하는 …` / `제 취향은 …`) and decisions
+  (`우리는 / 저희는 …하기로 했어요 / 결정했어요 / 정했어요`, the project or its rules as the subject) are stored with
+  their category, following the English, Russian, Ukrainian, French and Spanish branches. A question without `?`, a
+  request after the preference and a reply pointing at the assistant's turn are excluded.
+- **Korean negation in claim polarity (#233)**: `-지 않다 / 못하다 / 말다 / 마(라)`, `안 / 못`, `없다` and `아니다`
+  (its inflected forms; `아니면` is not a predicate) negate a Korean claim before a contrastive word (`하지만`, `그러나`, …), so `contradict`, the
+  write-time conflict check and `merge_loss` see opposite-polarity Korean facts. Hangul runs go through the character
+  branch of `_claim`, where a word list is never read; the negation is read from the analyzed tokens instead.
+
 ## 0.52.2 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.

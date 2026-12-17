@@ -628,6 +628,7 @@ CONTRASTIVE = _folded("but however pero sino mais mas porém tapi tetapi namun a
 CLAIM_WORDS = CLAIM_WORDS | _folded("з із зі")  # Ukrainian, Belarusian (0.33.1); "без" is above
 CLAIM_WORDS = CLAIM_WORDS | _folded("kanssa ilman")  # Finnish (0.36.0): with, without
 CONTRASTIVE = CONTRASTIVE | _folded("але проте однак аднак")
+CONTRASTIVE = CONTRASTIVE | _folded("하지만 그러나 그런데 그렇지만 반면 다만 그래도")  # Korean (issue #233)
 # Negations and contrasts that are other words in other languages count only in a text told to be in their language,
 # with two Latin words at least (0.36.0): French "ne" is Italian "of it" and a word a Russian text may quote; Estonian
 # "pole" is Polish "field", "mitte" German "middle", "aga" a name.
@@ -650,6 +651,38 @@ def negators(a: "Analysis") -> frozenset:
 
 def contrastive(a: "Analysis") -> frozenset:
     return CONTRASTIVE | _by_lang(CONTRASTIVE_BY_LANG, a)
+
+
+# Korean (issue #233) writes negation as an auxiliary after the verb stem («마시지 않는다», «마시지 못한다»,
+# «마시지 마라»), as the adverbs «안» / «못» before the verb, and in the predicates «없다» and «아니다». A Hangul word
+# is one unsegmented run in analyze(), so the character branch of FactRetriever._claim sees it before any NEGATORS
+# word list could: the negation is found on the analyzed words instead, with a token's previous word for -지 + 보조용언.
+# «안» and «못» count only as whole words: with a particle they are nouns («집 안에», «못을»), and «말하다» (to speak)
+# is not «말다» (stop): the prohibition forms need «-지» before them.
+_KO_HANGUL = re.compile(r"[가-힯]")
+_KO_NEG_ADVERB = frozenset({"안", "못"})
+_KO_NEG_PREDICATE = re.compile(
+    r"^(?:않|없|아니(?:다|에요|에여|야|었|였|고|지만|라|란|며|죠)|아닌|아닙(?:니다|니까)|못(?:하|한|해|했|할|합|함))")
+_KO_NEG_ATTACHED = re.compile(r"지\s*(?:않|못하|말|마(?:세요|라|십시오|자)?)")
+_KO_NEG_AUX = re.compile(r"^(?:않|못하|말(?:다|고|자|아|아요|라|았)|마(?:세요|라|십시오|자)?$|맙시다$)")
+
+
+def korean_negation(words, contrasts: frozenset = CONTRASTIVE) -> bool:
+    """Whether the analyzed Korean words *words* state a negation before any contrastive word («하지만 …»: the
+    negation after it belongs to the other clause, as with «but» in _claim)."""
+    contrast = False
+    for index, word in enumerate(words):
+        text = word.text
+        if text in contrasts:
+            contrast = True
+            continue
+        if contrast or not _KO_HANGUL.search(text):
+            continue
+        if text in _KO_NEG_ADVERB or _KO_NEG_PREDICATE.match(text) or _KO_NEG_ATTACHED.search(text):
+            return True
+        if _KO_NEG_AUX.match(text) and index and words[index - 1].text.endswith("지"):
+            return True
+    return False
 
 
 def _greeting_key(text: str) -> str:
@@ -2777,7 +2810,8 @@ def _merge_ids(found: list) -> list[str]:
 def _merge_negated(text: str, found: list, negs: frozenset) -> bool:
     folded = _fold_text(text)
     return (any(w.text in negs or w.text in _MERGE_NEGATIVE for w in found)
-            or any(mark in text or mark in folded for mark in _MERGE_NEGATION_CHARS))
+            or any(mark in text or mark in folded for mark in _MERGE_NEGATION_CHARS)
+            or korean_negation(found))
 
 
 # Finnish "en" (I do not) and "et" (you do not) are French, Spanish, Dutch and Turkish words, so they are negations only

@@ -18,9 +18,9 @@ from .graph import GRAPH_MAX_ENTITY_DEGREE, GRAPH_NEIGHBOUR_CAP
 from . import text as _text
 from .embeddings import FIRST_MODEL_FLOOR, VECTORS, Meaning, VectorIndex
 from .history import CLOSED, error_kind, version_state
-from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_chars, contrastive, negators,
-                   content_keys, content_stems, gram_coverage, is_chinese, is_greeting, is_sea, name_forms, name_lemmas,
-                   query_grams, query_terms, question_parts, run_grams, soft_jaccard, soft_overlap, words,
+from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_chars, contrastive, korean_negation,
+                   negators, content_keys, content_stems, gram_coverage, is_chinese, is_greeting, is_sea, name_forms,
+                   name_lemmas, query_grams, query_terms, question_parts, run_grams, soft_jaccard, soft_overlap, words,
                    zh_char_text)
 
 logger = logging.getLogger(__name__)
@@ -1306,6 +1306,7 @@ class FactRetriever:
         claim, negated, contrast = [], False, False
         a = analyze(text)
         negs, contrasts = negators(a), contrastive(a)  # with those of the text's language ("ei", "aga" in Estonian)
+        korean = korean_negation(a.words, contrasts)  # Hangul runs go through the character branch below
         for word in a.words:
             w = word.text
             if w in entity_words:
@@ -1318,6 +1319,8 @@ class FactRetriever:
                     negated = negated or ("ไม่" in w and not contrast)
                     claim += [frozenset({g}) for run in UNSEGMENTED.findall(w) for g, weight in run_grams(run) if weight]
                     continue
+                if korean and not contrast and any("가" <= ch <= "힯" for ch in w):
+                    negated = True
                 for ch in w:
                     if ch in CJK_NEGATORS:
                         negated = negated or not contrast

@@ -203,7 +203,7 @@
     <text x="145" y="250" class="name" text-anchor="middle">forgotten · entity_tombstones</text>
     <text x="145" y="265" class="sub" text-anchor="middle">keyed hashes, never the text</text>
     <text x="145" y="293" class="name" text-anchor="middle">fact_embeddings</text>
-    <text x="145" y="308" class="sub" text-anchor="middle">and _reserve; empty unless meaning is on</text>
+    <text x="145" y="308" class="sub" text-anchor="middle">and …_reserve; both empty by default</text>
     <text x="145" y="336" class="name" text-anchor="middle">memory_attempts · memory_outcomes</text>
     <text x="145" y="351" class="sub" text-anchor="middle">memory_attempt_refs (experience on)</text>
     <text x="145" y="379" class="name" text-anchor="middle">meta</text>

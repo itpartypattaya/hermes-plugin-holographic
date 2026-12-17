@@ -101,8 +101,8 @@
   <text x="300" y="668" class="sub" text-anchor="middle">enough (unless capitalized or a declared name);</text>
   <text x="300" y="682" class="sub" text-anchor="middle">ja, ko, th: rarer grams weigh more;</text>
   <text x="300" y="696" class="sub" text-anchor="middle">a named identifier (qx-vps) must match;</text>
-  <text x="300" y="710" class="sub" text-anchor="middle">met only in its keywords: two words of the message,</text>
-  <text x="300" y="724" class="sub" text-anchor="middle">and only a place the other facts leave free</text>
+  <text x="300" y="710" class="sub" text-anchor="middle">met only in its keywords: usually two words match,</text>
+  <text x="300" y="724" class="sub" text-anchor="middle">and only in places the other facts leave free</text>
   <rect x="580" y="592" width="290" height="96" rx="6" fill="#0f172a"/>
   <rect x="580" y="592" width="290" height="96" rx="6" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
   <text x="725" y="616" class="name" text-anchor="middle">Dropped</text>
@@ -148,7 +148,7 @@
   <text x="590" y="1244" class="note">the last 90 days (recall_history);</text>
   <text x="590" y="1258" class="note">recall_source: short adds where it was said;</text>
   <text x="590" y="1272" class="note">feedback_hint: on adds a line under the facts</text>
-  <text x="590" y="1286" class="note">asking the agent to rate what helped</text>
+  <text x="590" y="1286" class="note">asking the agent to rate them</text>
   <rect x="170" y="1278" width="260" height="56" rx="28" fill="#0f172a"/>
   <rect x="170" y="1278" width="260" height="56" rx="28" fill="rgba(59,130,246,0.3)" stroke="#60a5fa" stroke-width="1.5"/>
   <text x="300" y="1300" class="name" text-anchor="middle">Into the turn</text>

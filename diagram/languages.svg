@@ -86,8 +86,8 @@
   <rect x="714" y="85" width="206" height="214" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
   <text x="817" y="109" class="name" text-anchor="middle">4 · Keys</text>
   <text x="817" y="131" class="sub" text-anchor="middle">folded word + stem</text>
-  <text x="817" y="145" class="sub" text-anchor="middle">Snowball: 14 languages;</text>
-  <text x="817" y="159" class="sub" text-anchor="middle">Arabic light10, Bengali</text>
+  <text x="817" y="145" class="sub" text-anchor="middle">Snowball: 15 languages;</text>
+  <text x="817" y="159" class="sub" text-anchor="middle">also Arabic light10, Bengali</text>
   <text x="817" y="173" class="sub" text-anchor="middle">stripper; own light stemmers:</text>
   <text x="817" y="187" class="sub" text-anchor="middle">am, uk, be; others as written</text>
   <text x="817" y="201" class="sub" text-anchor="middle">fold: é = e, ł = l, ı = i,</text>

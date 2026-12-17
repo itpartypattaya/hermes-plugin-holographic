@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **`feedback_hint`: the feedback ask rides with the recalled facts.** The system prompt's own line ("Rate recalled
+  facts (#id) with fact_feedback when they help or are wrong") stands far from where a fact is read; in one heavily
+  used install it was never acted on. With `feedback_hint: on` (default off), a non-empty recall block ends with one constant
+  line: when a fact informed the answer and the person accepted it, call `fact_feedback` (`helpful`; `confirmed`
+  when they restate it; `unhelpful` when it misled), once per fact per session. About 55 tokens in each
+  block that has it, counted in `prefetch_max_tokens`; it sits before the journal's attempt line. Not shown where a vote is
+  refused (a subagent, a cron job with `cron_writes: false`) or under facts received over the bridge. Off: the block is
+  byte-identical to 0.52.2.
+
 ## 0.52.2 — 2026-12-14
 
 No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.

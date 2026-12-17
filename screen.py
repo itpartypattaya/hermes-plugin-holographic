@@ -766,11 +766,13 @@ def _word_with_value(text: str, folded: str | None = None) -> str | None:
 
 
 # A seed phrase after its name: twelve to twenty-four words of Latin letters, the wallet itself (review 2026-11-17,
-# H6). Twelve bare words are not told from a sentence without the word list, so the name is needed.
+# H6). Twelve bare words are not told from a sentence without the word list, so the name is needed. The spaces after the
+# separator are read only when there is one: `\s*[:=—–-]?\s*` tried every split of a run of spaces, 32 000 of them for
+# 18 s; and an ending is nine letters at most: `\w*` ran to the end of "фразфразфраз…" from each of them (2026-12-18).
 _RE_SEED_PHRASE = re.compile(
-    r"(?P<word>(?:seed|recovery|mnemonic|backup|secret)[\s-]+(?:phrase|words)|(?:сид|seed)[\s-]?фраз\w*"
-    r"|фраз\w*\s+восстановлени\w*|мнемоническ\w*\s+фраз\w*|секретн\w*\s+фраз\w*)"
-    r"(?:\s+[^\s:=—–]+){0,2}?\s*[:=—–-]?\s*(?:[a-z]{3,8}[\s,]+){11,23}[a-z]{3,8}(?![A-Za-z])",
+    r"(?P<word>(?:seed|recovery|mnemonic|backup|secret)[\s-]+(?:phrase|words)|(?:сид|seed)[\s-]?фраз\w{0,9}"
+    r"|фраз\w{0,9}\s+восстановлени\w{0,9}|мнемоническ\w{0,9}\s+фраз\w{0,9}|секретн\w{0,9}\s+фраз\w{0,9})"
+    r"(?:\s+[^\s:=—–]+){0,2}?\s*(?:[:=—–-]\s*)?(?:[a-z]{3,8}[\s,]+){11,23}[a-z]{3,8}(?![A-Za-z])",
     re.IGNORECASE)
 _SEED_STARTS = ("seed", "recovery", "mnemonic", "backup", "secret", "сид", "фраз", "мнемон", "секретн")
 _RE_SEED_START = _starts_pattern(_SEED_STARTS)
@@ -790,6 +792,11 @@ def _holds_a_secret(match: re.Match) -> bool:
     value = match.group("value")
     if sep == "-" and _names_a_thing(value, folders=True):
         return False  # one name, the word joined to the rest by a hyphen: "token-saver-stats.jsonl" (0.17.2, issue #6)
+    # what stands before the value, from the credential word on: not the whole text before it, copied for every such word
+    lead = match.string[match.start():match.start("value")].rstrip(" \t\"'«“„`")
+    if lead.endswith(("—", "–", "-")) and _RE_DOCUMENT.fullmatch(_value(value)):
+        # a dash and a file say where it is, not what: «Пароль сервера — ACCESS.md»; a secret may follow (2026-12-18)
+        return _secret_after_a_name(match.string, match.end(), False, True)
     if sep is None and word in ("pins", "Pins") and re.match(r"\s+[^\s(]", match.group("label")):
         # a word after it, "pins" is the verb: "the module pins LEDGER = _PROD_LEDGER"; a PIN with what it is for is
         # singular or written in capitals ("PIN card: 4821", "PINs card: 4821"), and "pins-wifi:", "pins (prod) ="
@@ -811,14 +818,18 @@ def _holds_a_secret(match: re.Match) -> bool:
         # "pin 827c639e"), not a secret (RFC #20, 2026-10-24); brackets around it are not part of it ("PIN: (4821)",
         # Codex review of PR #22)
         return False
-    if not assigned and _RE_COUNTED.fullmatch(word) and _RE_MODEL_NAME.fullmatch(_value(value)):
-        return False  # the tokens a model counts: «токены GPT-4o по тарифу» (review 2026-11-17, H7)
-    if not assigned and _RE_DOTTED_NAME.fullmatch(_value(value)):
-        return False  # a service's name: «ключ API Яндекс.Метрики» (review 2026-11-17, H7)
-    # after ":" or "=" only («Пароль от почты: battery»: the colon is read with the word before it, the separator is
-    # the space after it), and not a word about passwords ("пароль: manager")
-    if match.string[:match.start("value")].rstrip(" \t\"'«“„").endswith((":", "：", "=", "＝")) \
-            and _RE_RU_PASSWORD.match(word) and _RE_LATIN_WORD.fullmatch(_value(value)) \
+    # «Пароль от почты: battery»: the colon is read with the word before it, the separator is the space after it
+    given = lead.endswith((":", "：", "=", "＝"))
+    counted, password = bool(_RE_COUNTED.fullmatch(word)), bool(_RE_A_PASSWORD.match(word))
+    if not assigned and (counted and _RE_MODEL_NAME.fullmatch(_value(value))
+                         or not (password and given) and _RE_DOTTED_NAME.fullmatch(_value(value))):
+        # the tokens a model counts, «токены GPT-4o по тарифу», or a service's name, «ключ API Яндекс.Метрики» (review
+        # 2026-11-17, H7): no secret itself, but one may stand right after it. After «пароль» and a colon two words
+        # with a dot are the password, «Пароль Леона: Синий.Кит»; after a dash as often a service, «Сменить пароль —
+        # Яндекс.Почта» (2026-12-18)
+        return _secret_after_a_name(match.string, match.end(), counted, password)
+    # not a word about passwords ("пароль: manager")
+    if given and _RE_RU_PASSWORD.match(word) and _RE_LATIN_WORD.fullmatch(_value(value)) \
             and not re.fullmatch(_ABOUT_PASSWORDS, _value(value), re.IGNORECASE):
         # in Russian prose a Latin word right after «пароль:» is the password («пароль: correcthorse»); in English a
         # word there is as often prose ("password: required"), so English keeps the rule below (review 2026-11-17, H6)
@@ -837,6 +848,38 @@ _RE_MODEL_NAME = re.compile(r"(?i:gpt|chatgpt|claude|gemini|gemma|llama|mistral|
 _RE_DOTTED_NAME = re.compile(r"[А-ЯЁ][а-яё]+(?:\.[А-ЯЁ][а-яё]+)+")
 _RE_RU_PASSWORD = re.compile(r"парол", re.IGNORECASE)
 _RE_LATIN_WORD = re.compile(r"[A-Za-z]{6,}")
+_RE_A_PASSWORD = re.compile(r"парол|pass|pw", re.IGNORECASE)
+_RE_AFTER_A_NAME = re.compile(r"[\s,;:=—–-]+(?:(?:это|is|(?P<also>и|and))\s+)?(?P<value>\S{4,})", re.IGNORECASE)
+_RE_NEXT_SENTENCE = re.compile(r"[.!?]\s|\n")
+# A key or a token as a service gives it has ten characters and more in a row, letters and digits together. Not so a
+# price, a limit, a version or one more name: "$10/1M", "100000/min", "3.5-sonnet", "Bitrix24", "o200k_base".
+_RE_ISSUED_KEY = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{10,}")
+
+
+def _secret_after_a_name(text: str, at: int, counted: bool, password: bool) -> bool:
+    """Does a secret stand at *at*, right after the name of a service or a model: «пароль Яндекс.Метрики Qwerty1234»,
+    «токен GPT-4o (Zx81Lk22Pq)»? More names may come first, «ключи API Яндекс.Метрики, Яндекс.Директа …»: up to four, so
+    that a long row of names is not read again from each of them. A password has any shape; a key or a token looks like
+    _RE_ISSUED_KEY, and so must what stands in the next sentence or line: «Сменил пароль Яндекс.Метрики. 14:00 — созвон»
+    (2026-12-18)."""
+    end = at
+    for _ in range(5):
+        after = _RE_AFTER_A_NAME.match(text, at)
+        if after is None:
+            return False
+        value = _value(after.group("value")).strip("()[]{}")
+        if not (counted and _RE_MODEL_NAME.fullmatch(value) or _RE_DOTTED_NAME.fullmatch(value)):
+            break
+        at = after.end()
+    else:
+        return False
+    if after.group("also"):
+        return False  # one more thing, not the secret: «пароли Яндекс.Почты и Mail.ru»
+    if _RE_DOCUMENT.fullmatch(value) or _names_a_thing(value) or _RE_POINTER.fullmatch(value):
+        return False
+    if password and not _RE_NEXT_SENTENCE.search(text, end - 1, after.start("value")):
+        return _looks_like_a_secret(after.group("value"))
+    return bool(_RE_ISSUED_KEY.search(value))
 
 
 # What a variable may be set to that is not a secret: a reference to another variable ("${GROQ_API_KEY}",
@@ -909,6 +952,12 @@ def _names_a_thing(value: str, folders: bool = False) -> bool:
         stem = value.rsplit(".", 1)[0] if _RE_FILE_NAME.fullmatch(value) else value
         return "@" not in stem and not (any(c.isupper() for c in stem) and any(c.isdigit() for c in stem))
     return any(rx.fullmatch(value) for rx in (_RE_HOST_NAME, _RE_VERSIONED))
+
+
+# A document, where the password is kept: a path, or a name with no digit ("hunter2.txt" may be the password itself).
+# Only the types people keep notes in: "Secret.Lock" and "let.go" end in other types' extensions.
+_RE_DOCUMENT = re.compile(r"(?:(?:[\w.~+-]*[/\\])+[\w.~+-]+|[^\W\d][^\W\d.-]*(?:[.-][^\W\d]+)*)"
+                          r"\.(?i:mdx?|txt|docx?|xlsx?|odt|ods|pdf|rtf|csv|json|ya?ml|html?|kdbx)")
 
 
 # A placeholder for a value, not the value: "***", "xxxx", "sk-...", "<your key>", "{token}", "{YOUR_API_KEY}",

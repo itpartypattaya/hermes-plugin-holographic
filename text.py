@@ -2931,7 +2931,12 @@ def _merge_negated(text: str, found: list, negs: frozenset) -> bool:
     folded = _fold_text(text)
     return (any(w.text in negs or w.text in _MERGE_NEGATIVE for w in found)
             or any(mark in text or mark in folded for mark in _MERGE_NEGATION_CHARS)
-            or korean_negation(found) or any(w.text.endswith("없이") for w in found))
+            or korean_negation(found) or any(w.text.endswith("없이") and w.text not in _KO_WITHOUT_NONE for w in found))
+
+
+# Words in «없이» ("without") that take nothing away: certainly, without fail, constantly, countless times
+_KO_WITHOUT_NONE = frozenset("틀림없이 빠짐없이 끊임없이 어김없이 변함없이 아낌없이 거침없이 영락없이 여지없이 쉴새없이 "
+                             "더없이 수없이".split())
 
 
 # Finnish "en" (I do not) and "et" (you do not) are French, Spanish, Dutch and Turkish words, so they are negations only

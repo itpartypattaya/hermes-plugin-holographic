@@ -122,6 +122,8 @@ def test_merge_sees_the_negation(keep, copy):
 @pytest.mark.parametrize("keep, copy", [
     ("페이지 광고가 있다.", "페이지마다 광고가 있다."),
     ("사용자는 서울로 이사한다.", "사용자는 머지않아 서울로 이사한다."),
+    ("사용자는 개발자다.", "사용자는 틀림없이 개발자다."),  # certainly, every time: nothing is taken away (bot review of #239)
+    ("사용자는 매일 운동한다.", "사용자는 매일 빠짐없이 운동한다."),
 ])
 def test_merge_is_not_refused_for_a_noun(keep, copy):
     assert not merge_loss(keep, copy)["negation"]

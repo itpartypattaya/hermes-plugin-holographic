@@ -235,6 +235,9 @@ def test_standing_reads_each_fact_once(store):
     with store._tx():
         a = store.add_fact("点了“按钮甲”" + long)
         b = store.add_fact("又点了“按钮甲”" + long)
+        # The graph's trigger pairs every entity of a fact on each new link: a thousand links took four of the suite's
+        # seven minutes, and the graph is not what is measured here.
+        store._write("DROP TRIGGER trg_fact_entities_edge")
         for i in range(1000):
             entity = store._write("INSERT INTO entities (name, name_key) VALUES (?, ?)",
                                   (f"按钮{i}号", store_module.entity_key(f"按钮{i}号"))).lastrowid

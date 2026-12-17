@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request ends the run of the commit before it; every commit of main keeps its own run.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   pytest:
     strategy:
@@ -61,14 +66,14 @@ jobs:
         run: |
           python -m pip install "uv==0.13.3"
           python -c "import tomllib; print('\n'.join(tomllib.load(open('hermes-agent/pyproject.toml', 'rb')).get('tool', {}).get('uv', {}).get('override-dependencies', [])))" > hermes-overrides.txt
-          python -m uv pip install --system --overrides hermes-overrides.txt -e ./hermes-agent "pytest==9.1.1"
+          python -m uv pip install --system --overrides hermes-overrides.txt -e ./hermes-agent "pytest==9.1.1" "pytest-xdist==3.8.0"
           python -c "import tomllib; print('\n'.join(tomllib.load(open('plugin/pyproject.toml', 'rb'))['project']['dependencies']))" > plugin-deps.txt
           python -m uv pip install --system --overrides hermes-overrides.txt -r plugin-deps.txt
       - name: Run the plugin suite
         working-directory: plugin
         env:
           HERMES_AGENT_REPO: ${{ github.workspace }}/hermes-agent
-        run: python -m pytest -q --durations=25  # the slowest tests, so a slowdown shows in the log
+        run: python -m pytest -q -n auto --durations=25  # on every core; the slowest tests, so a slowdown shows in the log
 
   # Lint: the rules in pyproject.toml (pyflakes, pycodestyle, bugbear); a test proves behaviour, this catches an
   # unused import or a mutable default before review does.

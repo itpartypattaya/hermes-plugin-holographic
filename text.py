@@ -662,9 +662,24 @@ def contrastive(a: "Analysis") -> frozenset:
 _KO_HANGUL = re.compile(r"[가-힯]")
 _KO_NEG_ADVERB = frozenset({"안", "못"})
 _KO_NEG_PREDICATE = re.compile(
-    r"^(?:않|없|아니(?:다|에요|에여|야|었|였|고|지만|라|란|며|죠)|아닌|아닙(?:니다|니까)|못(?:하|한|해|했|할|합|함))")
+    r"^(?:않|없(?!애|앤|앨|앴|앰|앳|앵|어지)|아니(?:다|에요|에여|예요|야|었|였|고|지만|라|란|며|죠)|아닌|아닙(?:니다|니까)"
+    r"|못(?:하|한|해|했|할|합|함)|안(?:돼|되|됩|될|됐))")
 _KO_NEG_ATTACHED = re.compile(r"지\s*(?:않|못하|말|마(?:세요|라|십시오|자)?)")
-_KO_NEG_AUX = re.compile(r"^(?:않|못하|말(?:다|고|자|아|아요|라|았)|마(?:세요|라|십시오|자)?$|맙시다$)")
+_KO_NEG_AUX = re.compile(r"^(?:않|못하|말(?:다|고|자|아|아요|라|았|게|게요)|마(?:세요|라|십시오|자)?$|맙시다$)")
+# «안» and «못» are also nouns («집 안 청소», «벽에 못 박는다»): as adverbs they stand directly before a verb or
+# adjective form, not before a noun with its particle or a noun + copula, and «못» before «박다 / 치다 …» is the nail.
+_KO_PREDICATE_END = re.compile(
+    r"^(?!.*(?:이에요|예요|입니다|이야|이다)$).*(?:다|요|까|니|죠|네|군|자|어|아|여|해|지|고|면|서|게|며|데)$")
+_KO_NOUN_MOT = re.compile(r"^(?:박|박히|치|뽑|질)")
+
+
+def _ko_adverb_negates(words, index: int) -> bool:
+    if words[index].text not in _KO_NEG_ADVERB or index + 1 >= len(words):
+        return False
+    nxt = words[index + 1].text
+    if not _KO_PREDICATE_END.match(nxt):
+        return False
+    return not (words[index].text == "못" and _KO_NOUN_MOT.match(nxt))
 
 
 def korean_negation(words, contrasts: frozenset = CONTRASTIVE) -> bool:
@@ -678,7 +693,8 @@ def korean_negation(words, contrasts: frozenset = CONTRASTIVE) -> bool:
             continue
         if contrast or not _KO_HANGUL.search(text):
             continue
-        if text in _KO_NEG_ADVERB or _KO_NEG_PREDICATE.match(text) or _KO_NEG_ATTACHED.search(text):
+        if (_ko_adverb_negates(words, index) or _KO_NEG_PREDICATE.match(text)
+                or _KO_NEG_ATTACHED.search(text)):
             return True
         if _KO_NEG_AUX.match(text) and index and words[index - 1].text.endswith("지"):
             return True

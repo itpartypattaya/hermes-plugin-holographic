@@ -32,6 +32,10 @@ def _claim(text):
     "사용자는 커피가 없다.",
     "사용자는 커피를 마시는 사람이 아니다.",
     "사용자는 커피를 마시는 사람이 아니에요.",
+    "사용자는 커피를 마시는 사람이 아니예요.",
+    "사용자는 그렇게 하면 안돼요.",
+    "사용자는 그렇게 하면 안됩니다.",
+    "사용자는 커피를 마시지 말게요.",
 ])
 def test_korean_negation_sets_the_claim_polarity(sentence):
     assert _claim(sentence)[1] is True
@@ -48,6 +52,11 @@ def test_korean_negation_sets_the_claim_polarity(sentence):
     "사용자는 커피를 매일 마신다.",
     "사용자는 커피 아니면 차를 마신다.",
     "사용자는 벽에 못을 박는다.",
+    "사용자는 벽에 못 박는다.",
+    "사용자는 버그를 없앤다.",
+    "사용자는 그 문제를 없애요.",
+    "사용자는 집 안 청소를 한다.",
+    "사용자는 집 안 분위기를 좋아한다.",
 ])
 def test_plain_korean_sentence_is_not_negated(sentence):
     assert _claim(sentence)[1] is False
@@ -74,6 +83,8 @@ def test_korean_negation_is_seen_by_merge(keep, copy):
     ("사용자는 커피를 마신다.", "사용자는 차를 마신다."),
     ("사용자는 커피를 좋아한다.", "사용자는 커피를 자주 마신다."),
     ("사용자는 한국어를 말한다.", "사용자는 한국어를 자주 말한다."),
+    ("사용자는 버그를 없앤다.", "사용자는 버그를 제거한다."),
+    ("사용자는 집 안 분위기를 좋아한다.", "사용자는 집 안 분위기를 싫어한다."),
 ])
 def test_plain_korean_pair_has_no_negation_loss(keep, copy):
     assert not merge_loss(keep, copy)["negation"]

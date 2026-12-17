@@ -385,45 +385,73 @@ _ES_DECISIONS = (
 _ES_EXTRACT = _ES_PREFERENCES + _ES_DECISIONS
 
 # Korean (issue #234): the sentence has to open with the person (저는 / 제가 / 나는 / 내가) or with the project / we for a
-# decision (우리는 / 저희는 / 프로젝트는). A question without «?» ends in 까 / 나 / 니 (+ 요) or carries a question word
-# (뭐 / 뭘 / 어떤 / 왜 …), and a request to the assistant after the preference («…, 바꿔주세요») excludes the sentence, as
-# in Ukrainian. A demonstrative object («이게», «이 프로젝트를») points at the assistant's turn and is a reply.
+# decision (우리는 / 저희는 / 프로젝트는). A question without «?» ends in 까 / 나 / 니 (+ 요) or carries a question word with
+# its particles (뭐가 / 무엇이에요 / 뭘로 / 누가 / 어디에 …), and a request to the assistant after the preference
+# («…, 바꿔주세요», «…, 수정해줘요») excludes the sentence, as in Ukrainian. A demonstrative object with its particle
+# («이것을», «이거를») or a generic noun («이 프로젝트를») points at the assistant's turn and is a reply; a named thing
+# («이 편집기를 주로 사용해요») stays a preference.
 _KO_LEAD = r'(?:[-–—•*]\s*)?(?:사실,?\s+|아,?\s+|음,?\s+|저기,?\s+)?'
+_KO_QWORD = (r'(?<![가-힯])(?:'
+             r'뭐(?:가|를|예요|야|지|냐|인가|인지|부터|까지|도|만|로|에|랑|와|하고|가요)?'
+             r'|뭘(?:로|을|이|가|도|만)?'
+             r'|무엇(?:을|이|은|는|에|으로|로|이에요|예요|인가|인지|이야|이지|이냐|과|와|도|만)?'
+             r'|무슨|어떤|어느|왜'
+             r'|어디(?:에|서|로|야|예요|에요|인가|인지|가|를|의|까지|부터|서부터)?'
+             r'|언제(?:나|부터|까지|야|예요|인가|인지)?'
+             r'|누구(?:를|가|의|에게|한테|야|예요|세요|인가|인지|냐|도|만)?'
+             r'|누가|몇'
+             r')(?![가-힯])')
 _KO_NOT_ASKED = (r'(?![^?!\n]*?(?:[?？]'
                  r'|(?:까|나|니)(?:요)?\s*[.!]?\s*$'
                  r'|(?:는지|인지|은지|을지)(?:요)?\s*[.!]?\s*$'
-                 r'|(?<![^\W\d_])(?:뭐|뭘|무엇|무슨|어떤|어느|왜|어디|언제|누구|몇)(?![^\W\d_])))')
-_KO_REQUEST = (r'(?:(?:^|[\s,;:])(?:해|하)\s*(?:줘|주세요|주십시오|봐|봐요|자)'
-               r'|(?:^|[\s,;:])(?:바꿔|고쳐|수정해|만들어|보여줘|보여주세요|알려줘|알려주세요|확인해|설명해|추가해|삭제해'
-               r'|빼|넣어|정리해|요약해|번역해|다시\s*해)(?:줘|주세요|봐|봐요)?(?![^\W\d_]))')
-_KO_POINTER = (r'(?:(?<![가-힯])(?:이게|그게|저게|이거|그거|저거|이걸|그걸|저걸|이것|그것|저것|이런|그런|저런)(?![가-힯])'
-               r'|(?<![가-힯])(?:이|그|저)\s+[^\W\d_]+)')
-_KO_PREF_VERB = (r'(?:선호(?:합니다|해요|해|한다|함|했어요|했습니다)'
+                 r'|' + _KO_QWORD + r'))')
+_KO_REQUEST_STEM = (r'(?:바꿔|고쳐|수정해|만들어|보여|알려|확인해|설명해|추가해|삭제해|빼|넣어|정리해|요약해|번역해'
+                    r'|다시\s*해|무시해|참고해|읽어)')
+_KO_REQUEST_SUFFIX = r'(?:줘|줘요|주세요|주십시오|봐|봐요|세요|십시오|라|라요|자|다오)?'
+_KO_REQUEST = (r'(?:(?<![가-힯])(?:해|하)\s*(?:줘|줘요|주세요|주십시오|봐|봐요|세요|십시오|자)(?![가-힯])'
+               r'|(?<![가-힯])' + _KO_REQUEST_STEM + _KO_REQUEST_SUFFIX + r'(?![가-힯]))')
+_KO_POINTER = (r'(?:(?<![가-힯])(?:이것|그것|저것|이거|그거|저거|이게|그게|저게|이걸|그걸|저걸|이건|그건|저건|이런|그런|저런)'
+               r'(?:을|를|이|가|은|는|의|에|에서|로|으로|야|예요|이에요|이야|도|만|과|와|랑|이랑|하고|부터|까지|쯤)?(?![가-힯])'
+               r'|(?<![가-힯])(?:이|그|저)\s+(?:프로젝트|것|거|옵션|방식|형식|결과|버전|파일|코드|문장|답변|내용|부분|쪽|때|경우|방법)'
+               r'(?:을|를|이|가|은|는|의|에|에서|로|으로|도|만|과|와|랑|이랑|하고|부터|까지|쯤)?(?![가-힯]))')
+_KO_PREF_VERB = (r'(?<![가-힯])(?:선호(?:합니다|해요|해|한다|함|했어요|했습니다)'
                  r'|좋아(?:합니다|해요|해|한다|함|했어요|했습니다)|좋아요|좋습니다'
                  r'|(?:사용|이용)(?:합니다|해요|해|한다|함|했어요|했습니다)'
                  r'|즐겨(?:요|합니다|해요|한다)'
-                 r'|쓰(?:어요|어|는\s*편(?:이에요|이다|입니다))'
-                 r'|(?:항상|늘|자주|보통|매일|평소에?|주로)\s+\S+'
-                 r'|(?:하는|마시는|먹는|일하는|쓰는)\s*편(?:이에요|이다|입니다))')
+                 r'|써요|써|쓴다|씁니다|쓰는\s*편(?:이에요|이다|입니다)'
+                 r'|마셔요|마셔|마신다|마십니다'
+                 r'|먹어요|먹어|먹는다|먹습니다'
+                 r'|읽어요|읽어|읽는다|읽습니다'
+                 r'|입어요|입어|입는다|입습니다'
+                 r'|(?:하는|마시는|먹는|쓰는|일하는)\s*편(?:이에요|이다|입니다))')
 _KO_ENDINGS = r'(?:어요|아요|습니다|니다|다|음|어|아|함)?'
 _KO_DECISION_VERB = (r'(?:(?:하기로|쓰기로|사용하기로|도입하기로|선택하기로)\s*(?:(?:결정|정)?\s*)?했' + _KO_ENDINGS +
                      r'|(?:결정|정)했' + _KO_ENDINGS + r'|(?:선택|도입)했' + _KO_ENDINGS + r')')
+_KO_DECISION_SUBJECT = (r'(?:우리는|우리가|우린|저희는|저희가|저희'
+                        r'|우리\s+(?:팀|프로젝트|회사|조직|그룹)(?:은|는|이|가)?'
+                        r'|저희\s+(?:팀|프로젝트|회사|조직|그룹)(?:은|는|이|가)?)')
+_KO_RULE_SUBJECT = r'(?:(?:이\s+|우리\s+)?(?:프로젝트|팀|회사|조직)|우리)'
+_KO_RULE_NEG = (r'(?![^?!\n]*(?:(?<![가-힯])(?:없(?!애|앤|앨|앴|앰|앳|앵|어지)|않|못|아니)'
+                r'|지\s*(?:않|못하|말)|(?:^|\s)안(?=\s)))')
 _KO_PREFERENCES = (
     re.compile(r'^' + _KO_LEAD + r'(?:저는|저도|제가|나는|내가|전|난)\s+' + _KO_NOT_ASKED +
                r'(?![^?!\n]*?' + _KO_REQUEST + r')(?![^?!\n]*?' + _KO_POINTER + r')'
                r'\S[^\n]{0,80}?' + _KO_PREF_VERB + r'\s*[.!]?\s*$'),
-    re.compile(r'^' + _KO_LEAD + r'제가\s+좋아하는\s+' + _KO_NOT_ASKED + r'(?![^?!\n]*?' + _KO_REQUEST + r')\S'),
-    re.compile(r'^' + _KO_LEAD + r'제\s+취향(?:은|는)?\s+' + _KO_NOT_ASKED + r'(?![^?!\n]*?' + _KO_REQUEST + r')\S'),
+    re.compile(r'^' + _KO_LEAD + r'제가\s+좋아하는\s+' + _KO_NOT_ASKED +
+               r'(?![^?!\n]*?' + _KO_REQUEST + r')(?![^?!\n]*?' + _KO_POINTER + r')\S'),
+    re.compile(r'^' + _KO_LEAD + r'제\s+취향(?:은|는)?\s+' + _KO_NOT_ASKED +
+               r'(?![^?!\n]*?' + _KO_REQUEST + r')(?![^?!\n]*?' + _KO_POINTER + r')\S'),
 )
 _KO_DECISIONS = (
-    re.compile(r'^' + _KO_LEAD + r'(?:우리는|우리가|우린|우리|저희는|저희가|저희)\s+' + _KO_NOT_ASKED +
+    re.compile(r'^' + _KO_LEAD + _KO_DECISION_SUBJECT + r'\s+' + _KO_NOT_ASKED +
                r'(?![^?!\n]*?' + _KO_REQUEST + r')\S[^\n]{0,80}?' + _KO_DECISION_VERB + r'\s*[.!]?\s*$'),
     re.compile(r'^' + _KO_LEAD + r'(?:이\s+)?프로젝트(?:에서는|에서|는|가)?\s+' + _KO_NOT_ASKED +
                r'(?![^?!\n]*?' + _KO_REQUEST + r')\S[^\n]{0,80}?'
-               r'(?:사용(?:해요|합니다|한다|해)|써요|씁니다|쓴다|필요해요|필요합니다|필요하다|요구해요|요구합니다)'
+               r'(?<![가-힯])(?:사용(?:해요|합니다|한다|해)|써요|씁니다|쓴다|필요해요|필요합니다|필요하다|요구해요|요구합니다)'
                r'\s*[.!]?\s*$'),
-    re.compile(r'^' + _KO_LEAD + r'(?:(?:이\s+)?프로젝트|우리|팀)\s*규칙(?:은|는)\s+' + _KO_NOT_ASKED +
-               r'(?![^?!\n]*?' + _KO_REQUEST + r')\S'),
+    re.compile(r'^' + _KO_LEAD + _KO_RULE_SUBJECT + r'\s*규칙(?:은|는)\s+' + _KO_NOT_ASKED +
+               r'(?![^?!\n]*?' + _KO_REQUEST + r')' + _KO_RULE_NEG +
+               r'[^\n]{1,120}?(?:다|요|야|음|함|니다)\s*[.!]?\s*$'),
 )
 _KO_EXTRACT = _KO_PREFERENCES + _KO_DECISIONS
 

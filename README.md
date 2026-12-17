@@ -1273,10 +1273,11 @@ facts about Leon when all of them name him; the price is a small store (under ab
 message shares with every fact is the rarest thing it shares and recalls them, as before. Stems are search keys, not lemmas: an irregular form can miss (`ponies` / `pony`). A
 negation counts for the whole clause up to a "but" ("likes cats but not dogs" is detail, not a conflict), not for a
 single word. Korean negation is read from the analyzed words rather than a word list: the endings `-지 않다 / 못하다 /
-말다 / 마(라)`, the adverbs `안 / 못`, and the predicates `없다` and `아니다` (its inflected forms; not `아니면`, which
-is «or» / «if not») flip the claim's polarity before a contrastive word (`하지만`, `그러나`), so a contradicting Korean
-pair and a merge that would drop the negation are seen. `auto_extract` recognises English, Russian, Ukrainian, Chinese
-and French phrasing. Ukrainian covers a
+말다 / 마(라)`, the adverbs `안 / 못` before a predicate form, and the predicates `없다` and `아니다` (its inflected
+forms; not `아니면`, which is «or» / «if not», and not `없애다`, which is «remove») flip the claim's polarity before a
+contrastive word (`하지만`, `그러나`), so a contradicting Korean pair and a merge that would drop the negation are seen.
+The adverbs count only before a verb or adjective form, not the nouns `안` («inside», `집 안 청소`) or `못` («nail»,
+`벽에 못 박는다`). `auto_extract` recognises English, Russian, Ukrainian, Chinese and French phrasing. Ukrainian covers a
 sentence that opens with a preference — «Мені подобається…», «Мені зручніше…», «Мені найкраще / краще за все…», «Я
 волію…», «Я надаю перевагу…», «Я завжди / ніколи / зазвичай…», «Я використовую…», «Мій / моя улюблений…» — or with a
 decision made together (`Ми вирішили…`, `Ми домовилися…`, `У проєкті використовуємо…`, `Правило проєкту — …`;
@@ -1292,13 +1293,16 @@ stored, as its Russian equivalent is, and `Мені подобається, як
 preference after the comma. French covers a sentence that
 opens with a preference (`Je préfère…`, `J'aime…`, `J'adore…`, `J'utilise…`, `Je n'aime pas / plus…`, `Je n'utilise
 pas…`) or with a decision made together (`Nous avons décidé…`, `On a choisi…`); straight and curly apostrophes.
-Korean covers a sentence that opens with the person — `저는 / 저도 / 제가 / 나는 / 내가 … 선호해요 / 좋아해요 /
-사용해요 / 즐겨요 / …편이에요`, `제가 좋아하는 …`, `제 취향은 …` — or, for a decision, with `우리는 / 저희는` (`…하기로
-했어요`, `…결정했어요`, `…정했어요`) or the project (`이 프로젝트는 … 사용해요`, `프로젝트 규칙은 …`). A question without
-`?` (`…나요`, `…까요`, a question word such as `뭐 / 뭘 / 어떤 / 왜`) and a request after the preference (`…, 바꿔주세요`)
-are not stored, and neither is a reply pointing at the assistant's turn (`저는 이게 좋아요`, `저는 이 프로젝트를 좋아해요`).
-Known limits: a preference without a first-person subject (`탭 들여쓰기를 선호해요.`) is not extracted, and neither is a
-description outside the listed predicate forms (`저는 아침에 일해요.`).
+Korean covers a sentence that opens with the person — `저는 / 저도 / 제가 / 나는 / 내가 … 써요 / 마셔요 / 선호해요 /
+좋아해요 / 사용해요 / 즐겨요 / …편이에요`, `제가 좋아하는 …`, `제 취향은 …` — or, for a decision, with `우리는 /
+저희는` (`…하기로 했어요`, `…결정했어요`, `…정했어요`) or the project (`이 프로젝트는 … 사용해요`, `프로젝트 규칙은 …`).
+A question without `?` (`…나요`, `…까요`, a question word with its particles such as `뭐가 / 무엇이에요 / 뭘로 / 누가 /
+어디에`) and a request after the preference (`…, 바꿔주세요`, `…, 수정해줘요`) are not stored, and neither is a reply
+pointing at the assistant's turn (`저는 이게 좋아요`, `저는 이것을 좋아해요`, `저는 이 프로젝트를 좋아해요`; a named thing
+`저는 이 편집기를 주로 사용해요` stays). A project rule needs a declarative ending and is not negated or a request
+(`프로젝트 규칙은 없어요`, `… 무시해주세요` are not stored). Known limits: a preference without a first-person subject
+(`탭 들여쓰기를 선호해요.`) is not extracted, and neither is a description outside the listed predicate forms
+(`저는 아침에 일해요.`).
 `J'ai décidé…` is left out, as "I decided" is in English, and so is `Nous préférons…`. Only the start of a sentence
 counts: `Moi, je préfère le thé.` and `Oui, je préfère…` are not extracted. Replies to the assistant are skipped
 (`J'aime bien ça`, `Je n'aime pas du tout ça`, `Je préfère celui-ci`, `On a choisi celle-là`), and so is a sentence

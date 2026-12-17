@@ -133,3 +133,57 @@ def test_desktop_does_not_return_a_pasted_key_from_legacy_yaml(_isolated_hermes_
     )
 
     assert HolographicMemoryProvider().read_config_fields(str(_isolated_hermes_home)) == {"values": {}}
+
+
+def test_clearing_a_field_needs_no_private_name_of_the_core(_isolated_hermes_home, monkeypatch):
+    """The core's private lock may go in any release (review of the catalog entry): clearing a field in Desktop must
+    still remove it, and only it."""
+    from hermes_cli import config_backend
+    monkeypatch.delattr(config_backend, "CONFIG_MUTATION_LOCK", raising=False)
+    config = _isolated_hermes_home / "config.yaml"
+    config.write_text("model:\n  default: keep-me\nplugins:\n  hermes-memory-store:\n    rerank: true\n"
+                      "    embedding_model: ${TEST_EMBEDDING_MODEL}\n    embedding_dimensions: 256\n", encoding="utf-8")
+
+    HolographicMemoryProvider().write_config_fields({"embedding_dimensions": None}, str(_isolated_hermes_home))
+
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    assert raw["model"]["default"] == "keep-me"
+    assert raw["plugins"]["hermes-memory-store"] == {"rerank": True, "embedding_model": "${TEST_EMBEDDING_MODEL}"}
+
+
+def test_clearing_a_field_never_replaces_a_config_that_cannot_be_read(_isolated_hermes_home):
+    config = _isolated_hermes_home / "config.yaml"
+    broken = "model:\n  default: keep-me\nplugins: [unclosed\n"
+    config.write_text(broken, encoding="utf-8")
+    with pytest.raises(Exception):  # noqa: B017 - the core's own refusal, whatever its type
+        HolographicMemoryProvider().write_config_fields({"embedding_dimensions": None, "embeddings": "on"},
+                                                        str(_isolated_hermes_home))
+    assert config.read_text(encoding="utf-8") == broken
+
+
+def test_two_forms_saved_at_once_both_clear_their_field(_isolated_hermes_home, monkeypatch):
+    """Each reset rewrites the file it read: without turns the second brought back what the first cleared."""
+    import threading
+    import time
+
+    from hermes_cli import config as core_config
+    config = _isolated_hermes_home / "config.yaml"
+    config.write_text("plugins:\n  hermes-memory-store:\n    rerank: true\n    embedding_dimensions: 256\n"
+                      "    embedding_weight: 0.5\n", encoding="utf-8")
+    read = core_config.read_raw_config
+
+    def slow_read():
+        raw = read()
+        time.sleep(0.2)  # the other form reads meanwhile
+        return raw
+
+    monkeypatch.setattr(core_config, "read_raw_config", slow_read)
+    forms = [threading.Thread(target=HolographicMemoryProvider().write_config_fields,
+                              args=({field: None}, str(_isolated_hermes_home)))
+             for field in ("embedding_dimensions", "embedding_weight")]
+    for form in forms:
+        form.start()
+    for form in forms:
+        form.join(10)
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    assert raw["plugins"]["hermes-memory-store"] == {"rerank": True}

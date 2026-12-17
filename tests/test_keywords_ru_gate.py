@@ -161,6 +161,18 @@ def test_three_lost_targets_are_harm(tmp_path, capsys, lost, harm):
         assert "a loss of 3 of 8 questions with a target" in out
 
 
+@pytest.mark.parametrize("questions, harm", [(3, True), (2, False)])
+def test_a_question_that_loses_one_of_two_targets_counts(tmp_path, capsys, questions, harm):
+    """The rule counts lost targets: a question that keeps one of its two still lost the other (review of #172)."""
+    base, prop = _pool()
+    for i in range(questions):
+        for arm, keys in ((base, ["t", "u"]), (prop, ["t"])):
+            _set(arm, f"r{i}", targets=["t", "u"], keys=keys)
+    res = gate.report_keywords(_files(base, prop, tmp_path))
+    assert res["c"] == 0 and res["harm"] is harm
+    assert f"lost targets in the top five ({questions})" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("woken, harm", [(2, True), (1, False)])
 def test_two_more_noise_rows_are_harm(tmp_path, woken, harm):
     base, prop = _pool()

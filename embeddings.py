@@ -760,7 +760,8 @@ class Embedder:
             self._failed(f"cannot reach the endpoint ({type(exc.reason).__name__})")
             return None
         except (OSError, ValueError, http.client.HTTPException) as exc:  # timeout, reset, a broken answer
-            self._failed(f"no answer ({type(exc).__name__})")
+            # one name for a time-out, whichever of the two clocks ends it first: the caller's wait or the read
+            self._failed(f"no answer ({'timeout' if isinstance(exc, TimeoutError) else type(exc).__name__})")
             return None
         except Exception as exc:  # noqa: BLE001 - anything else raised while sending: a category, never its text
             self._failed(f"no answer ({type(exc).__name__})")

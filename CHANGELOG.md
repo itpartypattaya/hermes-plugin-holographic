@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.54.0 — 2026-12-17
+
+No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
 
 ### Added
 - **Korean `auto_extract` (#234, PR #235 by downwind7clawd-ctrl)**: preferences and dislikes in the first person (`저는 …선호해요 /
@@ -20,6 +22,57 @@
   (Apache-2.0; `dictionaries/ko_verbs.tsv.gz`, 227 KB, built by `tools/build_ko_verbs.py`). On a blind held-out set the
   fact is found first for 18 of 30 such questions (3 before); small talk that recalls something 3 of 20 (2 before).
   Nothing is written to the store or the index: an update needs no migration.
+
+### Fixed
+
+- **"day before yesterday" and "day after tomorrow" without "the" get their own day** (review of #144). With
+  `absolute_dates` (on by default), "I arrived day before yesterday" stored on 27 November was dated 26 November, the
+  day of its last word; now it is 25 November. Where "day" is counted or described ("one more day after tomorrow"), no day
+  is added. A fact stored with the wrong day keeps it: correct it with `correct`.
+- **The task journal keeps every fact a search showed** (review of #46). With search by meaning on, `search` with
+  `limit: 100` can show up to 103 facts, and the journal kept the first 100: forgetting one of the others left the note
+  about the task in the database.
+- **Clearing a setting in Hermes Desktop no longer uses private names of the core** (asked for in the review of the
+  catalog entry): `read_raw_config` and `save_config` only, so a release that drops its config lock cannot break the
+  form. A `config.yaml` that cannot be read is still refused, not replaced.
+- **The journal records the attempt after a fact left the context** (review of #87). With the presence gate on, a view of
+  the context that shows a fact gone makes its old receipt void when the new one cannot be written; it stayed, and later
+  deliveries of the fact recorded nothing.
+- `tools/mcnemar_gate.py --pair keywords` counts lost targets, as its rule says, not questions that lost all of theirs
+  (review of #172). The recorded verdicts of 2026-12-02 do not change.
+- A time-out of the embeddings endpoint is called "timeout" in `stats` and the log whichever clock ends it first.
+- The test of OpenBLAS threads finds the function in numpy 1.26 wheels too (review of #89).
+- README: adding a stored text again with `origin: said` or `confirmed` in a later session confirms the fact and can
+  raise its trust; one sentence said it never does (review of #18).
+
+## 0.53.0 — 2026-12-17
+
+No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy stays current.
+
+### Added
+
+- **`prefetch_skip_phrases`: approvals that bring no facts** (#231). "go" typed as an approval recalled "The compiler
+  is written in Go.": a word match, which no embedding threshold changes. The new setting lists messages that skip the
+  recall before a turn, as a YAML list or one comma-separated line. The whole message has to be the phrase; case,
+  spacing, commas, the Unicode form and a closing `.`, `!` or `…` do not matter, so "go?" and "go compiler" still
+  recall. Empty by default, since "Go" also answers "which language?". A skipped turn is counted as before, and
+  `fact_store` search is unchanged.
+- **`feedback_hint`: the feedback ask rides with the recalled facts.** The system prompt's own line ("Rate recalled
+  facts (#id) with fact_feedback when they help or are wrong") stands far from where a fact is read; in one heavily
+  used install it was never acted on. With `feedback_hint: on` (default off), a non-empty recall block ends with one constant
+  line: when a fact informed the answer and the person accepted it, call `fact_feedback` (`helpful`; `confirmed`
+  when they restate it; `unhelpful` when it misled), once per fact per session. About 55 tokens in each
+  block that has it, counted in `prefetch_max_tokens`; it sits before the journal's attempt line. Not shown where a vote is
+  refused (a subagent, a cron job with `cron_writes: false`) or under facts received over the bridge. Off: the block is
+  byte-identical to 0.52.2.
+
+### Fixed
+
+- **`hermes memory setup` keeps the saved switches.** Enter on every question could turn a setting of
+  `plugins.hermes-memory-store` round: `off` in `config.yaml` is a bool once YAML reads it, the wizard was given
+  "false" among the choices "on" and "off", took the first one and saved it. `embeddings`, `rerank`, `experience` and
+  `experience_trace` came back off, `recall_history` and `absolute_dates` came back on; a quoted `"off"` turned the
+  true / false switches on. If you went through the wizard on an earlier version, check these keys in `config.yaml`.
 
 ## 0.52.2 — 2026-12-14
 

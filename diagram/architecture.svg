@@ -84,7 +84,7 @@
   <rect x="290" y="120" width="240" height="150" rx="6" fill="#0f172a"/>
   <rect x="290" y="120" width="240" height="150" rx="6" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.5"/>
   <text x="410" y="142" class="name" text-anchor="middle">Relevance gate</text>
-  <text x="410" y="162" class="sub" text-anchor="middle">greetings recall nothing</text>
+  <text x="410" y="162" class="sub" text-anchor="middle">greetings, your skip phrases: nothing</text>
   <text x="410" y="176" class="sub" text-anchor="middle">≥ 30 % of the words (IDF)</text>
   <text x="410" y="190" class="sub" text-anchor="middle">one shared common word: not enough</text>
   <text x="410" y="204" class="sub" text-anchor="middle">ja, ko, th: rarer grams weigh more</text>
@@ -97,9 +97,9 @@
   <text x="690" y="142" class="name" text-anchor="middle">Search</text>
   <text x="690" y="162" class="sub" text-anchor="middle">language → stems, folding</text>
   <text x="690" y="176" class="sub" text-anchor="middle">FTS5 prefix: Latin, Cyrillic</text>
-  <text x="690" y="190" class="sub" text-anchor="middle">n-grams: CJK, Thai · jieba words</text>
+  <text x="690" y="190" class="sub" text-anchor="middle">n-grams: CJK, Thai · jieba · ko verbs</text>
   <text x="690" y="204" class="sub" text-anchor="middle">word scan: Arabic, Indic, Ethiopic,</text>
-  <text x="690" y="218" class="sub" text-anchor="middle">id, de, tr, pl, nl, ha · keywords</text>
+  <text x="690" y="218" class="sub" text-anchor="middle">id, de, tr, pl, nl, ha, et · keywords</text>
   <text x="690" y="232" class="sub" text-anchor="middle">rank: overlap + HRR + trust (+ meaning)</text>
   <text x="690" y="246" class="sub" text-anchor="middle">optional: one graph hop, a local</text>
   <text x="690" y="260" class="sub" text-anchor="middle">reranker (both off by default)</text>
@@ -158,6 +158,7 @@
   <text x="410" y="544" class="sub" text-anchor="middle">thread-safe entry points</text>
   <text x="410" y="558" class="sub" text-anchor="middle">recall indicator, recall_source</text>
   <text x="410" y="572" class="sub" text-anchor="middle">recall_history: (changed date)</text>
+  <text x="410" y="586" class="sub" text-anchor="middle">feedback_hint (off by default)</text>
   <rect x="560" y="460" width="260" height="140" rx="6" fill="#0f172a"/>
   <rect x="560" y="460" width="260" height="140" rx="6" fill="rgba(8,51,68,0.4)" stroke="#22d3ee" stroke-width="1.5"/>
   <text x="690" y="482" class="name" text-anchor="middle">Entities and vectors</text>
@@ -170,11 +171,12 @@
   <text x="690" y="586" class="sub" text-anchor="middle">API, per model and space</text>
 
   <!-- optional embeddings endpoint -->
-  <rect x="560" y="630" width="260" height="60" rx="6" fill="#0f172a"/>
-  <rect x="560" y="630" width="260" height="60" rx="6" fill="rgba(120,53,15,0.3)" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="6,3"/>
+  <rect x="560" y="630" width="260" height="74" rx="6" fill="#0f172a"/>
+  <rect x="560" y="630" width="260" height="74" rx="6" fill="rgba(120,53,15,0.3)" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="6,3"/>
   <text x="690" y="652" class="name" text-anchor="middle">Embeddings API (optional)</text>
   <text x="690" y="668" class="sub" text-anchor="middle">off by default · facts and messages,</text>
-  <text x="690" y="682" class="sub" text-anchor="middle">never what looks secret · your key</text>
+  <text x="690" y="682" class="sub" text-anchor="middle">never what looks secret · your key;</text>
+  <text x="690" y="696" class="sub" text-anchor="middle">a spare endpoint, a reserve model</text>
   <line x1="690" y1="628" x2="690" y2="602" stroke="#fbbf24" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow-amber)"/>
   <text x="700" y="620" class="label">vectors</text>
 
@@ -201,7 +203,7 @@
     <text x="145" y="250" class="name" text-anchor="middle">forgotten · entity_tombstones</text>
     <text x="145" y="265" class="sub" text-anchor="middle">keyed hashes, never the text</text>
     <text x="145" y="293" class="name" text-anchor="middle">fact_embeddings</text>
-    <text x="145" y="308" class="sub" text-anchor="middle">empty unless search by meaning is on</text>
+    <text x="145" y="308" class="sub" text-anchor="middle">and …_reserve; both empty by default</text>
     <text x="145" y="336" class="name" text-anchor="middle">memory_attempts · memory_outcomes</text>
     <text x="145" y="351" class="sub" text-anchor="middle">memory_attempt_refs (experience on)</text>
     <text x="145" y="379" class="name" text-anchor="middle">meta</text>
@@ -223,5 +225,13 @@
   <text x="30" y="674" class="note">Subagent and flush contexts read but never write.</text>
   <text x="30" y="688" class="note">Recall: up to 5 facts by words, 1 by meaning alone (if on),</text>
   <text x="30" y="702" class="note">2 of entities the message names; with the reranker on, 5 in all.</text>
-  <text x="30" y="724" class="note">Version 0.33.1.</text>
+  <text x="30" y="724" class="note">Version 0.54.0.</text>
+  <rect x="860" y="630" width="290" height="88" rx="6" fill="#0f172a"/>
+  <rect x="860" y="630" width="290" height="88" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="6,3"/>
+  <text x="1005" y="650" class="name" text-anchor="middle">Fact bridge with your PC (opt-in)</text>
+  <text x="1005" y="670" class="sub" text-anchor="middle">bridge_endpoint.py, over a pipe or ssh</text>
+  <text x="1005" y="684" class="sub" text-anchor="middle">fact_bridge: nothing goes without your yes (DM)</text>
+  <text x="1005" y="698" class="sub" text-anchor="middle">facts from the PC: a file of their own,</text>
+  <text x="1005" y="712" class="sub" text-anchor="middle">holographic-bridge/ · only you see them</text>
+  <line x1="1005" y1="628" x2="1005" y2="614" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="4,3"/>
 </svg>

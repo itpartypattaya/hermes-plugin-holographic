@@ -52,11 +52,12 @@ Dreaming 3.6.0 can read live summaries without another correction-text cache. Se
 ![Architecture: before each turn Hermes core sends the message through the relevance gate and search (FTS5, n-grams,
 a word scan; a graph hop and a local reranker optional); writes pass a validator that refuses instructions, credentials
 and step reports and land in one SQLite transaction with the fact's history; recall and history tools read the same
-file; search by meaning is an optional online add-on](diagram/architecture.svg)
+file; search by meaning and a fact bridge to the owner's PC are optional add-ons](diagram/architecture.svg)
 
 ![Recall before a turn: the message's own words become keys; 15 candidates come from FTS5, character n-grams or a word
 scan, reordered by meaning if that is on; greetings recall nothing by words or meaning; a relevance gate (word coverage,
-one common word not enough, identifiers), a repeat window and the screen decide; up to five facts by their words, one by
+one common word not enough, identifiers), a repeat window and the screen decide; a message that is one of your skip
+phrases recalls nothing; up to five facts by their words, one by
 meaning alone and two of named entities go into the turn as data](diagram/recall.svg)
 
 The graph (`graph_expansion`, off by default) is one bounded hop: a fact that names two entities makes those entities
@@ -111,7 +112,7 @@ In `config.yaml` under `plugins.hermes-memory-store`:
 | Key | Default | Description |
 |-----|---------|-------------|
 | `db_path` | `$HERMES_HOME/memory_store.db` | SQLite database path |
-| `auto_extract` | `false` | Store user sentences that state a preference or decision (English, Russian, Ukrainian, Chinese, French, Spanish) after each completed turn, and also before context compression and at session end (not in `scope: user`, where a whole transcript cannot be attributed), at trust 0.4; questions, replies to the assistant ("I like that, sounds good") and restatements of a stored fact are skipped. In a store several people write to (not `scope: user`) the fact opens with its author's display name ("Leon: I prefer green tea."), and a sentence nobody can be named for — an observed group message, a transcript without authors, an author without a plain name — is not stored (0.39.1) |
+| `auto_extract` | `false` | Store user sentences that state a preference or decision (English, Russian, Ukrainian, Chinese, French, Spanish, Korean) after each completed turn, and also before context compression and at session end (not in `scope: user`, where a whole transcript cannot be attributed), at trust 0.4; questions, replies to the assistant ("I like that, sounds good") and restatements of a stored fact are skipped. In a store several people write to (not `scope: user`) the fact opens with its author's display name ("Leon: I prefer green tea."), and a sentence nobody can be named for — an observed group message, a transcript without authors, an author without a plain name — is not stored (0.39.1) |
 | `mirror_memory_writes` | `false` | Also store every built-in memory `add` (MEMORY.md / USER.md) as a fact |
 | `default_trust` | `0.5` | Trust score of a new fact |
 | `min_trust_threshold` | `0.3` | Facts below this trust are not recalled |
@@ -622,8 +623,8 @@ How to see it:
 
 ## Languages
 
-![How a word is matched across languages: words, language, function words, keys, match; examples in twenty-four of the
-twenty-eight languages that match (Ukrainian and Belarusian stems, Amharic plurals, Hausa hooked letters, German
+![How a word is matched across languages: words, language, function words, keys, match; examples in twenty-six of the
+thirty languages that match (Ukrainian and Belarusian stems, Amharic plurals, Hausa hooked letters, Korean verb forms, German
 compounds, Russian and English spellings of one word, Traditional and Simplified Chinese, Japanese spelling variants) and
 examples that do not](diagram/languages.svg)
 
@@ -1040,7 +1041,7 @@ A word matches another when they share its plain form or its stem in the languag
   the segmenter is the plugin's own, jieba is not a dependency. Loaded on the first
   Chinese text: 0.2 s, 30 MB. Splitting every fact once adds 0.3–0.7 s to the first search after start at 5,000
   facts; later searches are unchanged within measurement noise. `_ZH_WORDS = False` in `text.py` turns it off.
-- **Korean verbs** (unreleased): a verb changes its syllables with the ending, so `마셔요` and `마신다` (마시다, to drink)
+- **Korean verbs** (0.54.0): a verb changes its syllables with the ending, so `마셔요` and `마신다` (마시다, to drink)
   share no character pair. The stems, contracted forms and endings of mecab-ko-dic (`ko_verbs.tsv.gz`, 227 KB,
   Apache-2.0, [licence](LICENSES/mecab-ko-dic-Apache-2.0.txt)) read a form back to its stem, and the pairs of a question's
   verb count as found in a fact that says the same verb in another form: `뭘 마신다고 했지?` finds `보리차를 마셔요`. Nothing is

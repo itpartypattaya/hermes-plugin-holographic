@@ -656,48 +656,99 @@ def contrastive(a: "Analysis") -> frozenset:
 # Korean (issue #233) writes negation as an auxiliary after the verb stem («마시지 않는다», «마시지 못한다»,
 # «마시지 마라»), as the adverbs «안» / «못» before the verb, and in the predicates «없다» and «아니다». A Hangul word
 # is one unsegmented run in analyze(), so the character branch of FactRetriever._claim sees it before any NEGATORS
-# word list could: the negation is found on the analyzed words instead, with a token's previous word for -지 + 보조용언.
-# «안» and «못» count only as whole words: with a particle they are nouns («집 안에», «못을»), and «말하다» (to speak)
-# is not «말다» (stop): the prohibition forms need «-지» before them.
+# word list could: the negation is found on the analyzed words instead, each read with the words before and after it.
 _KO_HANGUL = re.compile(r"[가-힯]")
-_KO_NEG_ADVERB = frozenset({"안", "못"})
-_KO_NEG_PREDICATE = re.compile(
-    r"^(?:않|없(?!애|앤|앨|앴|앰|앳|앵|어지)|아니(?:다|에요|에여|예요|야|었|였|고|지만|라|란|며|죠)|아닌|아닙(?:니다|니까)"
-    r"|못(?:하|한|해|했|할|합|함)|안(?:돼|되|됩|될|됐))")
-_KO_NEG_ATTACHED = re.compile(r"지\s*(?:않|못하|말|마(?:세요|라|십시오|자)?)")
-_KO_NEG_AUX = re.compile(r"^(?:않|못하|말(?:다|고|자|아|아요|라|았|게|게요)|마(?:세요|라|십시오|자)?$|맙시다$)")
-# «안» and «못» are also nouns («집 안 청소», «벽에 못 박는다»): as adverbs they stand directly before a verb or
-# adjective form, not before a noun with its particle or a noun + copula, and «못» before «박다 / 치다 …» is the nail.
-_KO_PREDICATE_END = re.compile(
-    r"^(?!.*(?:이에요|예요|입니다|이야|이다)$).*(?:다|요|까|니|죠|네|군|자|어|아|여|해|지|고|면|서|게|며|데)$")
-_KO_NOUN_MOT = re.compile(r"^(?:박|박히|치|뽑|질)")
+# A negation a word holds by itself. «머지않아» (soon), «못지않게» (no less than), «마지않다» (sincerely) are none, nor
+# are «페이지마다» (a noun in «지» and "every") and «돼지말고기»; «없이» is "without", a detail of the claim as in
+# English; «없애다» (remove) and «없어지다» (disappear) are verbs of their own; «틀림없다», «끊임없다» … say "surely",
+# "always".
+_KO_NEG_WORD = re.compile(
+    r"^않|(?<!머)(?<!못)(?<!마)지[는도를]?않|지[는도를]?못[하한할함합해했]"
+    r"|지말(?:고(?!기)|자|아|라|았|게|기|것)|지마(?:세요|셔|라|십시오|시오|요)"
+    r"|(?<!틀림)(?<!변함)(?<!끊임)(?<!빠짐)(?<!어김)(?<!다름)(?<!끝)(?<!한)없(?!이|[애앤앨앴앰앱]|어[지진질짐집졌져])"
+    r"|^아(?:니(?:다|에요|에여|예요|야|었|였|고|지만|라|란|며|죠|므|어)|닌|닙|닐(?!까)|녜)"
+    r"|^안[돼되된될됨됩됐]|^못[하한할함합해했]"
+    r"|^[안못](?:마시(?!술)|마[셔신실심십셨]|먹|피[우워운움웠]|좋[아은]|쓴다|써|씁|읽|믿)")
+# after «-지 / -지는 / -지를»: the prohibition «말다», whole forms («말다툼» is a quarrel, «말라 보이다» "looks thin")
+_KO_MALDA = re.compile(r"^(?:말(?:고|고요|자|자고|아|아요|아라|아야|라|라고|라는|라며|았|았으면|았어야|게|게요|기|기로|기를|지|길)"
+                       r"|마|마세요|마셔|마라|마라고|마십시오|마시오|마요|맙시다)$")
+_KO_SURE = frozenset({"틀림", "변함", "끊임", "빠짐", "어김", "다름"})
+# «커피뿐만 아니라 차도» is "not only"
+_KO_ONLY_NOT = re.compile(r"(?:뿐(?:만)?이?|만이)$")
+# «-지만» / «-는데» end a clause as "but" does; «바지만» is trousers and "only"
+_KO_BUT = re.compile(r"(?<!바)(?<!강아)(?<!돼)(?<!편)(?<!반)(?<!먼)(?<!아버)(?<!이미)(?<!페이)(?<!메시)(?<!패키)(?<!잡)(?<!휴)(?<!나머)"
+                     r"지만$|[는은인]데$")
+# «안» / «못» as adverbs stand before a verb or adjective form; «안» is also "inside" («집 안 청소», «방 안 의자») and «못» a
+# nail («벽에 못 박는다»). The next word tells: the forms of everyday verbs always, a plain predicate ending unless
+# the word before is a place, an ending that nouns have too («의자», «보고서», «사진») only where the word before ends
+# a phrase (a particle, an adverb) or there is none.
+_KO_VERB = re.compile(r"^(?:마시|마[셔신실심십셨]|먹|피[우워운울움웠]|좋|하[고지면는다게기]|한다|한$|해|했|함|합니|쓰[고지면는다]|쓴|쓸|써|씀|씁"
+                      r"|가[고지면는다요]|간다|갔|입[고지는어은니]|읽|믿|[돼되된됨됩됐]|[가자해와봐사타나펴줘켜커]$)")
+_KO_PREDICATE = re.compile(r"(?:다|다고|다는|다며|다면|다가|요|까|죠|네|지만|거나|려고|도록|으면)$")
+_KO_MAYBE_PREDICATE = re.compile(r"[고지면서게며데자어아여해워와봐셔돼써커져려니군음는은던]$")
+_KO_PLACE = re.compile(r"(?:집|방|차|실|관|가방|상자|박스|서랍|냉장고|주머니|병|컵|학교|회사|건물|도시|동네|나라|폴더|창고|가게|역|숲|몸"
+                       r"|지갑|통|컨테이너|텐트|버스|기차|파일|화면|울타리|범위|기간|시간)$")
+_KO_PHRASE_END = re.compile(r"(?:[을를은는이가도만과와고서면데에로께]|한테|까지|부터|보다|처럼|마다)$"
+                            r"|^(?:잘|더|다|왜|아직|절대|전혀|거의|별로|요즘|이제|원래|보통|평소|오늘|지금|진짜|정말|너무|아예|자주|항상"
+                            r"|결코|다시|또|매일|그냥)$")
 
 
 def _ko_adverb_negates(words, index: int) -> bool:
-    if words[index].text not in _KO_NEG_ADVERB or index + 1 >= len(words):
+    """Whether «안» / «못» at *index* is "not" / "cannot" (the comment above)."""
+    if index + 1 >= len(words):
         return False
-    nxt = words[index + 1].text
-    if not _KO_PREDICATE_END.match(nxt):
+    before, after = words[index - 1].text if index else "", words[index + 1].text
+    if words[index].text == "못" and after[0] in "박뽑":
         return False
-    return not (words[index].text == "못" and _KO_NOUN_MOT.match(nxt))
+    if _KO_VERB.match(after):
+        return True
+    if _KO_PLACE.search(before) and words[index].text == "안" or after.endswith(("이에요", "예요")):
+        return False
+    if _KO_PREDICATE.search(after):
+        return True
+    # «안 매운», «안 마실», «안 마심»: a last syllable closed by ㄴ, ㄹ or ㅁ
+    maybe = _KO_MAYBE_PREDICATE.search(after) or ("가" <= after[-1] <= "힣" and (ord(after[-1]) - 0xAC00) % 28 in (4, 8, 16))
+    return bool(maybe) and (not before or _KO_PHRASE_END.search(before) is not None)
 
 
-def korean_negation(words, contrasts: frozenset = CONTRASTIVE) -> bool:
-    """Whether the analyzed Korean words *words* state a negation before any contrastive word («하지만 …»: the
-    negation after it belongs to the other clause, as with «but» in _claim)."""
-    contrast = False
+def _ko_negates(words, index: int) -> bool:
+    """Whether the Hangul word at *index* says "not"."""
+    text = words[index].text
+    before = words[index - 1].text if index else ""
+    if text in ("안", "못"):
+        found = _ko_adverb_negates(words, index)
+    elif before.endswith(("지", "지는", "지도", "지를", "질")) and (
+            _KO_MALDA.match(text) or text == "말" and index + 1 < len(words) and words[index + 1].text[0] in "것기"):
+        found = True
+    elif text == "아님":  # «의사가 아님» is "is not", «커피 아님 차» "or"
+        found = before.endswith(("이", "가", "은", "는", "도"))
+    elif text.endswith("지마"):  # «마시지마» ends what is said; «코지마 게임» is a name
+        found = index + 1 == len(words)
+    else:
+        found = _KO_NEG_WORD.search(text) is not None
+    if not found or not index:
+        return found
+    if text[0] == "않" and before in ("머지", "못지", "마지") or text[0] == "없" and before in _KO_SURE:
+        return False
+    if text[:2] in ("아니", "아닌") and _KO_ONLY_NOT.search(before):
+        return False
+    # «커피밖에 안 마신다» drinks only coffee, «쓸 수밖에 없다» has to; «밖에 안 나간다» does not go out
+    earlier = words[index - 2].text if index > 1 else ""
+    return not (any(len(w) > 2 and w.endswith("밖에") for w in (before, earlier)) or (earlier, before) == ("수", "밖에"))
+
+
+def korean_negation(words, contrasts: frozenset | None = None) -> bool:
+    """Whether the analyzed words *words* state a Korean negation; with *contrasts* only one before any contrastive
+    word or ending («하지만 …», «…지만»: the negation after it belongs to the other clause, as with «but» in _claim)."""
     for index, word in enumerate(words):
-        text = word.text
-        if text in contrasts:
-            contrast = True
+        if contrasts is not None and word.text in contrasts:
+            return False
+        if not _KO_HANGUL.search(word.text):
             continue
-        if contrast or not _KO_HANGUL.search(text):
-            continue
-        if (_ko_adverb_negates(words, index) or _KO_NEG_PREDICATE.match(text)
-                or _KO_NEG_ATTACHED.search(text)):
+        if _ko_negates(words, index):
             return True
-        if _KO_NEG_AUX.match(text) and index and words[index - 1].text.endswith("지"):
-            return True
+        if contrasts is not None and _KO_BUT.search(word.text):
+            return False
     return False
 
 
@@ -2827,7 +2878,7 @@ def _merge_negated(text: str, found: list, negs: frozenset) -> bool:
     folded = _fold_text(text)
     return (any(w.text in negs or w.text in _MERGE_NEGATIVE for w in found)
             or any(mark in text or mark in folded for mark in _MERGE_NEGATION_CHARS)
-            or korean_negation(found))
+            or korean_negation(found) or any(w.text.endswith("없이") for w in found))
 
 
 # Finnish "en" (I do not) and "et" (you do not) are French, Spanish, Dutch and Turkish words, so they are negations only

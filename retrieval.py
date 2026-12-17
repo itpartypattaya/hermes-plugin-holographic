@@ -1303,10 +1303,10 @@ class FactRetriever:
         """(the claim without the entity names, negators and function words, negated?). Words compare by their keys
         (word and stems); unsegmented text (Chinese, Thai) by its characters, which is what a short claim shares with
         a contradicting one."""
-        claim, negated, contrast = [], False, False
+        claim, contrast = [], False
         a = analyze(text)
         negs, contrasts = negators(a), contrastive(a)  # with those of the text's language ("ei", "aga" in Estonian)
-        korean = korean_negation(a.words, contrasts)  # Hangul runs go through the character branch below
+        negated = korean_negation(a.words, contrasts)  # Hangul runs go through the character branch below
         for word in a.words:
             w = word.text
             if w in entity_words:
@@ -1319,8 +1319,6 @@ class FactRetriever:
                     negated = negated or ("ไม่" in w and not contrast)
                     claim += [frozenset({g}) for run in UNSEGMENTED.findall(w) for g, weight in run_grams(run) if weight]
                     continue
-                if korean and not contrast and any("가" <= ch <= "힯" for ch in w):
-                    negated = True
                 for ch in w:
                     if ch in CJK_NEGATORS:
                         negated = negated or not contrast

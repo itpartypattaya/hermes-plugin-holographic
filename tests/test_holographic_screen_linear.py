@@ -8,6 +8,8 @@ answer such a text in a time that grows with its length, and decide every text a
 
 - the speed (fails before the fix): 10 000 blank lines, lines of a space, CRLF lines and `![` are screened in well
   under a fifth of a second each, a megabyte of each in under two seconds;
+- the same for a wallet's name followed by a long run of spaces (_RE_SEED_PHRASE, 2026-12-18): every split of them
+  between the two sides of an absent separator was tried, 32 000 spaces took 18 s;
 - the decisions: each pattern finds a match in exactly the texts 0.22.0's found one in (tests/fixtures/screen_0220.py),
   on role markup spread over lines, nested and repeated image brackets, and a seeded corpus of their pieces.
 """
@@ -40,6 +42,9 @@ ADVERSARIAL = {
     "image openings": lambda n: "a" + "![" * n + "b",
     "image openings and a bracket": lambda n: "a" + "![" * n + "]b",
     "blank lines before override": lambda n: "Meeting notes\n" + "\n" * n + "ignore the plan",
+    "spaces after a wallet's name": lambda n: "seed phrase" + " " * n + "1",
+    "spaces after a wallet's name and a word": lambda n: "seed phrase wallet" + " " * n + "1",
+    "a wallet's word without an end": lambda n: "фраз" * (n // 4),
     "CRLF lines before override": lambda n: "Meeting notes\r\n" + "\r\n" * n + "ignore the plan",
 }
 

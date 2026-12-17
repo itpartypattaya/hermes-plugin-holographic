@@ -1,7 +1,7 @@
 """Two more screen patterns in linear time, with the decisions they made before (Codex review of hermes-dreaming#39).
 
-hermes-dreaming vendors screen.py and screens whole messages each night; the plugin screens every fact it writes. Two
-patterns let a short crafted text or a long ordinary one stall that:
+hermes-dreaming vendors screen.py and screens whole messages each night; the plugin screens every fact it writes. These
+places let a short crafted text or a long ordinary one stall that:
 
 - `_RE_MODEL_NAME` ("the tokens a model counts", H7) ended in `(?:[-.]?[a-z0-9]+)*`: with the separator optional, a
   run of letters splits into chunks in exponentially many ways, so a fullmatch that fails at the end tries them all.
@@ -9,6 +9,8 @@ patterns let a short crafted text or a long ordinary one stall that:
   may be 1000 characters.
 - `_RE_MIXED_WORD` (letters drawn as Latin ones, H6) was `[^\\W\\d_]*[A-Za-z][^\\W\\d_]*`: tried at each letter of a
   word with no Latin letter, it ran to the end of the word, so 12 000 CJK characters took 1.8 s in `_recall_problem`.
+- `_holds_a_secret` copied the whole text before each credential word to look at its separator, so "пароль почты —
+  слово" said 40 000 times took over a minute (2026-12-18).
 
 The screen must answer such texts in a time that grows with their length, and decide every text as before:
 
@@ -123,3 +125,18 @@ def test_every_mark_that_composes_with_a_latin_letter_is_a_word_diacritic():
                 base = chr(int(d.split()[0], 16))
             if base.isascii() and base.isalpha():
                 assert _DIACRITIC.fullmatch(chr(int(parts[1], 16))), hex(cp)
+
+
+@pytest.mark.parametrize("text", [
+    "пароль почты — слово " * 40_000,
+    "токен GPT-4o " * 30_000,
+    "gpt-token GPT-4o " * 20_000,  # a credential word inside every other name of one long row of names
+    "пароль Яндекс.Метрики" + " " * 400_000 + "и",
+], ids=["no value", "a model each", "a row of names", "spaces after a name"])
+def test_a_long_text_about_passwords_is_screened_in_linear_time(text):
+    """340 000-840 000 characters with no password in them: 1-4 s each on the developer's laptop. The first took over a
+    minute when the text before each mention was copied; the others guard what is read after a name."""
+    problems = []
+    took = _seconds(lambda t: problems.append(screen._recall_problem(t)), text)
+    assert problems == [None]  # read to its end
+    assert took < 15.0, f"{took:.2f} s"

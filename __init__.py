@@ -50,8 +50,8 @@ from .entity_names import entity_key
 from .history import ORIGINS, ChangedSince, DetailsLost, EndedSince, HistoryTooNew, NotFound, NotOwned, parse_day
 from .store import DuplicateContentError, MemoryStore, unusable_names
 from .retrieval import FactRetriever, _warn_once, error_kind
-from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_floor, _fact_problem, _not_a_fact,
-                     _recall_problem, _role_prompt, _secret_in, _sendable)
+from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_floor, _fact_problem, _labels_problem,
+                     _not_a_fact, _recall_problem, _role_prompt, _secret_in, _sendable)
 from .screen import (  # noqa: F401 - re-exported: they lived here, and tests import them from the package
     _RE_EXFILTRATION, _SECRET_ENV_NAMES, _has_credential)
 from hermes_cli.config import cfg_get
@@ -4137,15 +4137,11 @@ class HolographicMemoryProvider(MemoryProvider):
             # the mark keywords are stored under: such tags read back as keywords, and a change dropped them (the
             # leading spaces go when they are stored, _join_tags)
             return f"tags must not start a line with \"{_KW_MARK.strip()}\"; words for search go in keywords"
-        tags = tags or ""
-        keywords = ", ".join(_keywords(a.get("keywords")))  # a comma inside one keyword splits it once stored
-        for field, values in (("keywords", (keywords, " ".join(keywords.replace(",", " ").split()))),
-                              ("tags", (tags, " ".join(tags.replace(",", " ").split())))):
-            for value in values:
-                problem = _fact_problem(value) if value else None
-                if problem:
-                    return f"{field}: {problem}"
-        return ""
+        # every keyword given, the ones past the limits too: a seed phrase cut at the twelfth word is still stored
+        # nearly whole (2026-12-18); a comma inside one keyword splits it once stored
+        given = a.get("keywords")
+        words = [w for w in (given if isinstance(given, list) else str(given or "").split(",")) if isinstance(w, str)]
+        return _labels_problem(words, tags or "") or ""
 
     def _cron_forgotten(self, content: str | None, fact_id: int | None = None, written: str | None = None) -> str | None:
         """A scheduled job writing a text the user asked to forget: the answer of a plain add, whichever write it is

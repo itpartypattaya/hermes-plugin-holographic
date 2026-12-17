@@ -436,18 +436,21 @@ def _valid_entity(name: str, *, given: bool = False) -> bool:
     if not (name[0].isalnum() or (name[0] == "." and name[1:2].isupper())  # 0.16.1: "+.siliconflow.cn", "-flag"
             or (given and name[0] in ".'’$" and name[1:2].isalnum())):  # given: ".net", "'s-Hertogenbosch", "$GME"
         return False
+    # Not a credential or an instruction, which would be stored and shown as a name, given (review 2026-11-17, H2: a
+    # token in entities was) or found in a text («Ignore All Previous Instructions aka X», 2026-12-18). Its ZWJ / ZWNJ
+    # belong to the script (_joiner_ok above) and are no hidden text, but each may stand inside a word or in place of a
+    # space ("password" in Arabic is two words): every reading is screened. More than four are refused
+    parts = re.split("[\u200c\u200d]", name)
+    if len(parts) > 5:
+        return False
+    readings = parts[:1]
+    for part in parts[1:]:
+        readings = [r + gap + part for r in readings for gap in ("", " ")]
+    if any(map(_fact_problem, readings)):
+        return False
     visible = [c for c in name if not c.isspace()]
-    if given:  # someone named it: "3M", "O2", "C++" are names; a letter is enough, but not a credential or an
-        # instruction, which would be stored and shown as a name (review 2026-11-17, H2: a token in entities was).
-        # Its ZWJ / ZWNJ belong to the script (_joiner_ok above) and are no hidden text, but each may stand inside a word or
-        # in place of a space ("password" in Arabic is two words): every reading is screened. More than four are refused
-        parts = re.split("[\u200c\u200d]", name)
-        if len(parts) > 5 or not any(c.isalpha() for c in visible):
-            return False
-        readings = parts[:1]
-        for part in parts[1:]:
-            readings = [r + gap + part for r in readings for gap in ("", " ")]
-        return not any(map(_fact_problem, readings))
+    if given:  # someone named it: "3M", "O2", "C++" are names; a letter is enough
+        return any(c.isalpha() for c in visible)
     if name[0].isdigit() and is_chinese(name):
         # 0.16.2 (issue #4): a Han character is a word, so the share of letters below dropped half the Chinese names
         # that begin with a number (360安全卫士, 115网盘, 36氪) and kept some counts ("3个月" yes, "15分钟" no). A

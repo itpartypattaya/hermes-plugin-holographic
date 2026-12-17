@@ -9,15 +9,16 @@
   replies to the assistant, one-offs, the past and states are not. The review of the PR added what it took for a
   decision or a preference and is none: verbs that end as 정했다 does (`버그를 수정했어요`, `속도를 측정했어요`), `아직 안 정했어요`,
   `지금 점심을 먹어요`, `기분이 좋아요`, `다 좋아요`, `전 버전이 더 좋아요`, `제가 좋아하는 식당에 내일 갑니다`; and what it missed: `고수를
-  싫어해요`, `언제나 … 사용해요`, `쓰지 않기로 했어요`, a rule that forbids. Known limits: README, "Languages".
+  싫어해요`, `언제나 … 사용해요`, `쓰지 않기로 했어요`, a rule that forbids. Known limits are in the README. A sentence is now
+  matched composed (NFC), whatever the language, and still stored as written.
 - **Korean negation in claim polarity (#233, PR #235)**: `-지 않다 / 못하다 / 말다`, `안 / 못` before a verb, `없다` and `아니다` negate a
   Korean claim, so `contradict`, the write-time conflict check and `merge_loss` see opposite-polarity Korean facts. A
-  contrast (`하지만`, `…지만`, `…는데`) ends the clause in a claim, not in a merge. The review added the noun-like and the
-  asserting look-alikes (`페이지마다`, `머지않아`, `커피뿐만 아니라`, `커피밖에 안 마신다`, `설탕 없이`) and the spoken and written-together forms
+  contrast (`하지만`, `…지만`) ends the clause in a claim, not in a merge. The review added the noun-like and the
+  asserting look-alikes (`페이지마다`, `머지않아`, `커피뿐만 아니라`, `커피밖에 안 마신다`, `먹지 않으면 안 된다`, `설탕 없이`) and the spoken and written-together forms
   (`안 마셔`, `안 마심`, `안마신다`, `안된다`, `필요없다`, `말 것`).
 - **Korean verb forms in search and recall**: `뭘 마신다고 했지?` finds `보리차를 마셔요`. The stems and endings come from mecab-ko-dic
-  (Apache-2.0; `dictionaries/ko_verbs.tsv.gz`, 219 KB, built by `tools/build_ko_verbs.py`). On a blind held-out set the
-  fact is found first for 19 of 30 such questions (3 before); small talk that recalls something 4 of 20 (2 before).
+  (Apache-2.0; `dictionaries/ko_verbs.tsv.gz`, 227 KB, built by `tools/build_ko_verbs.py`). On a blind held-out set the
+  fact is found first for 18 of 30 such questions (3 before); small talk that recalls something 3 of 20 (2 before).
   Nothing is written to the store or the index: an update needs no migration.
 
 ## 0.52.2 — 2026-12-14

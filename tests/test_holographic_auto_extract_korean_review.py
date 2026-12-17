@@ -3,6 +3,7 @@ is kept, a one-off, a state of the moment, a reply to the assistant and a decisi
 are those of the other languages' tests (Russian, Ukrainian, Spanish)."""
 
 import time
+import unicodedata
 
 import pytest
 
@@ -44,6 +45,19 @@ def stored(tmp_path):
     # a plan for one day, as «Мы решили завтра провести встречу» is
     "우리는 내일 회의를 하기로 했어요.",
     "우리는 금요일에 저녁을 먹기로 했어요.",
+    "우리는 오늘 만나기로 했어요.",
+    "우리는 3시에 만나기로 했어요.",
+    "우리는 헤어지기로 했어요.",
+    "우리는 내년에 결혼하기로 했어요.",
+    "우리는 안 가기로 했어요.",
+    "우리는 답을 선택했어요.",
+    "우리는 주말에 등산을 가기로 했어요.",
+    "우리는 점심 메뉴를 정했어요.",
+    "우리는 그 방법으로 하기로 했어요.",
+    "우리는 장소를 여기로 정했어요.",
+    "우리는 오늘만 택시를 타기로 했어요.",
+    "우리는 내일 회의를 안 하기로 했어요.",
+    "우리는 어떻게 하기로 했어요.",
     # the word «project» without being about what it uses
     "프로젝트 보고서를 써요.",
     "프로젝트에서 도움이 필요해요.",
@@ -52,6 +66,10 @@ def stored(tmp_path):
     "프로젝트 규칙은 이미 읽었어요.",
     "프로젝트 규칙은 복잡해요.",
     "프로젝트 규칙은 바뀌었어요.",
+    "우리 규칙은 작년에 바뀐 거예요.",
+    "팀 규칙은 제가 만든 거예요.",
+    "회사 규칙은 엄격한 편이에요.",
+    "이 프로젝트는 시간이 좀 더 필요해요.",
 ])
 def test_not_a_decision(stored, sentence):
     assert stored(sentence) == []
@@ -76,11 +94,23 @@ def test_not_a_decision(stored, sentence):
     "저는 뭐든 좋아요.",
     "저는 정말 좋아요.",
     "저는 정말 좋아해요.",
+    "저는 절대 안 마셔요.",
+    "저는 전혀 좋아하지 않아요.",
+    "저는 더 이상 안 써요.",
+    # somebody else's
+    "저는 남편이 커피를 안 마셔요.",
+    "저는 엄마가 매운 음식을 싫어해요.",
+    "난 괜찮으니까 네가 써.",
+    "난 됐으니까 너만 먹어.",
     # a state, not a liking: «좋다» is "good" too
     "저는 기분이 좋아요.",
     "저는 몸이 안 좋아요.",
     "저는 머리가 좋아요.",
     "저는 컨디션이 별로 안 좋아요.",
+    "저는 요즘 상황이 안 좋아요.",
+    "저는 느낌이 좋아요.",
+    "저는 그 일에 신경을 많이 써요.",
+    "저는 돈을 많이 써요.",
     # an appointment that suits
     "저는 오후 3시가 좋아요.",
     "저는 금요일이 좋아요.",
@@ -94,11 +124,20 @@ def test_not_a_decision(stored, sentence):
     "저는 두 번째가 좋아요.",
     "저는 첫 번째 옵션이 좋아요.",
     "저는 2번이 좋아요.",
+    "저는 추천해 주신 두 번째 답변이 더 좋아요.",
+    "저는 둘 중에 첫 번째가 더 좋아요.",
+    "저는 기분이 좋아.",
+    "저는 한 번만 이 약을 먹어요.",
     "저는 후자가 더 좋아요.",
     "저는 그 아이디어가 좋아요.",
     "저는 이 색이 더 좋아요.",
     "저는 당신의 답변이 좋아요.",
     "저는 네 생각이 좋아요.",
+    "나는 네가 좋아.",
+    "저는 위에 있는 게 더 좋아요.",
+    "저는 앞의 것을 선호합니다.",
+    "저는 긴 버전을 선호해요.",
+    "저는 요약본이 좋아요.",
     "저는 제안이 마음에 들고 좋아요.",
     # «전» is "the previous" and "all" too, not only "as for me"
     "전 버전이 더 좋아요.",
@@ -133,7 +172,14 @@ def test_not_a_preference(stored, sentence):
     "저는 언제나 다크 모드를 사용해요.",
     "저는 몇 년째 Vim을 사용해요.",
     "저는 디카페인만 마셔요.",
+    "나는 매일 책을 읽어.",
+    "나는 다크 모드가 좋아.",
+    "저는 하루에 한 번만 커피를 마셔요.",
     "저는 아침마다 신문을 읽어요.",
+    "저는 아이폰을 쓰고 있어요.",
+    "저는 재즈를 즐겨 들어요.",
+    "저는 커피를 좋아하거든요.",
+    "저는 엄마가 좋아요.",
     "저는 일찍 자는 편이에요.",
     "저는 보통 이메일을 짧게 써요.",
     # words that begin like a one-off or a question and are none
@@ -141,6 +187,7 @@ def test_not_a_preference(stored, sentence):
     "저는 어떤 언어보다 Go를 좋아해요.",
     "저는 오늘부터 Neovim을 사용해요.",
     "저는 최신 버전을 선호해요.",
+    "저는 짧은 답변을 선호해요.",
     "저는 한국어도 좋아해요.",
     # «전» / «난» as "as for me"
     "전 커피를 좋아해요.",
@@ -149,6 +196,7 @@ def test_not_a_preference(stored, sentence):
     "제가 가장 좋아하는 색은 파란색이에요.",
     "내가 좋아하는 색은 파란색이야.",
     "제가 좋아하는 언어는 Go입니다.",
+    "내가 좋아하는 가수는 아이유야.",
     "제가 싫어하는 음식은 고수예요.",
     "저는 커피를 좋아해요 ㅎㅎ",
 ])
@@ -162,10 +210,13 @@ def test_lasting_preference_is_stored(stored, sentence):
     "우리는 금요일에 배포를 안 하기로 했어요.",
     "우리는 내일 Go로 전환하기로 했어요.",
     "우리는 매주 금요일에 회의를 하기로 했어요.",
+    "우리는 오늘 배포 도구를 GitHub Actions로 하기로 했어요.",
     "우리는 이 프로젝트에 Go를 쓰기로 했어요.",
     "우리는 PostgreSQL을 쓰기로 함.",
     "우리는 이름을 Foo로 정했어요.",
     "저희는 배포일을 금요일로 확정했습니다.",
+    "우리는 재택근무를 안 하기로 했어요.",
+    "우리는 PostgreSQL을 선택했어요.",
     "우리 프로젝트는 Go를 사용해요.",
     # a rule that forbids is a rule
     "프로젝트 규칙은 main에 직접 푸시하지 않는 거예요.",
@@ -174,6 +225,12 @@ def test_lasting_preference_is_stored(stored, sentence):
 ])
 def test_decision_is_stored(stored, sentence):
     assert stored(sentence) == [(sentence, "project")]
+
+
+def test_a_decomposed_sentence_is_read_and_stored_as_written(stored):
+    """macOS writes Hangul in parts (NFD) in file names and in what is pasted from them."""
+    sentence = unicodedata.normalize("NFD", "저는 커피를 좋아해요.")
+    assert stored(sentence) == [(sentence, "user_pref")]
 
 
 @pytest.mark.parametrize("unit", ["저는 ", "저는 정말 ", "저는 이 ", "우리는 그렇게 ", "우리는 금요일에 안 ", "가", "ㅋ", "기로 했",

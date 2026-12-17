@@ -1038,15 +1038,15 @@ A word matches another when they share its plain form or its stem in the languag
   Chinese text: 0.2 s, 30 MB. Splitting every fact once adds 0.3–0.7 s to the first search after start at 5,000
   facts; later searches are unchanged within measurement noise. `_ZH_WORDS = False` in `text.py` turns it off.
 - **Korean verbs** (unreleased): a verb changes its syllables with the ending, so `마셔요` and `마신다` (마시다, to drink)
-  share no character pair. The stems, contracted forms and endings of mecab-ko-dic (`ko_verbs.tsv.gz`, 219 KB,
+  share no character pair. The stems, contracted forms and endings of mecab-ko-dic (`ko_verbs.tsv.gz`, 227 KB,
   Apache-2.0, [licence](LICENSES/mecab-ko-dic-Apache-2.0.txt)) read a form back to its stem, and the pairs of a question's
   verb count as found in a fact that says the same verb in another form: `뭘 마신다고 했지?` finds `보리차를 마셔요`. Nothing is
   added to the stored text or the index. Verbs without a topic (하다, 있다, 가다, 보다, 좋다, 알다 …) and forms of one syllable
   are left as they were, and a noun that looks like a form (`보고서`, `사진`, `의자`) is none. Measured on a blind set (40
   facts; the questions share only a verb with their fact, in another form; written by an agent that had not seen the
-  code; [results](results/2026-12-ko-verbs/README.md)), held-out half, run once: the fact found first 3 → 19 of 30, in the
-  first five 5 → 21, recalled on its own 0 → 6; look-alike traps 0 of 15 before and after; small talk that recalls
-  something 2 → 4 of 20. Two verbs written alike stay one (`산다` is of 사다, to buy, and of 살다, to live). Loaded on the
+  code; [results](results/2026-12-ko-verbs/README.md)), held-out half: the fact found first 3 → 18 of 30, in the first
+  five 5 → 23, recalled on its own 0 → 6; look-alike traps 0 of 15 before and after; small talk that recalls something
+  2 → 3 of 20. Two verbs written alike stay one (`산다` is of 사다, to buy, and of 살다, to live). Loaded on the
   first Korean text: about 0.1 s; a missing file leaves the character pairs.
 - **Arabic, Indic scripts, Indonesian, German, Turkish, Polish and Dutch** are also matched word by word against the
   text of the facts (so are Latin words of a question of undetermined language, when the store holds facts in one of
@@ -1285,11 +1285,10 @@ message shares with every fact is the rarest thing it shares and recalls them, a
 negation counts for the whole clause up to a "but" ("likes cats but not dogs" is detail, not a conflict), not for a
 single word. Korean negation is read from the words around it rather than from a word list: the endings `-지 않다 / 못하다 /
 말다 / 마세요`, the adverbs `안 / 못` before a verb or adjective, and the predicates `없다` and `아니다` flip the claim's polarity
-up to a contrastive word or ending (`하지만`, `그러나`, `…지만`, `…는데`), so a contradicting Korean pair is seen, and a merge that
+up to a contrastive word or ending (`하지만`, `그러나`, `…지만`), so a contradicting Korean pair is seen, and a merge that
 would drop a negation anywhere in the text is refused. Not negations: `안` "inside" (`집 안 청소`, `상자 안 먹이`), `못` "nail"
 (`벽에 못 박는다`), `페이지마다` (every page), `머지않아` (soon), `못지않게` (no less than), `아니면` (or), `없애다` (remove), `커피뿐만
-아니라` (not only), `커피밖에 안 마신다` (only coffee), and `설탕 없이` (without: a detail, but a loss in a merge). A double negation
-(`먹지 않으면 안 된다`) reads as one, as in the other languages. `auto_extract` recognises English, Russian, Ukrainian, Chinese, French, Spanish and Korean phrasing. Ukrainian covers a
+아니라` (not only), `커피밖에 안 마신다` (only coffee), `먹지 않으면 안 된다` (has to), and `설탕 없이` (without: a detail, but a loss in a merge). `auto_extract` recognises English, Russian, Ukrainian, Chinese, French, Spanish and Korean phrasing. Ukrainian covers a
 sentence that opens with a preference — «Мені подобається…», «Мені зручніше…», «Мені найкраще / краще за все…», «Я
 волію…», «Я надаю перевагу…», «Я завжди / ніколи / зазвичай…», «Я використовую…», «Мій / моя улюблений…» — or with a
 decision made together (`Ми вирішили…`, `Ми домовилися…`, `У проєкті використовуємо…`, `Правило проєкту — …`;
@@ -1323,9 +1322,10 @@ is told of now), in polite or plain endings; `제가 좋아하는 … 은 …이
 저희는` (`…기로 했어요`, `…로 결정했어요`, `정했어요`), the project (`이 프로젝트는 … 사용해요`) or its rule (`프로젝트 규칙은 …하는 거예요 / …해야
 합니다 / …하면 안 돼요`). Not stored: a question without `?`, a request after the preference, the past (`좋아했어요`), one moment
 (`지금`, `오늘`, `내일 회의를 하기로 했어요`), what is not decided yet (`아직 안 정했어요`), a state (`기분이 좋아요`, `몸이 안 좋아요`) and a reply to
-the assistant (`저는 이게 좋아요`, `두 번째가 좋아요`, `다 좋아요`, `우리는 그렇게 하기로 했어요`). Known limits: a preference without its
+the assistant (`저는 이게 좋아요`, `두 번째가 좋아요`, `다 좋아요`, `우리는 그렇게 하기로 했어요`), somebody else's habit (`남편이 커피를 안 마셔요`) and a private plan
+(`우리는 결혼하기로 했어요`, `3시에 만나기로 했어요`). Known limits: a preference without its
 subject (`탭 들여쓰기를 선호해요.`) is not extracted, nor one followed by another clause; `전` before a thing one has a
-previous one of (`전 버전이 …`) is told by a closed list; what is liked may still be the assistant's (`저는 요약본이 좋아요`).
+previous one of (`전 버전이 …`) is told by a closed list, and so are the words that point at the assistant's options.
 
 ## Search by meaning (optional, online)
 

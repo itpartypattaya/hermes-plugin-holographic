@@ -388,7 +388,7 @@ _ES_EXTRACT = _ES_PREFERENCES + _ES_DECISIONS
 # decision (우리는 / 저희는 / 프로젝트는) and to end with the verb that states it. A question without «?» ends in 까 / 나 /
 # 니 (+ 요) or carries a question word with its particles (뭐가 / 무엇이에요 / 뭘로 / 누가 / 어디에 …), and a request to the
 # assistant after the preference («…, 바꿔주세요», «…, 수정해줘요») excludes the sentence, as in Ukrainian. Every pattern
-# is anchored and every gap bounded, so a pasted line is read in linear time.
+# is anchored, and a lookahead reads the rest of the line once, so a pasted line is read in linear time.
 _KO_LEAD = r'(?:[-–—•*]\s*)?(?:사실,?\s+|아,?\s+|음,?\s+|저기,?\s+|그리고\s+|근데\s+|참고로,?\s+)?'
 _KO_END = r'[\s.!~ㅎㅋㅠㅜ^:)]*$'
 # «언제나» is "always"; «몇 년째» is "for years", «어떤 언어보다» "than any language": no questions
@@ -400,14 +400,16 @@ _KO_QWORD = (r'(?<![가-힣])(?:'
              r'|어디(?:에|서|로|야|예요|에요|인가|인지|가|를|의|까지|부터|서부터)?'
              r'|언제(?:부터|까지|야|예요|인가|인지)?'
              r'|누구(?:를|가|의|에게|한테|야|예요|세요|인가|인지|냐|도|만)?'
-             r'|누가|몇(?!\s?(?:년|달|개월|주|해)\s?(?:째|동안|간|전부터))'
+             r'|누가|어떻게|얼마나?(?!\s?(?:전|동안))|몇(?!\s?(?:년|달|개월|주|해)\s?(?:째|동안|간|전부터))'
              r')(?![가-힣])')
 _KO_NOT_ASKED = (r'(?![^?!\n]*?(?:[?？]|(?:까|나|니|는지|인지|은지|을지)요?[\s.!]*$|' + _KO_QWORD + r'))')
 _KO_REQUEST_STEM = (r'(?:바꿔|고쳐|수정해|만들어|보여|알려|확인해|설명해|추가해|삭제해|빼|넣어|정리해|요약해|번역해'
-                    r'|다시\s?해|무시해|참고해|읽어)')
-_KO_REQUEST_SUFFIX = r'(?:줘|줘요|주세요|주십시오|봐|봐요|세요|십시오|라|라요|자|다오)?'
+                    r'|다시\s?해|무시해|참고해)')
+_KO_REQUEST_SUFFIX = r'(?:줘|줘요|주세요|주십시오|봐|봐요|세요|십시오|라|라요|자|다오)'
 _KO_NOT_REQUESTED = (r'(?![^?!\n]*?(?:(?<![가-힣])(?:해|하)\s?(?:줘|줘요|주세요|주십시오|봐|봐요|세요|십시오|자)(?![가-힣])'
-                     r'|(?<![가-힣])' + _KO_REQUEST_STEM + _KO_REQUEST_SUFFIX + r'(?![가-힣])))')
+                     r'|(?<![가-힣])' + _KO_REQUEST_STEM + _KO_REQUEST_SUFFIX + r'?(?![가-힣])'
+                     # «매일 책을 읽어.» says what one does, «읽어 줘» asks
+                     r'|(?<![가-힣])읽어\s?' + _KO_REQUEST_SUFFIX + r'(?![가-힣])))')
 # What points at the assistant's turn: a demonstrative with its particle («이것을», «이거를»), «이렇게», «여기», or one
 # with a generic noun («이 프로젝트를»). A named thing («이 편집기를 주로 사용해요») stays a preference.
 _KO_THIS = (r'(?<![가-힣])(?:(?:이것|그것|저것|이거|그거|저거|이게|그게|저게|이걸|그걸|저걸|이건|그건|저건|이런|그런|저런)'
@@ -423,47 +425,56 @@ _KO_DEGREE = r'(?:(?:더|훨씬|제일|가장|정말로?|진짜로?|아주|매�
 # ... and it names its thing: with nothing but these before the verb it answers the assistant («저는 다 좋아요» "any of
 # them is fine", «우리는 이미 정했어요»)
 _KO_NOTHING = (r'(?:(?:' + _KO_THIS + r'|다|전부|모두|[둘셋]\s?다|이미|벌써|항상|늘|언제나|자주|매일|보통|주로|아직|아직도|잘|또|계속|못'
-               r'|네|드디어|결국|이제|아무거나|아무\s거나|뭐든지?|무엇이든지?|(?:어느|어떤)\s(?:쪽|것|거)이?든지?|상관없이)\s+)')
+               r'|네|드디어|결국|이제|절대로?|전혀|거의|꼭|평소에?|가끔|종종|원래|요즘|더\s이상|아무거나|아무\s거나|뭐든지?|무엇이든지?|(?:어느|어떤)\s(?:쪽|것|거)이?든지?|상관없이)\s+)')
 _KO_NOT = r'(?:는|도)?\s?(?:않(?:습니다|아요|아|는다|음)|못(?:합니다|해요|해|한다|함))'
 _KO_LIKE = (r'(?<![가-힣])(?:(?:선호|좋아|싫어)(?:합니다|해요|해|한다|함)|(?:선호|좋아|싫어)하지' + _KO_NOT +
-            r'|좋(?:아요|습니다|다)|싫(?:어요|습니다|다))')
+            r'|(?:선호|좋아|싫어)하(?:거든요|는데요)|좋(?:아요|아|습니다|다)|싫(?:어요|어|습니다|다))')
 _KO_USE = (r'(?<![가-힣])(?:(?:사용|이용|애용)(?:합니다|해요|해|한다|함)|즐겨(?:요|합니다|해요|한다)|즐깁니다|즐긴다'
+           r'|즐겨\s[가-힣]{1,6}[요다]|(?:쓰|사용하|이용하)고\s?있(?:어요|습니다|어|다|음)'
            r'|써요|써|쓴다|씁니다|씀|(?:사용하|이용하|쓰|즐기)지' + _KO_NOT + r')')
 _KO_TENDS = r'[가-힣]는\s?편(?:이에요|예요|이다|입니다|임)'
 # What is eaten, drunk, read or worn is told of this moment as well («저는 점심을 먹어요»): a preference only with a
-# word of habit or a «not» («안 먹어요», «먹지 않아요»), as «не ем», «не пью» are in Russian. So is what is written.
+# word of habit or a «not» («안 먹어요», «먹지 않아요»), as «не ем», «не пью» are in Russian. So is what is written, and
+# «돈을 써요» spends, «신경을 써요» cares.
 _KO_ACT = (r'(?<![가-힣])(?:마셔요|마셔|마신다|마십니다|마심|먹어요|먹어|먹는다|먹습니다|먹음|읽어요|읽어|읽는다|읽습니다|읽음'
            r'|입어요|입어|입는다|입습니다|입음)')
 _KO_ACT_NOT = r'(?<![가-힣])(?:마시|먹|읽|입)지' + _KO_NOT
 _KO_HABIT = (r'(?=[^\n]*?(?:(?<![가-힣])(?:매일|매주|매달|매년|매번|항상|늘|언제나|보통|주로|대개|대부분|평소|자주|가끔|종종|절대로?|전혀|거의'
-             r'|원래|즐겨|꼭|하루에|안|못|(?:아침|점심|저녁|밤|새벽|주말|평일|오전|오후)(?:에|에는|엔|으로))(?![가-힣])'
-             r'|[가-힣](?:마다|만)\s))')
-_KO_WRITES = (r'(?<![가-힣])(?:글|편지|일기|보고서|이력서|자기소개서|논문|소설|시|답장|후기|리뷰|메일|이메일)(?:을|를)?\s+' + _KO_DEGREE +
+             r'|즐겨|꼭|하루에|안|못|(?:아침|점심|저녁|밤|새벽|주말|평일|오전|오후)(?:에|에는|엔|으로))(?![가-힣])'
+             r'|[가-힣]마다\s|(?<!번)만\s))')
+_KO_WRITES = (r'(?<![가-힣])(?:돈|신경|힘|휴가|연차|비밀번호|글|편지|일기|보고서|이력서|자기소개서|논문|소설|시|답장|후기|리뷰|메일|이메일)(?:을|를)?\s+' + _KO_DEGREE +
               r'*(?:써요|써|쓴다|씁니다|씀)' + _KO_END)
-# «좋다» is "good" too: a state («기분이 좋아요», «몸이 안 좋아요»), an appointment («3시가 좋아요»), a permission
+# «좋다» is "good" too: a state («기분이 좋아요», «상황이 안 좋아요»; a dislike is «안 좋아해요»), an appointment («3시가 좋아요»), a permission
 # («늦어도 좋아요», «빨리 끝나면 좋아요»), a comment («편해서 좋아요»).
 _KO_GOOD = (r'(?![^\n]*?(?:(?<![가-힣])(?:기분|컨디션|몸|건강|머리|속|눈|귀|운|사이|날씨|상태|기억력|체력|시력|성격|성적|목|허리|피부|시간)'
             r'(?:이|가|은|는|도)?'
             r'|(?:\d\s?[시월일]|[월화수목금토일]요일|오전|오후)(?:이|가|은|는|에|도|쯤|쯤이|이후가)?'
             r'|(?:해|돼|되어|늦어|없어|있어|와|봐|먹어|바꿔|아니어|않아|커피라|이라)도'
-            r'|[하되나으이오가주]면|들고|(?<!에)서)\s+' + _KO_DEGREE + r'*좋(?:아요|습니다|다)' + _KO_END + r')')
-# A reply that chooses: the assistant's option by its number or place, its words («당신의 답변이», «네 생각이»), or «이 / 그
+            r'|[하되나으이오가주]면|들고|(?<!에)서|느낌(?:이|은)?|[이가]\s안)\s+' + _KO_DEGREE + r'*좋(?:아요|아|습니다|다)' + _KO_END + r')')
+# A reply that chooses: the assistant's option by its number or place («둘 중에 첫 번째가», «추천해 주신 답변이»), its words («당신의 답변이», «네 생각이»), or «이 / 그
 # + noun» right before the liking («이 색이 더 좋아요»), as "I prefer this format" is in English.
-_KO_NOT_CHOSEN = (r'(?!' + _KO_DEGREE + r'*(?:(?:첫|두|세|네|마지막)\s?번째[가-힣]{0,2}(?:\s+[가-힣]+)?|\d+\s?번[가-힣]{0,3}'
-                  r'|(?:전자|후자|왼쪽|오른쪽|위쪽|아래쪽|[A-Da-d가나다]안|옵션\s?[A-Za-z0-9]+|옵션|제안|추천|답변|대답|설명|결과물?|초안|시안|방안)[가-힣]{0,2}'
+_KO_NOT_CHOSEN = (r'(?!(?:[^\n]{0,40}?(?:중에서?|중에선|주신|준|보여준|제안한|말한|말씀하신|추천한)\s+)?' + _KO_DEGREE + r'*(?:(?:첫|두|세|네|마지막)\s?번째[가-힣]{0,2}(?:\s+[가-힣]+)?|\d+\s?번[가-힣]{0,3}'
+                  r'|(?:전자|후자|왼쪽|오른쪽|위쪽|아래쪽|[A-Da-d가나다]안|옵션\s?[A-Za-z0-9]+|옵션|제안|추천|답변|대답|설명|결과물?|초안|시안|방안|요약본|수정본|번역본|원본|최종본)[가-힣]{0,2}'
+                  # «위에 있는 게», «앞의 것을», «긴 버전을»: by its place or by what sets it apart from the others
+                  r'|(?:위|아래|앞|뒤|처음|마지막|먼저|나중)(?:에|의|쪽)?\s?(?:(?:있는|나온|말한|보낸|준)\s)?(?:것|게|걸|거)[가-힣]?'
+                  r'|네가|니가|널|너를|당신[이을]'
+                  r'|(?:긴|짧은|이전|수정한|수정된|새로운|원래|처음)\s버전[가-힣]?'
                   r'|(?:네|너의|니|당신의?)\s+[가-힣]+)\s+' + _KO_DEGREE + r'*' + _KO_LIKE + _KO_END + r')'
                   r'(?![^\n]*?(?<![가-힣])(?:이|그|저)\s+[^\s]+\s+' + _KO_DEGREE + r'*' + _KO_LIKE + _KO_END + r')')
 # «전» is "as for me" and "the previous" / "all": not before what one has a previous one of. KNOWN LIMIT: a closed list.
 _KO_I = (r'(?:저는|저도|제가|나는|나도|내가|난|전(?!\s+(?:버전|직장|회사|학교|집|남편|아내|부인|남친|여친|남자|여자|애인|대통령|주인|담당자|단계|모델'
          r'|세대|디자인|화면|방식|형식|세계|국민|직원|사원|팀|프로젝트|주소|과정|기간)))\s+')
+# «저는 남편이 커피를 안 마셔요», «네가 써» say what somebody else does; «저는 엄마가 좋아요» likes her
+_KO_NOT_THEIRS = (r'(?![^\n]*?(?<![가-힣])(?:남편|아내|엄마|아빠|어머니|아버지|친구|동생|형|누나|언니|오빠|아들|딸|아이|동료|상사|[가-힣]{2,4}\s?씨|네|너|니)'
+                  r'(?:이|가|만)\s+(?!' + _KO_DEGREE + r'*[좋싫][^\n ]*$))')
 _KO_STATED = (_KO_NOT_ASKED + _KO_NOT_REQUESTED + r'(?![^?!\n]*?' + _KO_POINTER + r')' + _KO_LASTING)
-_KO_IS = r'(?:(?<!아니)(?:이에요|예요)|입니다|이다|이야|임|(?<=[A-Za-z0-9])다)'
+_KO_IS = r'(?:(?<!아니)(?:이에요|예요)|입니다|이다|(?<=[가-힣])야|임|(?<=[A-Za-z0-9])다)'
 _KO_PREFERENCES = (
     re.compile(r'^' + _KO_LEAD + _KO_I + _KO_STATED + r'(?!(?:' + _KO_DEGREE + r'|' + _KO_NOTHING + r')*(?:' + _KO_LIKE + r'|'
-               + _KO_USE + r'|' + _KO_ACT + r'|' + _KO_ACT_NOT + r')' + _KO_END + r')' + _KO_GOOD + _KO_NOT_CHOSEN +
+               + _KO_USE + r'|' + _KO_ACT + r'|' + _KO_ACT_NOT + r')' + _KO_END + r')' + _KO_GOOD + _KO_NOT_CHOSEN + _KO_NOT_THEIRS +
                r'(?:' + _KO_HABIT + r'|(?![^\n]*?' + _KO_WRITES + r'))'
                r'\S[^\n]{0,80}?(?:' + _KO_LIKE + r'|' + _KO_USE + r'|' + _KO_ACT_NOT + r'|' + _KO_TENDS + r')' + _KO_END),
-    re.compile(r'^' + _KO_LEAD + _KO_I + _KO_STATED + _KO_HABIT + r'(?!(?:' + _KO_DEGREE + r'|' + _KO_NOTHING + r')*' + _KO_ACT
+    re.compile(r'^' + _KO_LEAD + _KO_I + _KO_STATED + _KO_NOT_THEIRS + _KO_HABIT + r'(?!(?:' + _KO_DEGREE + r'|' + _KO_NOTHING + r')*' + _KO_ACT
                + _KO_END + r')\S[^\n]{0,80}?' + _KO_ACT + _KO_END),
     # «제가 좋아하는 색은 파란색이에요»: what it is, not what is planned with it («… 식당에 내일 갑니다»)
     re.compile(r'^' + _KO_LEAD + r'(?:제|내)가\s+(?:가장\s+|제일\s+)?(?:좋아|선호|싫어)하는\s+' + _KO_STATED +
@@ -475,25 +486,34 @@ _KO_DID = r'(?:했(?:어요|습니다|다|음|어|죠|네요)?|함)'
 _KO_WE = (r'(?:우리는|우리가|우린|저희는|저희가|저희'
           r'|(?:우리|저희)\s+(?:팀|프로젝트|회사|조직|그룹)(?:은|는|이|가)?)\s+')
 # «-기로 했다» is "decided to"; «정했다» / «결정했다» as whole words («수정했다» is "corrected", «측정했다» "measured") and
-# not after «안 / 못» ("not decided yet")
+# not after «안 / 못» ("not decided yet"); «정했다» says what it was set to («Foo로 정했어요»; «메뉴를 정했어요» does not)
 _KO_DECIDED = (r'(?:(?<=[가-힣])(?<![여거저])기로\s?(?:(?:결정|정|합의|약속)\s?)?' + _KO_DID +
-               r'|(?<![가-힣])(?<!안\s)(?<!못\s)(?:결정|정|확정|합의|채택|선택|선정|도입)' + _KO_DID + r')')
+               r'|(?<![가-힣])(?<!안\s)(?<!못\s)(?:(?<=로\s)(?:정|확정)|결정|합의|채택|선택|선정|도입)' + _KO_DID + r')')
 # A plan for one day is no decision of the project («내일 회의를 하기로 했어요»), as «мы решили завтра …» is none in
-# Russian; switching to something, a day that recurs and «not on Friday» are.
-_KO_NOT_ONE_DAY = (r'(?:(?=[^\n]*?(?:(?:쓰|사용하|전환하|이전하|도입하|바꾸|옮기|교체하|시작하|중단하|그만두)기로|안\s+[가-힣]+기로|지\s?않기로'
+# Russian; switching to something, a day that recurs and «not on Friday» are. «오늘만» is one day whatever is done.
+_KO_NOT_ONE_DAY = (r'(?![^\n]*?(?<![가-힣])(?:오늘|내일|이번(?:에)?)만\s)'
+                   r'(?:(?=[^\n]*?(?:(?:쓰|사용하|전환하|이전하|도입하|바꾸|옮기|교체하|시작하|중단하|그만두|로\s하)기로'
                    r'|매주|매달|매월|매일|격주|부터\s|마다\s))|(?![^\n]*?기로)'
-                   r'|(?![^\n]*?(?<![가-힣])(?:내일|모레|이따가?|오늘\s?(?:밤|저녁|오후|점심)|(?:이번|다음)\s?(?:주|주말|달)|[월화수목금토일]요일)))')
+                   r'|(?![^\n]*?(?<![가-힣])(?:오늘|내일|모레|이따가?|\d+\s?시에|(?:저녁|점심|주말|내년)에|(?:이번|다음)\s?(?:주|주말|달)))'
+                   r'(?:(?=[^\n]*?(?:안\s+[가-힣]+기로|지\s?않기로))|(?![^\n]*?(?<![가-힣])[월화수목금토일]요일)))')
+_KO_PAST = ''.join(chr(c) for c in range(0xAC04, 0xD7A4, 28) if chr(c) != '는')  # syllables closed by ㄴ: 만든, 바뀐, 정한
+# Private plans are no decision of a project, whoever «우리» is: to meet, to marry, to part, to eat, to go («안 가기로»)
+_KO_NOT_PRIVATE = (r'(?![^\n]*?(?:만나|헤어지|사귀|결혼하|결혼을\s?하|이혼하|놀|쉬|자|먹|마시|퇴근하|(?:여행|등산|소풍|산책|캠핑)(?:을|를)?\s?(?:가|하)'
+                   r'|(?<![가-힣])가|놀러\s?가|영화를?\s?보)기로\s?(?:결정|정|합의|약속)?\s?' + _KO_DID +
+                   r'|[^\n]*?(?:답|정답|메뉴|음식|자리|좌석|번호)(?:을|를)\s+선택' + _KO_DID + r')')
 _KO_DECISIONS = (
     re.compile(r'^' + _KO_LEAD + _KO_WE + _KO_NOT_ASKED + _KO_NOT_REQUESTED +
                r'(?!(?:' + _KO_DEGREE + r'|' + _KO_NOTHING + r')*(?:(?:(?:하|쓰|사용하|선택하|도입하)기로\s?(?:결정|정|합의)?\s?'
-               r'|(?:결정|정|확정|선택|합의))' + _KO_DID + r')' + _KO_END + r')' + _KO_NOT_ONE_DAY +
+               r'|(?:결정|정|확정|선택|합의))' + _KO_DID + r')' + _KO_END + r')'
+               r'(?![^\n]*?' + _KO_POINTER + r'\s+' + _KO_DECIDED.replace('(?<=[가-힣])', '[가-힣]', 1) + _KO_END + r')' + _KO_NOT_ONE_DAY + _KO_NOT_PRIVATE +
                r'\S[^\n]{0,80}?' + _KO_DECIDED + _KO_END),
     re.compile(r'^' + _KO_LEAD + r'(?:(?:이|우리|저희|본)\s+)?프로젝트(?:에서는|에서|에는|는|은|가)\s+' + _KO_NOT_ASKED +
-               _KO_NOT_REQUESTED + _KO_LASTING + r'(?![^\n]*?(?:도움|조언|의견|피드백)[이은]?\s+필요)\S[^\n]{0,80}?'
+               _KO_NOT_REQUESTED + _KO_LASTING + r'(?![^\n]*?(?:(?:도움|조언|의견|피드백|시간|사람|인력|예산)[이은]?|더)\s+필요)\S[^\n]{0,80}?'
                r'(?<![가-힣])(?:사용(?:해요|합니다|한다|해)|써요|씁니다|쓴다|필요해요|필요합니다|필요하다|요구해요|요구합니다)' + _KO_END),
-    # The rule itself: what it is, what has to be done or must not be; «규칙은 없어요», «… 이미 읽었어요» say something about it
+    # The rule itself: what it is, what has to be done or must not be; «규칙은 없어요», «… 이미 읽었어요»,
+    # «… 제가 만든 거예요», «… 엄격한 편이에요» say something about it
     re.compile(r'^' + _KO_LEAD + r'(?:(?:이\s+|우리\s+)?(?:프로젝트|팀|회사|조직)|우리)\s?규칙(?:은|는)\s+' + _KO_STATED +
-               r'(?![^\n]*?(?<![가-힣])아직)\S[^\n]{0,120}?'
+               r'(?![^\n]*?(?:(?<![가-힣])아직|\s편(?:이|입)|[' + _KO_PAST + r']\s?거))\S[^\n]{0,120}?'
                r'(?:' + _KO_IS + r'|거에요|거야|겁니다|[가-힣]야\s?(?:해요|합니다|한다|함|돼요|됩니다|된다)'
                r'|안\s?(?:돼요|되요|됩니다|된다|됨)|금지|필수)' + _KO_END),
 )
@@ -4862,7 +4882,8 @@ class HolographicMemoryProvider(MemoryProvider):
                     continue  # the text runs to the end, or starts on the next line: all of it
                 content = content[line_end:]
             for sentence in (m.group(0).strip() for m in _RE_SENTENCE.finditer(content)):
-                said = _RE_SPACE_RUN.sub(" ", sentence)  # read with one space; stored as written
+                # read with one space and composed (macOS writes «й» and Hangul in parts); stored as written
+                said = _RE_SPACE_RUN.sub(" ", unicodedata.normalize("NFC", sentence))
                 if len(sentence) < _extract_floor(sentence) or len(sentence) > _EXTRACT_MAX_CHARS \
                         or _write_problem(sentence, person=True) or _RE_QUESTION.search(sentence) or _reaction(said):
                     continue

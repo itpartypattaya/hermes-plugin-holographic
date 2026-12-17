@@ -1185,6 +1185,7 @@ def _results(items: list, key: str = "results") -> str:
 
 
 _MAX_LIMIT = 100
+_CONFIG_RESET = threading.Lock()  # held from reading config.yaml to saving it when a field is cleared
 # Agent contexts that may write (contract: skip writes for subagent / cron / flush contexts).
 _WRITER_CONTEXTS = frozenset({"", "primary"})
 _WRITE_ACTIONS = frozenset({"add", "update", "remove", "alias", "change", "end", "correct", "revert", "forget", "merge",
@@ -1913,25 +1914,26 @@ class HolographicMemoryProvider(MemoryProvider):
                 # Partial merges cannot remove keys. Edit the raw config so reset does not freeze
                 # defaults or expanded env references from the selected profile. Public names of the core only: a
                 # file that cannot be read comes back empty here, and save_config refuses to replace it.
-                raw = read_raw_config()
-                plugins = raw.get("plugins")
-                if not isinstance(plugins, dict):
-                    plugins = {}
-                stored = plugins.get("hermes-memory-store")
-                if not isinstance(stored, dict):
-                    stored = {}
-                for key in clear_fields:
-                    stored.pop(key, None)
-                stored.update(values)
-                if stored:
-                    plugins["hermes-memory-store"] = stored
-                else:
-                    plugins.pop("hermes-memory-store", None)
-                if plugins:
-                    raw["plugins"] = plugins
-                else:
-                    raw.pop("plugins", None)
-                save_config(raw)
+                with _CONFIG_RESET:  # two forms saved at once: the second reads what the first wrote
+                    raw = read_raw_config()
+                    plugins = raw.get("plugins")
+                    if not isinstance(plugins, dict):
+                        plugins = {}
+                    stored = plugins.get("hermes-memory-store")
+                    if not isinstance(stored, dict):
+                        stored = {}
+                    for key in clear_fields:
+                        stored.pop(key, None)
+                    stored.update(values)
+                    if stored:
+                        plugins["hermes-memory-store"] = stored
+                    else:
+                        plugins.pop("hermes-memory-store", None)
+                    if plugins:
+                        raw["plugins"] = plugins
+                    else:
+                        raw.pop("plugins", None)
+                    save_config(raw)
             else:
                 save_config({"plugins": {"hermes-memory-store": values}}, merge_existing=True)
         finally:

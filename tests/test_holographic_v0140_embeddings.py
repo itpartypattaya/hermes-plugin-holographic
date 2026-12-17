@@ -926,6 +926,19 @@ def test_fact_vectors_get_the_after_turn_budget_not_the_message_timeout(tmp_path
     p.shutdown()
 
 
+def test_a_time_out_has_one_name_whichever_clock_ends_it(tmp_path, endpoint):
+    """The wait of the caller and the read of the request end at the same moment, so the status named one time-out
+    "timeout" or "TimeoutError" by chance (a red Windows run of 0.53.0)."""
+    p = _provider(tmp_path, **ON)
+    _fill(p, BACKUP)
+    p.sync_turn("hello", "hi")
+    endpoint.fail = TimeoutError("read timed out")
+    p._embedder._queries.clear()
+    assert p._meaning_of("which machine copies our data while we sleep?", before_turn=True) is None
+    assert p._embedder.status().startswith("paused after an error (no answer (timeout))")
+    p.shutdown()
+
+
 def test_the_catch_up_gives_up_on_a_lock_held_past_its_budget(tmp_path, endpoint, monkeypatch):
     import hermes_plugin_holographic as plugin
     p = _provider(tmp_path, **ON)

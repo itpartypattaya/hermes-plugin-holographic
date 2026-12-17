@@ -6,8 +6,8 @@
 
 - **"day before yesterday" and "day after tomorrow" without "the" get their own day** (review of #144). With
   `absolute_dates` (on by default), "I arrived day before yesterday" stored on 27 November was dated 26 November, the
-  day of its last word; now it is 25 November. "every day before yesterday" and "the next business day after tomorrow"
-  still date only the last word. A fact stored with the wrong day keeps it: correct it with `correct`.
+  day of its last word; now it is 25 November. Where "day" is counted or described ("one more day after tomorrow"), no day
+  is added. A fact stored with the wrong day keeps it: correct it with `correct`.
 - **The task journal keeps every fact a search showed** (review of #46). With search by meaning on, `search` with
   `limit: 100` can show up to 103 facts, and the journal kept the first 100: forgetting one of the others left the note
   about the task in the database.
@@ -19,6 +19,7 @@
   deliveries of the fact recorded nothing.
 - `tools/mcnemar_gate.py --pair keywords` counts lost targets, as its rule says, not questions that lost all of theirs
   (review of #172). The recorded verdicts of 2026-12-02 do not change.
+- A time-out of the embeddings endpoint is called "timeout" in `stats` and the log whichever clock ends it first.
 - The test of OpenBLAS threads finds the function in numpy 1.26 wheels too (review of #89).
 - README: adding a stored text again with `origin: said` or `confirmed` in a later session confirms the fact and can
   raise its trust; one sentence said it never does (review of #18).

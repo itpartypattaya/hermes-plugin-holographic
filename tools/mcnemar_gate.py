@@ -558,8 +558,8 @@ def report_keywords(paths: list[str], unstamped_stems: bool = False) -> dict:
             print(f"  {s[0]}/{s[1]}: {len(keys)} real, b={sb}, c={sc}")
 
     guards = {
-        f"lost targets {len(lost)} >= {KW_HARM_LOST}, or McNemar p < 0.05 with c={c} > b={b} (p={p:.3f})":
-            len(lost) >= KW_HARM_LOST or (p < 0.05 and c > b),  # targets, not questions: one can lose one of two (#172)
+        f"lost targets {max(len(lost), c)} >= {KW_HARM_LOST}, or McNemar p < 0.05 with c={c} > b={b} (p={p:.3f})":
+            max(len(lost), c) >= KW_HARM_LOST or (p < 0.05 and c > b),  # targets, not questions: one can lose one of two (#172)
         f"noise: added {noise_add} - removed {noise_rm} >= {KW_HARM_NOISE}": noise_add - noise_rm >= KW_HARM_NOISE,
         f"confusion: added {conf_add} - removed {conf_rm} >= {KW_HARM_CONFUSION}":
             conf_add - conf_rm >= KW_HARM_CONFUSION,

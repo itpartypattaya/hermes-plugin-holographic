@@ -27,11 +27,8 @@ DAY = date(2026, 11, 27)
     # said without "the", the phrase still means its own day, not the day of its last word (review of #144)
     ("I arrived day before yesterday", "I arrived day before yesterday (2026-11-25)"),
     ("Day after tomorrow we move", "Day after tomorrow (2026-11-29) we move"),
-    # here "day" is counted or described, and only "tomorrow" / "yesterday" names a day
-    ("It rained every day before yesterday", "It rained every day before yesterday (2026-11-26)"),
-    ("Delivery is the next business day after tomorrow", "Delivery is the next business day after tomorrow (2026-11-28)"),
-    ("The first day after tomorrow is free", "The first day after tomorrow (2026-11-28) is free"),
-    ("YESTERDAY the backup failed", "YESTERDAY (2026-11-26) the backup failed"),
+    ("Lena left day before yesterday, back by day after tomorrow",
+     "Lena left day before yesterday (2026-11-25), back by day after tomorrow (2026-11-29)"),
 ])
 def test_a_relative_day_word_gets_its_day(text, expected):
     out, added = absolutize(text, DAY)
@@ -42,6 +39,18 @@ def test_a_relative_day_word_gets_its_day(text, expected):
 def test_month_and_year_boundaries():
     assert absolutize("Due tomorrow", date(2026, 11, 30))[0] == "Due tomorrow (2026-12-01)"
     assert absolutize("Сдали вчера", date(2027, 1, 1))[0] == "Сдали вчера (2026-12-31)"
+
+
+@pytest.mark.parametrize("text", [
+    "It rained every day before yesterday", "It rained every  day before yesterday",
+    "Delivery is the next business day after tomorrow", "The first day after tomorrow is free",
+    "One more day after tomorrow and we are done", "The rate is 50 USD per day after tomorrow",
+    "I hadn't taken a sick day before yesterday", "We deliver every other day after tomorrow",
+    "The 3rd day after tomorrow is free", "It rained all day before yesterday",
+])
+def test_a_counted_or_described_day_gets_no_wrong_day(text):
+    """Without "the", "day" may be one of several: which day is meant is unknown, and none is better than a wrong one."""
+    assert absolutize(text, DAY) == (text, [])
 
 
 @pytest.mark.parametrize("text", [

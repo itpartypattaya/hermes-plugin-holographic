@@ -31,9 +31,9 @@ hermes-dreaming's copy has to be updated (`tools/vendor_screen.py`).
 - Runs of «токен», «секретн», «мнемоническ» took quadratic time (4000 «токен» 91 s); now linear.
 
 ### Changed
-- After a label and a dash, a word with no digit or symbol introduces rather than assigns: `Пароль Наташи — Secret.Lock` is
-  refused again, but `Пароль Wi-Fi — correct-horse` (two hyphenated words) is stored. A line of code with ` - ` before a value
-  may be refused (`tokens[i - 1][1]`).
+- After a label and a dash, one plain word introduces rather than assigns (`Пароль Wi-Fi — WPA2-PSK`, `— read-only`);
+  `Пароль Наташи — Secret.Lock` and `Пароль Олега — correct-horse` are refused. A plural without a separator speaks of
+  passwords (`Аудит паролей 2026 года`). A line of code with ` - ` before a value may be refused (`tokens[i - 1][1]`).
 
 ## 0.54.2 — 2026-12-18
 

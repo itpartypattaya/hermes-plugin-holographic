@@ -127,6 +127,8 @@ PORT_SECRETS += ["seed phrase: " + SEED.replace(" ", ","), "Пароль у но
                  "Пароль Олега — SUPERSECRETPASS", "Пароль Олега — @MySuperSecretPass", "Пароль Wi-Fi — WPA2-SecretPass"]
 PORT_EVERYDAY += ["Отправь ключи от квартиры хозяйке и напиши в телеграм", "Аудит паролей 2026 года",
                   "API key cost - $20/month", "API key quota - 5000/day"]
+# The Codex review of the release PR
+PORT_SECRETS += ["Список паролей: Qwerty1234", "Пароль Олега — correct-horse", "Password of Leon — correct-horse"]
 PORT_EVERYDAY += ["Пин у карты сменил в 2024", "Пароль Wi-Fi — WPA2-PSK, сменили вчера"]
 PORT_KEYWORDS = [["password", "correct-horse-battery"], ["пароль", "P@ssword!"], ["password", "MySecretPassword"],
                  ["password", "Alex123"], ["pin", "(4821)"], ["пароль:", "correcthorse"], ["password", "hunter2"], ["wifi", "пароль", "12345678"], ["pin", "4821"], ["api key", "zx81lk22pq77"],

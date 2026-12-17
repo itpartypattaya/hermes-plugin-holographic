@@ -323,7 +323,7 @@ _CREDENTIAL_LATIN = (
 _CREDENTIAL_NAMES = {
     # «пин» alone too, as a word: it only counts with a value after it («ПИН: 4821»), so a badge or a map pin stays
     # a word («Значок-пин…», «Покажи пин на карте»); «шпинат», «пинг», «пинцет» never match (RFC #20, 2026-10-24)
-    "ru": r"парол(?:ь|я|ю|е|и|ем)(?![а-яё])|пин[\s-]?код\w{0,6}|(?<!\w)пин(?:а|у|ом|е|ы)?(?!\w)|токен\w{0,12}|ключ\w{0,6}\s+api"
+    "ru": r"парол(?:ь|я|ю|е|и|ем|ей|ям|ями|ях)(?![а-яё])|пин[\s-]?код\w{0,6}|(?<!\w)пин(?:а|у|ом|е|ы)?(?!\w)|токен\w{0,12}|ключ\w{0,6}\s+api"
           r"|api[\s-]?ключ\w{0,6}"  # endings bounded: a run of "токен" was read to its end from every one of them
           r"|секретн\w{0,6}\s+ключ\w*"
           r"|код\w{0,6}\s+(?:подтверждения|доступа)",
@@ -860,12 +860,14 @@ def _holds_a_secret(match: re.Match) -> bool:
         # after «у» the value is the password: «Пин у карты 4821», and a password after more: «Пин у новой карты 4821»,
         # «Пин у новой карты 1990»: a year is when only after «в» or «с»
         return False
+    if sep is not None and not assigned and word.lower() in ("паролей", "паролям", "паролями", "паролях"):
+        return False  # a plural with no separator speaks of passwords: «Аудит паролей 2026 года»; «Список паролей: …» stays
     if sep is None and word in ("pins", "Pins") and re.match(r"\s+(?!(?:are|were)(?!\w))[^\s(]", match.group("label")):
         # a word after it, "pins" is the verb: "the module pins LEDGER = _PROD_LEDGER"; a PIN with what it is for is
         # singular or written in capitals ("PIN card: 4821", "PINs card: 4821"), and "pins-wifi:", "pins (prod) ="
         # stay (0.17.4, issue #6)
         return False
-    if sep is None and not dashed and _RE_HYPHENATED.fullmatch(_value(value)) and re.search(r"\w", match.group("label")):
+    if sep is None and _RE_HYPHENATED.fullmatch(_value(value)) and re.search(r"\w", match.group("label")):
         # "Password wifi: correct-horse": the fifth pattern ends in ":", "=" or "is", and two hyphenated words after it
         # are a passphrase, as after "password:" (review 0.17.2, Antigravity). A date there stays when, not which
         # ("пароль сменили: 15.10.2026"), and a path where ("API keys are stored in: /etc/secrets"). Not after a
@@ -923,7 +925,9 @@ _RE_SIGN_IN = re.compile(r"Google|Apple|Facebook|Telegram|GitHub|Yandex|Microsof
 # A price or a rate: "$20/month", "5000/day", "$3/1M".
 _PRICE = r"[~≈<>$€£¥₽฿]*\d[\d.,_]*[kKmM]?(?:/[$€£¥₽฿]?\d*[^\W\d_]+|[$€£¥₽฿%])|[$€£¥₽฿]\d[\d.,_]*(?:/\d*[^\W\d_]+)?"
 # One or two words in lower case or capitals, not a passphrase of three and more nor "MySuperSecretPass".
-_RE_INTRODUCED = re.compile(r"(?:[^\W\d_](?-i:[^\W\d_A-ZА-ЯЁ]*)|(?-i:[A-ZА-ЯЁ]{1,6}))(?:[-'’](?-i:[^\W\d_A-ZА-ЯЁ]+))?"
+# Two words with a hyphen only when one is short ("read-only", "по-умолчанию"): "correct-horse" is a passphrase.
+_RE_INTRODUCED = re.compile(r"(?:[^\W\d_](?-i:[^\W\d_A-ZА-ЯЁ]*)|(?-i:[A-ZА-ЯЁ]{1,6}))"
+                            r"|(?=[^\W\d_]{1,4}[-'’]|[^\W\d_]+[-'’][^\W\d_]{1,4}\Z)(?-i:[^\W\d_][^\W\d_A-ZА-ЯЁ]*[-'’][^\W\d_A-ZА-ЯЁ]+)"
                             r"|@(?-i:[A-Za-z_]*[Bb]ot[A-Za-z_]*|[a-z_]+)|1password|(?-i:WPA[23]?(?:-[A-Z]{2,4})?|WEP)"
                             r"|\d+(?:[.,]\d+)?[GMK]Hz|" + _PRICE, re.IGNORECASE)
 _RE_WORDS = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)?")

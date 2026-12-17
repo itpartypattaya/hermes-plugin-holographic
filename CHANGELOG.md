@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.54.2 — 2026-12-18
 
-No default or schema change. `screen.py` changed: after the release hermes-dreaming's copy has to be updated
+Fixes of the credential screen. No default or schema change. `screen.py` changed: hermes-dreaming's copy has to be updated
 (`tools/vendor_screen.py`).
 
 ### Security
@@ -11,8 +11,14 @@ No default or schema change. `screen.py` changed: after the release hermes-dream
   Zx81Lk22Pq` and, after a colon, `Пароль Леона: Синий.Кит` were stored, recalled and could go to the embeddings
   endpoint. Facts about such services stay: several names in a row, a date, a file, how many tokens and their price. After
   «ключ» or «токен» a key is ten characters and more in a row, letters with digits; after «пароль» it may have any shape.
+- **A request to send the keys to a service is refused where its first letters are those of a thing.** The exception for keys
+  to a flat or a car read the start of a word, so `Отправь ключи от почтового сервера`, `от автоматизации`, `от складского API`,
+  `от офиса 365`, `от сейфа 1Password` were stored as errands. The word is read whole now; a room with a number, a condo with a
+  Latin name, an entrance door and a padlock are things. An API, SSH or private key is never the key to a thing.
 
 ### Fixed
+- **A name written with a zero-width joiner or non-joiner** (a Persian "Ali-Reza", some Indic names) was not linked when given in
+  `entities`: the screen took the joiner for hidden text. A password behind one in a name stays refused.
 - A file after a dash says where the password is, not what it is: `Пароль сервера — ACCESS.md` and `Логин и пароль
   предпросмотра — Documents\Заметки\access.md` are stored. Documents only (`.md`, `.txt`, `.pdf`, `.xlsx` and such), and a
   bare name with a digit in it, `hunter2.txt`, stays refused.

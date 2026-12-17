@@ -111,6 +111,27 @@ def test_an_entity_does_not_take_a_token_as_its_name_or_alias(provider, db, acti
     assert "Leon" in rows and TOKEN not in rows["Leon"]["aliases"], rows
 
 
+@pytest.mark.parametrize("name", [
+    "\u0639\u0644\u06cc\u200c\u0631\u0636\u0627",  # Persian "Ali-Reza", with a zero-width non-joiner
+    "\u0936\u0930\u094d\u200d\u092e\u093e",  # Hindi "Sharma", with a zero-width joiner
+])
+def test_a_name_written_with_a_joiner_is_a_name(provider, db, name):
+    """The joiners are how these scripts write the word, not hidden text: 0.54.1 did not link such a name (2026-12-18)."""
+    result = _call(provider, action="add", content="The new colleague starts on Monday", entities=[name])
+    assert "error" not in result, result
+    assert (name,) in _rows(db, "SELECT name FROM entities")
+
+
+@pytest.mark.parametrize("name", [
+    "\u0643\u0644\u0645\u0629\u200c \u0627\u0644\u0633\u0631: Qwerty1234",  # Arabic "password: …", a non-joiner and a space
+    "\u0643\u0644\u0645\u0629\u200c\u0627\u0644\u0633\u0631: Qwerty1234",  # a non-joiner in place of the space
+    "\u0643\u0644\u0645\u200c\u0629 \u0627\u0644\u0633\u0631: Qwerty1234",  # inside the word
+])
+def test_a_joiner_does_not_hide_a_password_in_a_name(provider, db, name):
+    _call(provider, action="add", content="The router stands in the hall", entities=[name])
+    assert not _anywhere(db, "Qwerty1234")
+
+
 def test_ordinary_tags_categories_and_names_are_stored_as_before(provider, db):
     """The control: the screen refuses what is unsafe, not tags as such."""
     added = _call(provider, action="add", content="Leon rides a Honda Vario", tags="bike, honda, transport",

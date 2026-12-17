@@ -24,8 +24,8 @@ _ISO = r"\d{4}-\d{2}-\d{2}"
 # added: a wrong day is worse than none.
 _LEAD = frozenset(
     "and or but then so by until till since from for on is are was were be due only just "
-    "arrive arrives arrived leave leaves left come comes came go goes went meet meets met start starts started "
-    "end ends ended return returns returned move moves moved happen happens happened".split())
+    "arrive arrives arrived leaves left come comes came goes went met starts started ends ended returned moved "
+    "happen happens happened".split())  # not leave, start, move...: "a leave day", "the start day"
 # Not part of a longer word ("сегодняшний", "todays"), not a possessive ("today's", "today’s": the day would split
 # the phrase), not already followed by a date ("tomorrow (2026-11-28)", "tomorrow 2026-11-28").
 _RE_DAY = re.compile(

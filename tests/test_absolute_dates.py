@@ -47,6 +47,7 @@ def test_month_and_year_boundaries():
     "One more day after tomorrow and we are done", "The rate is 50 USD per day after tomorrow",
     "I hadn't taken a sick day before yesterday", "We deliver every other day after tomorrow",
     "The 3rd day after tomorrow is free", "It rained all day before yesterday",
+    "I took a leave day before yesterday", "The start day after tomorrow is set",
 ])
 def test_a_counted_or_described_day_gets_no_wrong_day(text):
     """Without "the", "day" may be one of several: which day is meant is unknown, and none is better than a wrong one."""

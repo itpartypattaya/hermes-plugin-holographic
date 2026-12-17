@@ -126,6 +126,8 @@ def test_a_name_written_with_a_joiner_is_a_name(provider, db, name):
     "\u0643\u0644\u0645\u0629\u200c \u0627\u0644\u0633\u0631: Qwerty1234",  # Arabic "password: …", a non-joiner and a space
     "\u0643\u0644\u0645\u0629\u200c\u0627\u0644\u0633\u0631: Qwerty1234",  # a non-joiner in place of the space
     "\u0643\u0644\u0645\u200c\u0629 \u0627\u0644\u0633\u0631: Qwerty1234",  # inside the word
+    "\u0643\u0644\u0645\u200c\u0629\u200c\u0627\u0644\u0633\u0631: Qwerty1234",  # both
+    "\u0643\u200c\u0644\u200c\u0645\u200c\u0629\u200c\u0627\u200c\u0644\u0633\u0631: Qwerty1234",  # everywhere
 ])
 def test_a_joiner_does_not_hide_a_password_in_a_name(provider, db, name):
     _call(provider, action="add", content="The router stands in the hall", entities=[name])

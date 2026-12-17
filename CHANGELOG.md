@@ -18,7 +18,8 @@ Fixes of the credential screen. No default or schema change. `screen.py` changed
 
 ### Fixed
 - **A name written with a zero-width joiner or non-joiner** (a Persian "Ali-Reza", some Indic names) was not linked when given in
-  `entities`: the screen took the joiner for hidden text. A password behind one in a name stays refused.
+  `entities`: the screen took the joiner for hidden text. A password behind one in a name stays refused, and
+  so does a name with more than four of them.
 - A file after a dash says where the password is, not what it is: `Пароль сервера — ACCESS.md` and `Логин и пароль
   предпросмотра — Documents\Заметки\access.md` are stored. Documents only (`.md`, `.txt`, `.pdf`, `.xlsx` and such), and a
   bare name with a digit in it, `hunter2.txt`, stays refused.

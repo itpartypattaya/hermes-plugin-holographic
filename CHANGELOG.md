@@ -17,6 +17,9 @@ hermes-dreaming's copy has to be updated (`tools/vendor_screen.py`). The same ru
   quotes, before `!`, `?` or `:`.
 - **After a file's name with a credential word in it**, what follows is screened whatever the separator:
   `token-check.py — Qwerty1234`, `password.txt is Qwerty1234`, `token-check.py: Qwerty1234`.
+- A PIN or a password named before a file's name keeps a password's check (`PIN сервера — ACCESS.md 4821`,
+  `密码 — ACCESS.md 12345678`), and a password changed "to" a new value is refused (`Пароль Яндекс.Диска сменили на
+  qwerty12345`); found by the Codex review of this release.
 
 ### Fixed
 - Facts that are no secret: a short hexadecimal id right after the word that names it (`коммите 3e12ffa9c0b1`, `cron

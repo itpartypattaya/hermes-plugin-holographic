@@ -225,7 +225,7 @@
   <text x="30" y="674" class="note">Subagent and flush contexts read but never write.</text>
   <text x="30" y="688" class="note">Recall: up to 5 facts by words, 1 by meaning alone (if on),</text>
   <text x="30" y="702" class="note">2 of entities the message names; with the reranker on, 5 in all.</text>
-  <text x="30" y="724" class="note">Version 0.54.3.</text>
+  <text x="30" y="724" class="note">Version 0.54.4.</text>
   <rect x="860" y="630" width="290" height="88" rx="6" fill="#0f172a"/>
   <rect x="860" y="630" width="290" height="88" rx="6" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="6,3"/>
   <text x="1005" y="650" class="name" text-anchor="middle">Fact bridge with your PC (opt-in)</text>

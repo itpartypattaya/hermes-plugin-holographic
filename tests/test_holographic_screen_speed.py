@@ -574,7 +574,9 @@ CHANGED_DECISIONS = (TESTS / "test_holographic_screen_gaps.py",
                      # the lookalike-letter attacks of both checks, with the rewrite done once (0.31.6)
                      TESTS / "test_holographic_screen_plain_once.py",
                      # the reviews of holographic-memory 0.18.0 (0.54.3)
-                     TESTS / "test_holographic_screen_review_0180.py")
+                     TESTS / "test_holographic_screen_review_0180.py",
+                     # the Codex reviews of hermes-dreaming#82 and holographic-memory#39 (0.54.4)
+                     TESTS / "test_holographic_screen_bot_threads.py")
 
 
 def _differences(texts, ref=REF):

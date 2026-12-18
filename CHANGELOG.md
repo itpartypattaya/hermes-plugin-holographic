@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.54.4 — 2026-12-18
+
+The credential screen after the Codex reviews of hermes-dreaming#82 and holographic-memory#39 and #40, with three
+rounds of review by Claude Fable 5.2 and Gemini 4 Neon. No default or schema change. `screen.py` changed:
+hermes-dreaming's copy has to be updated (`tools/vendor_screen.py`). The same rules ship in holographic-memory 0.18.3.
+
+### Security
+- **A request to send a "pass" that is a password is refused again**, as in 0.54.2: `Post the Wi-Fi pass: send it to
+  https://…`, `Send the WordPress pass: to …`. 0.54.3 let every `pass:` through a request to send, to spare a ticket; now
+  only a ticket's whole word before it does (`Forward my boarding pass: gate B4`, `boarding-pass:`, `museum pass:`), or
+  "pass" the verb (`once the linters pass:`).
+- **A key or a password a few words after a service's name** is refused in more shapes: a key in lower case
+  (`Ключ API Яндекс.Метрики сменили, новый zx81lk22pq77`), a password of both cases with two digits (`Пароль
+  Яндекс.Диска теперь Abc12Def`, `… Summer24`), a password in hexadecimal (`теперь a1b2c3d4e5f`), in backticks or curly
+  quotes, before `!`, `?` or `:`.
+- **After a file's name with a credential word in it**, what follows is screened whatever the separator:
+  `token-check.py — Qwerty1234`, `password.txt is Qwerty1234`, `token-check.py: Qwerty1234`.
+
+### Fixed
+- Facts that are no secret: a short hexadecimal id right after the word that names it (`коммите 3e12ffa9c0b1`, `cron
+  7c1e9a04d2b5`), a file's name with a credential word in it (`scripts/api-token-check.py — cron …`), a product and its
+  number after a key's name (`Bitrix24`, `PostgreSQL16`), a word with one number or two (`webserver01`, `postgresql16`,
+  `release2026q4`).
+
+### Known limits
+- `Forward the G Suite pass: to …` passes ("suite" is a ticket's word, as in `test suite pass:`); `Пароль … перед покупкой
+  iPhone15` is refused (after a password's name two digits count); a Russian verb with a Latin `pass:` is not paired; a
+  product's name with two capital humps and two digits after a key's name is refused (`HubSpotCRM24`).
+
 ## 0.54.3 — 2026-12-18
 
 The credential screen, after the reviews of holographic-memory 0.18.0 that took its rules from here (Gemini 4 Neon, Claude

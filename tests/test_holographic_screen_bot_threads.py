@@ -94,6 +94,7 @@ AFTER_A_SERVICE = [
     'Пароль Яндекс.Диска теперь `Abc12Def`, старый не работает',
     'Пароль Яндекс.Диска теперь (`Abc12Def`)',
     'Пароль Яндекс.Диска теперь «Abc12Def»!',
+    'Пароль Яндекс.Диска сменили на qwerty12345',
 ]
 AFTER_A_SERVICE_NO_SECRET = [
     "Пароль Яндекс.Диска сменили в понедельник",
@@ -156,6 +157,8 @@ KEY_BESIDE_THEM = [
     'scripts/api-token-check.py — cron zx81lk22pq77',
     'password-wifi.txt: correct-horse',
     'пароль.txt: correcthorse',
+    'PIN сервера — ACCESS.md 4821',
+    '密码 — ACCESS.md 12345678',
 ]
 
 

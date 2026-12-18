@@ -850,7 +850,7 @@ def _holds_a_secret(match: re.Match) -> bool:
     lead = match.string[match.start():match.start("value")].rstrip(" \t\"'«“„`")
     if lead.endswith(("—", "–", "-")) and _RE_DOCUMENT.fullmatch(_value(value).strip("()[]")):
         # a dash and a file say where it is, not what: «Пароль сервера — ACCESS.md»; a secret may follow (2026-12-18)
-        return _secret_after_a_name(match.string, match.end(), False, bool(_RE_A_PASSWORD.match(word)))
+        return _secret_after_a_name(match.string, match.end(), False, not _RE_A_KEY.search(word))
     dashed = lead.endswith(("—", "–", "-"))
     if word.lower() in ("pass", "pw") and not _RE_MIXED.fullmatch(_value(value)) and (
             word.lower() == "pass" and (_RE_A_PASS.search(match.string, max(0, match.start() - 24), match.start())
@@ -871,7 +871,7 @@ def _holds_a_secret(match: re.Match) -> bool:
         # spares a product and its number, «Ключ API — README.md, отчёт в Bitrix24»
         return following is not None and not _RE_NEXT_SENTENCE.search(match.string, match.end() - 1, following.start("value")) \
             and _looks_like_a_secret(following.group("value")) \
-            or _secret_a_few_words_on(match.string, match.start("value"), 1, bool(_RE_A_PASSWORD.match(word)))
+            or _secret_a_few_words_on(match.string, match.start("value"), 1, not _RE_A_KEY.search(word))
     at = _RE_AT.search(lead)
     if sep is not None and not assigned and at and len(lead[at.end():].split()) >= 2 and not lead.endswith(("—", "–", ":", "：", "=", "＝")) \
             and (_RE_ORDINAL.fullmatch(_value(value)) or _value(value).isalpha() and not _looks_like_a_secret(value)
@@ -1034,7 +1034,8 @@ def _secret_a_few_words_on(text: str, at: int, skip: int, password: bool) -> boo
             before = words[i - 1].strip(_WRAPPERS) if i else ""
             # a cue word counts where a clause starts, «теперь qwerty12345», «сменил, новый dragon1234567»; not after another
             # noun, «сервер теперь webserver01» (Fable review, round 3)
-            cue = _RE_CUE.fullmatch(before) and (i == 1 or words[i - 2].endswith((",", ":", "—", "–")))
+            cue = _RE_CUE.fullmatch(before) and (i == 1 or words[i - 2].endswith((",", ":", "—", "–"))) \
+                or i >= 2 and _RE_TO.fullmatch(before) and _RE_CHANGED.fullmatch(words[i - 2].strip(_WRAPPERS))
             if _RE_LOWER_KEY.fullmatch(v) and (len(v) >= 16 or len(_RE_RUNS.findall(v)) >= 5 or cue) \
                     and not (_RE_ID_WORD.fullmatch(before) and _RE_HEX_SHA.fullmatch(v)
                              or not password and len(v) <= 12 and _RE_HEX_ID.fullmatch(v)
@@ -1058,6 +1059,12 @@ _RE_LOOSE_ID_WORD = re.compile(r"id|job|build|сборк\w{0,2}|run|issue|ticket
 # Words after which a lower-case word of letters and digits is the new secret, however plain: «теперь qwerty12345»,
 # «новый dragon1234567» (Fable review, round 2)
 _RE_CUE = re.compile(r"теперь|нов\w{1,3}|new|now", re.IGNORECASE)
+# and after a change: «сменили на qwerty12345», "changed to qwerty12345" (Codex review of holographic-memory#41)
+_RE_TO = re.compile(r"на|to", re.IGNORECASE)
+_RE_CHANGED = re.compile(r"(?:с|по|из)мен\w{0,5}|changed|set|reset", re.IGNORECASE)
+# What names a key or a token, not a password: after any other credential word (a password, a PIN, «密码») a value is read
+# as a password, of any shape (Codex review of #246)
+_RE_A_KEY = re.compile(r"key|ключ|token|токен|api", re.IGNORECASE)
 # A name and its number after a key's name, "Bitrix24", "iPhone15", "PostgreSQL16"; after a password's name it may be the
 # password, "Summer24" (Fable review)
 _RE_NAMED_NUMBER = re.compile(r"[a-z]?[A-Z]?[a-z]+(?:[A-Z]{1,3}[a-z]*)?\d\d")  # one hump at most: not "QwErTyUiOp12"

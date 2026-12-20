@@ -460,9 +460,10 @@ class HistoryMixin:
 
         Overlap, not containment: a fact that started before the window and still holds is in it. A version with
         no valid_from cannot be placed in time, so it is never claimed by a window (a search that returned the
-        whole store would answer nothing); no valid_to means it still holds. Day-precision comparison, as
-        search_as_of does: a month-precision end compares as its first day. Newest first, one row per fact,
-        bounded by *limit*.
+        whole store would answer nothing); no valid_to means it still holds. A fact that STARTED in the window
+        ranks before one that was merely still in force, so "what happened that day" is answered before "what
+        was true then"; inside each group, newest first. Day-precision comparison, as search_as_of does: a
+        month-precision end compares as its first day. One row per fact, bounded by *limit*.
         """
         if not self._versions_ready():
             return []
@@ -476,8 +477,9 @@ class HistoryMixin:
         if category:
             sql += " AND f.category = ?"
             params.append(category)
-        sql += " GROUP BY v.fact_id ORDER BY latest DESC, v.fact_id DESC LIMIT ?"
-        params.append(limit)
+        sql += (" GROUP BY v.fact_id ORDER BY CASE WHEN (? IS NULL OR v.valid_from >= ?) "
+                "AND (? IS NULL OR v.valid_from <= ?) THEN 0 ELSE 1 END, latest DESC, v.fact_id DESC LIMIT ?")
+        params += [start, start, end, end, limit]
         return [int(r[0]) for r in self._conn.execute(sql, params)]
 
     def _merge_group(self, keep: int) -> list[int]:

@@ -102,6 +102,12 @@ def test_unknown_dates_do_not_claim_a_window(store):
     assert plain not in store.fact_ids_in_window("2024-01-01", "2024-12-31")
 
 
+def test_a_fact_that_started_in_the_window_ranks_before_one_still_in_force(store):
+    earlier = store.add_fact_status("Держим дом в Таллине", valid_from="2023-01-01")[0]
+    that_day = store.add_fact_status("Продали дом в Таллине", valid_from="2026-12-19")[0]
+    assert store.fact_ids_in_window("2026-12-19", "2026-12-19") == [that_day, earlier]
+
+
 def test_window_respects_category(store):
     a = store.add_fact_status("Переезд в Лиссабон", category="project", valid_from="2024-01-01")[0]
     store.add_fact_status("Любимая книга", category="general", valid_from="2024-01-01")[0]

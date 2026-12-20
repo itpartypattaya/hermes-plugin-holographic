@@ -376,11 +376,13 @@ class FactRetriever:
         if expanded:
             arms.append(sorted(expanded))
         window = time_window(query)
+        time_ids: set[int] = set()
         if window is not None:
             in_time = self.store.fact_ids_in_window(window[0], window[1], category=category,
                                                    min_trust=min_trust, limit=limit * 3)
             if in_time:
                 arms.append(in_time)
+                time_ids = {int(f) for f in in_time}
         if not arms:
             return pool[:limit]
         scores = rrf(arms)  # one arm: 1/(k+rank) keeps its order; it only relabels
@@ -392,6 +394,9 @@ class FactRetriever:
         fused = sorted(by_id.values(), key=lambda f: (-scores.get(f["fact_id"], 0.0), -f.get("score", 0.0)))
         for fact in fused:
             fact["rrf"] = round(scores.get(fact["fact_id"], 0.0), 6)
+            if time_ids and fact["fact_id"] in time_ids:
+                # the question named this fact's day: the coverage gate admits it too (the words may never match)
+                fact["in_time_window"] = True
         return fused[:limit]
 
     def _expand_by_graph(self, query: str, candidates: dict, category, min_trust: float) -> set[int]:

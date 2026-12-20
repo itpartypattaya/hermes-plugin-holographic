@@ -3094,6 +3094,7 @@ class HolographicMemoryProvider(MemoryProvider):
         lexical = self._retriever.relevant(query, candidates, self._min_coverage, keyword_only=keyword_only,
                                            **({"rescued": rescued} if self._clause_coverage else {}))
         self._observe("coverage_admitted", lexical)
+        lexical = self._admit_time_window(candidates, lexical)
         have = {f["fact_id"] for f in lexical}
         # Streams 2 and 3 by the same function: here have = ALL the lexical (union disjoint by construction);
         # when the endpoint fails the fallback recomputes them with have = only the first five — as in off
@@ -3208,6 +3209,7 @@ class HolographicMemoryProvider(MemoryProvider):
             self._observe("fallback_candidates", candidates)
         gate = self._retriever.relevant(query, candidates, self._min_coverage)
         self._observe("coverage_admitted", gate)
+        gate = self._admit_time_window(candidates, gate)
         admissible = [f for f in gate if self._not_recent(key, f, turn) and self._recallable(f)]
         # Skip over-cap pointers while selecting the top five so other eligible facts can fill those slots.
         fresh, capped = self._cap_slots(admissible, _PREFETCH_FACTS, self._max_hints)
@@ -3222,6 +3224,17 @@ class HolographicMemoryProvider(MemoryProvider):
         if capped or extra_capped:
             self._observe("rejected_hint_cap", capped + extra_capped)
         return fresh + meaning_facts + entity_facts, by_meaning
+
+    def _admit_time_window(self, candidates: list[dict], admitted: list[dict]) -> list[dict]:
+        """Admit a fact the time window reached, by the same right as a word match: the question named its day.
+
+        Only under retrieval_fusion "rrf", where the window is an arm of its own; the mark is set by
+        FactRetriever._fuse, so a query that names no window changes nothing. Order is the fused one.
+        """
+        if self._fusion != "rrf":
+            return admitted
+        have = {f["fact_id"] for f in admitted}
+        return admitted + [f for f in candidates if f.get("in_time_window") and f["fact_id"] not in have]
 
     def _recall_failed(self, exc: Exception) -> None:
         """Recall before a turn failed and the turn goes on without facts: a warning once per kind of failure (a

@@ -733,6 +733,85 @@ def run_synthetic_zh(modes, emb, endpoint, extra: dict | None = None) -> list[di
     return rows
 
 
+def load_temporal(path: str) -> list[dict]:
+    """The frozen temporal gold (tools/build_temporal_gold.py): one case per line, real dated statements."""
+    cases = []
+    with open(Path(path).expanduser(), encoding="utf-8") as fh:
+        for n, line in enumerate(fh, 1):
+            line = line.strip()
+            if not line:
+                continue
+            case = json.loads(line)
+            keys = [f["key"] for f in case["facts"]]
+            if case["target"] not in keys or len(set(keys)) != len(keys):
+                raise SystemExit(f"{path}:{n}: target {case['target']!r} is not one fact of {keys}")
+            cases.append(case)
+    if not cases:
+        raise SystemExit(f"{path}: no cases")
+    return cases
+
+
+def run_temporal(cases, modes, emb, endpoint, extra: dict | None = None) -> list[dict]:
+    """Each case is its own small store: the target and four distractors, each dated by its real day.
+
+    The question names the target's day; every distractor is outside that window by construction
+    (build_temporal_gold drops a case where the window holds more than the target). So the arms
+    differ exactly in what can reach a fact the words do not match: meaning, and the time window.
+    """
+    rows = []
+    for mode in modes:
+        for case in cases:
+            p = make_provider(_db(f"prov_t_{case['qid']}_{mode}.db"), mode, emb, extra)
+            back = {}
+            for fact in case["facts"]:
+                r = json.loads(p.handle_tool_call("fact_store", {"action": "add", "content": fact["text"],
+                                                                "valid_from": fact["date"]}))
+                if "error" in r:
+                    raise SystemExit(f"{case['qid']}/{fact['key']}: not stored: {r}")
+                back[int(r["fact_id"])] = fact["key"]
+            probe = Probe(p)
+            coverage = {**(catch_up_vectors(p) if emb == "on" else {}), "kw_facts": _kw_facts(p)}
+            p.on_session_switch(f"t_{case['qid']}_{mode}", reset=True)
+            t0 = time.perf_counter()
+            block, ctx = probe.prefetch(case["q"])
+            ms = (time.perf_counter() - t0) * 1000
+            found = parse_ids(block)
+            keys = [back[f] for f in found if f in back]
+            targets = {case["target"]}
+            miss_cls = "-"
+            if not any(k in targets for k in keys[:5]):
+                miss_cls = classify(next((f for f, k in back.items() if k == case["target"]), None), ctx)
+            rows.append({"set": "temporal", "lang": case["lang"], "mode": mode, "emb": emb,
+                         "qid": case["qid"], "split": "frozen", "kind": case["kind"], "q": case["q"],
+                         "keys": keys, "targets": sorted(targets),
+                         "sources": {str(f): ctx["tags"].get(f, ["pool-only"]) for f in found},
+                         "hit": bool(keys) and keys[0] in targets,
+                         "wrong": [k for k in keys[:1] if k not in targets],
+                         "hit5": any(k in targets for k in keys[:5]),
+                         "wrong5": [k for k in keys[:5] if k not in targets], "out_n": len(keys),
+                         "miss_cls": miss_cls, "ms": round(ms, 1),
+                         "pool_n": len(ctx.get("pool") or []),
+                         "rerank_top5": ctx.get("rerank_top5") or [],
+                         "rank_order": ctx.get("rank_order") or [], **coverage})
+            p.shutdown()
+    return rows
+
+
+def summarize_temporal(rows: list[dict]) -> None:
+    """Per kind, because the kinds are the point: lexical is the floor, summary and cross-lingual have only the time."""
+    print(f"\n=== temporal (mode={rows[0]['mode'] if rows else '-'} emb={rows[0]['emb'] if rows else '-'}) ===")
+    print("kind           n   hit hit5  out  miss classes")
+    for kind in sorted({r["kind"] for r in rows}):
+        rs = [r for r in rows if r["kind"] == kind]
+        miss = {}
+        for r in rs:
+            if not r["hit5"]:
+                miss[r["miss_cls"]] = miss.get(r["miss_cls"], 0) + 1
+        print(f"{kind:<13}{len(rs):>3}{sum(r['hit'] for r in rs):>5}{sum(r['hit5'] for r in rs):>5}"
+              f"{sum(r['out_n'] for r in rs) / len(rs):>5.1f}  "
+              f"{', '.join(f'{k}:{v}' for k, v in sorted(miss.items())) or '-'}")
+
+
 def run_budget(budgets, split="all", repeats=3) -> list[dict]:
     """prefetch_max_tokens (0.21.0) over tools/budget_set.py: one store per budget, the same facts in the same order
     (so the same ids), the changed facts stored first with their old text and then changed. Per question: hit (every
@@ -1064,7 +1143,9 @@ def main(argv):
     saved_opener, cache = _holographic_embeddings._OPENER, None
     ap = argparse.ArgumentParser(description="Provenance probe: the sources of facts in prefetch")
     ap.add_argument("--set", default="multi",
-                    help="multi | contrast_ru | contrast_en | contrast_zh | household | budget")
+                    help="multi | contrast_ru | contrast_en | contrast_zh | household | temporal | budget")
+    ap.add_argument("--temporal-file", default="~/.hermes/memory/fixtures/gold_temporal.jsonl",
+                    help="for --set temporal: the frozen gold (tools/build_temporal_gold.py)")
     ap.add_argument("--split", default="all", choices=["all", "dev", "test"],
                     help="for --set household / budget: which split to run (default: all)")
     ap.add_argument("--budgets", default="0,150,100,60",
@@ -1194,6 +1275,8 @@ def main(argv):
             if args.set == "multi":
                 rows = run_multilingual([lg.strip() for lg in args.langs.split(",") if lg.strip()],
                                         modes, emb, args.endpoint, extra)
+            elif args.set == "temporal":
+                rows = run_temporal(load_temporal(args.temporal_file), modes, emb, args.endpoint, extra)
             elif args.set == "household":
                 rows = run_household(modes, emb, args.endpoint, split=args.split,
                                      names_fit=args.names_fit, extra=extra)
@@ -1242,6 +1325,8 @@ def main(argv):
             print(f"\n=== {args.set} emb={emb}: {len(rows)} queries -> {path}")
             if args.set == "household":
                 summarize_household(rows)
+            elif args.set == "temporal":
+                summarize_temporal(rows)
             else:
                 summarize(rows)
             all_rows.extend(rows)

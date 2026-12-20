@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import math
 import re
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:

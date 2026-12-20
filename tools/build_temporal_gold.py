@@ -25,7 +25,7 @@ Rule (fixed, reproducible):
      window the question names, and it is the target. A case that breaks it is
      dropped and counted, never repaired.
 
-Usage: python3 tools/build_temporal_gold.py [--days 10] [--out PATH]
+Usage: python3 tools/build_temporal_gold.py [--days 10] [--db PATH] [--out PATH]
 The output holds real user text: keep it in the private memory fixtures, never
 in the repository.
 """
@@ -135,8 +135,8 @@ def questions(text: str, day: str) -> dict[str, str]:
     }
 
 
-def build(days: int) -> tuple[list[dict], dict]:
-    per_day = read_messages(STATE_DB)
+def build(days: int, db: Path = STATE_DB) -> tuple[list[dict], dict]:
+    per_day = read_messages(db)
     order = sorted(per_day, reverse=True)
     if len(order) < days + 2:
         raise SystemExit(f"only {len(order)} days of kept messages: not enough for {days} cases")
@@ -171,9 +171,10 @@ def build(days: int) -> tuple[list[dict], dict]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--days", type=int, default=10, help="target days, newest first (default 10)")
+    ap.add_argument("--db", default=str(STATE_DB), help="Hermes session database, read only")
     ap.add_argument("--out", default=str(OUT))
     args = ap.parse_args(argv)
-    cases, stats = build(args.days)
+    cases, stats = build(args.days, Path(args.db).expanduser())
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8") as fh:

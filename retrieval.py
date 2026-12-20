@@ -6,7 +6,7 @@ from __future__ import annotations
 import logging
 import math
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -16,7 +16,8 @@ from . import holographic as hrr
 from .entities import _MAX_COUNTED_IDS
 from .graph import GRAPH_MAX_ENTITY_DEGREE, GRAPH_NEIGHBOUR_CAP
 from . import text as _text
-from .embeddings import FIRST_MODEL_FLOOR, VECTORS, Meaning, VectorIndex
+from .embeddings import FIRST_MODEL_FLOOR, SEARCH_MARGIN, VECTORS, Meaning, VectorIndex
+from .fusion import rrf, time_window
 from .history import CLOSED, error_kind, version_state
 from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_chars, contrastive, korean_negation,
                    negators, content_keys, content_stems, gram_coverage, gram_held, is_chinese, is_greeting, is_sea, name_forms,
@@ -255,6 +256,9 @@ class FactRetriever:
         # Graph recall (Phase 4), off by default until it is measured on a real store: a discovery is a fact the
         # words never matched, reached through a co-occurrence edge.
         self.graph_expansion = False
+        # Rank fusion (fusion.py): "blend" keeps the weighted score; "rrf" merges the words, meaning, graph and
+        # time-window arms by rank. Set by the provider from retrieval_fusion; blend until rrf is measured better.
+        self.fusion = "blend"
 
     def _settled(self) -> tuple[float, float, float]:
         """(fts, jaccard, hrr) weights, settled on first use: without numpy the HRR share goes to the words. Asking
@@ -346,8 +350,49 @@ class FactRetriever:
         # when the graph is enabled.
         expanded = self._expand_by_graph(query, candidates, category, min_trust) \
             if self.graph_expansion and corpus is self._current and roots else set()
+        if self.fusion == "rrf" and corpus is self._current and roots:
+            # A wider pool: fusion needs the arms' rankings, not just the head the caller will see.
+            pool = self._rerank(query, list(candidates.values()), limit * 3, meaning, expanded=expanded)
+            return self._fuse(query, pool, meaning, expanded, category, min_trust, limit)
         return self._rerank(query, list(candidates.values()), limit,
                             meaning if corpus is self._current else None, expanded=expanded)
+
+    def _fuse(self, query: str, pool: list[dict], meaning: Meaning | None, expanded: set[int],
+              category: str | None, min_trust: float, limit: int) -> list[dict]:
+        """RRF over the arms a query actually has: words, meaning, graph, time window.
+
+        Each arm contributes a ranked list; a fact several arms agree on wins even when
+        none of them scored it first (their scores are not comparable, their ranks are).
+        The time arm is the only one that can bring in a fact the words never matched
+        and the graph never reached: the version rows say when a fact held, and the
+        query says when the person means.
+        """
+        arms: list[list[int]] = []
+        if pool:
+            arms.append([f["fact_id"] for f in pool])
+        if meaning is not None:
+            arms.append([f["fact_id"] for f in self.by_meaning(
+                meaning, category=category, min_trust=min_trust, limit=limit * 3, margin=SEARCH_MARGIN)])
+        if expanded:
+            arms.append(sorted(expanded))
+        window = time_window(query)
+        if window is not None:
+            in_time = self.store.fact_ids_in_window(window[0], window[1], category=category,
+                                                   min_trust=min_trust, limit=limit * 3)
+            if in_time:
+                arms.append(in_time)
+        if not arms:
+            return pool[:limit]
+        scores = rrf(arms)  # one arm: 1/(k+rank) keeps its order; it only relabels
+        by_id = {f["fact_id"]: f for f in pool}
+        missing = [fact_id for fact_id in scores if fact_id not in by_id]
+        for fact in self._rows(missing, category, min_trust) if missing else []:
+            fact.pop("hrr_vector", None)
+            by_id[fact["fact_id"]] = fact
+        fused = sorted(by_id.values(), key=lambda f: (-scores.get(f["fact_id"], 0.0), -f.get("score", 0.0)))
+        for fact in fused:
+            fact["rrf"] = round(scores.get(fact["fact_id"], 0.0), 6)
+        return fused[:limit]
 
     def _expand_by_graph(self, query: str, candidates: dict, category, min_trust: float) -> set[int]:
         """Add the facts of entities one hop from the query's entities; returns their fact_ids.

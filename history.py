@@ -447,6 +447,39 @@ class HistoryMixin:
                 "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fact_merges'"))
         return self._entry["merges"]
 
+    def _versions_ready(self) -> bool:
+        """Is there a fact_versions table? A reader may open a file no history writer has touched."""
+        if not self._entry.get("versions"):
+            self._entry["versions"] = bool(self._one(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fact_versions'"))
+        return self._entry["versions"]
+
+    def fact_ids_in_window(self, start: str | None, end: str | None = None, *, category: str | None = None,
+                           min_trust: float = 0.0, limit: int = 50) -> list[int]:
+        """Current facts whose version was in force at some point in [start, end] (an open side is unbounded).
+
+        Overlap, not containment: a fact that started before the window and still holds is in it. A version with
+        no valid_from cannot be placed in time, so it is never claimed by a window (a search that returned the
+        whole store would answer nothing); no valid_to means it still holds. Day-precision comparison, as
+        search_as_of does: a month-precision end compares as its first day. Newest first, one row per fact,
+        bounded by *limit*.
+        """
+        if not self._versions_ready():
+            return []
+        sql = ("SELECT v.fact_id, MAX(v.valid_from) AS latest FROM fact_versions v "
+               "JOIN facts f ON f.fact_id = v.fact_id "
+               "WHERE v.valid_from IS NOT NULL "
+               "AND (? IS NULL OR v.valid_from <= ?) "
+               "AND (? IS NULL OR v.valid_to IS NULL OR v.valid_to >= ?) "
+               "AND f.trust_score >= ?")
+        params: list = [end, end, start, start, min_trust]
+        if category:
+            sql += " AND f.category = ?"
+            params.append(category)
+        sql += " GROUP BY v.fact_id ORDER BY latest DESC, v.fact_id DESC LIMIT ?"
+        params.append(limit)
+        return [int(r[0]) for r in self._conn.execute(sql, params)]
+
     def _merge_group(self, keep: int) -> list[int]:
         """The ids merged into *keep* (chains are rebound to the root, so one level is the whole group)."""
         if not self._merges_ready():

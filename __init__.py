@@ -1819,6 +1819,11 @@ class HolographicMemoryProvider(MemoryProvider):
         # Graph recall, off by default: a discovery is a fact the words never matched, reached through a
         # co-occurrence edge. Off until it is measured on a real store (docs/memory-graph.md).
         self._graph_expansion = is_truthy_value(self._config.get("graph_expansion", False))
+        # Rank fusion (fusion.py), "blend" by default: "rrf" merges the words, meaning, graph and time arms by rank.
+        self._fusion = str(self._config.get("retrieval_fusion", "blend")).strip().lower() or "blend"
+        if self._fusion not in ("blend", "rrf"):
+            self._config_problems.append("plugins.hermes-memory-store.retrieval_fusion must be blend or rrf")
+            self._fusion = "blend"
         # Approximate tokens the block recalled before a turn may take (0.21.0); 0 = no limit beyond five facts
         self._max_tokens = self._whole("prefetch_max_tokens", 0)
         if self._max_tokens < 0:
@@ -2354,6 +2359,7 @@ class HolographicMemoryProvider(MemoryProvider):
                                   temporal_decay_half_life=self._half_life)
         retriever.clause_coverage = self._clause_coverage
         retriever.graph_expansion = self._graph_expansion
+        retriever.fusion = self._fusion
         if self._embedding is None and self._tool_writable:  # off: no vector of an outside model stays in the file
             try:
                 dropped = store.drop_vectors() + store.drop_vectors(embeddings.RESERVE_VECTORS)
@@ -2539,6 +2545,7 @@ class HolographicMemoryProvider(MemoryProvider):
                                   temporal_decay_half_life=self._half_life)
         retriever.clause_coverage = self._clause_coverage
         retriever.graph_expansion = self._graph_expansion
+        retriever.fusion = self._fusion
         self._stores[key] = (store, retriever)
         return pair, store, retriever
 

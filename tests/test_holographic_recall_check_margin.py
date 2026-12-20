@@ -239,7 +239,7 @@ def test_one_document_is_scored_only_when_asked_for(monkeypatch):
 
 # ---------------------------------------------------------------- the probe
 
-def _stub_run(langs, modes, emb, endpoint):
+def _stub_run(langs, modes, emb, endpoint, extra=None):
     return [{"set": "multi", "lang": "en", "qid": "0", "split": "all", "kind": "real", "q": "query",
              "keys": ["f1"], "targets": ["t"], "hit": True, "hit5": True, "wrong": [], "wrong5": [],
              "sources": {"f1": ["words"]}, "miss_cls": "-", "mode": modes[0], "emb": emb, "out_n": 1}]

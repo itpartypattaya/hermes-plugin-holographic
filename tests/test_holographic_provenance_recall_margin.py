@@ -19,7 +19,7 @@ if str(_REPO / "tools") not in sys.path:
 import provenance_probe as pp  # noqa: E402
 
 
-def _stub_run(langs, modes, emb, endpoint):
+def _stub_run(langs, modes, emb, endpoint, extra=None):
     """One row shaped like run_multilingual's — every field summarize() reads is here."""
     return [{"set": "multi", "lang": "en", "qid": "0", "split": "all", "kind": "real", "q": "query",
              "keys": ["f1"], "targets": ["t"], "hit": True, "hit5": True, "wrong": [], "wrong5": [],

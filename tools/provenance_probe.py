@@ -1077,6 +1077,9 @@ def main(argv):
     ap.add_argument("--langs", default="en,ru,zh,de,ja,it,nl,th",
                     help="languages for --set multi (default: the benchmark's key ones)")
     ap.add_argument("--modes", default="off,reorder_only,gate_only")
+    ap.add_argument("--fusion", default="blend", choices=["blend", "rrf"],
+                    help="retrieval_fusion of the provider: blend (the weighted score) or rrf (rank fusion)")
+    ap.add_argument("--graph", action="store_true", help="graph_expansion on (one hop out of the query's entities)")
     ap.add_argument("--emb", default="off", choices=["off", "on", "both"])
     ap.add_argument("--endpoint", default=ENDPOINT, help="/v1/rerank URL (a mock if not set)")
     ap.add_argument("--rerank-scale", default="logit", choices=["logit", "unit"],
@@ -1184,16 +1187,20 @@ def main(argv):
                 fh.write("\n")
             return rows
         for emb in embs:
+            extra = {"retrieval_fusion": args.fusion} if args.fusion != "blend" else {}
+            if args.graph:
+                extra["graph_expansion"] = True
+            extra = extra or None
             if args.set == "multi":
                 rows = run_multilingual([lg.strip() for lg in args.langs.split(",") if lg.strip()],
-                                        modes, emb, args.endpoint)
+                                        modes, emb, args.endpoint, extra)
             elif args.set == "household":
                 rows = run_household(modes, emb, args.endpoint, split=args.split,
-                                     names_fit=args.names_fit)
+                                     names_fit=args.names_fit, extra=extra)
             elif args.set == "synthetic_zh":
-                rows = run_synthetic_zh(modes, emb, args.endpoint)
+                rows = run_synthetic_zh(modes, emb, args.endpoint, extra)
             else:
-                rows = run_contrast(args.set, modes, emb, args.endpoint)
+                rows = run_contrast(args.set, modes, emb, args.endpoint, extra)
             suffix = "" if args.set != "household" else (
                 f"_{args.split}" + ("_nfoff" if args.names_fit == "off" else ""))
             # --label: the second reranker/model must not overwrite the first one's file (item 9: bge vs jina)
@@ -1206,7 +1213,10 @@ def main(argv):
             kw_sfx = "" if not args.keywords else (
                 "_kwall" if args.kw_coverage == "all" else f"_kwhalf{args.kw_seed}")
             et_sfx = "" if args.embed_text is None else "_et" + args.embed_text.replace("+", "-")
-            path = out_dir / f"provenance_{args.set}{suffix}{label}{margin_sfx}{kw_sfx}{et_sfx}_{emb}.jsonl"
+            fusion_sfx = "" if args.fusion == "blend" else f"_{args.fusion}"
+            if args.graph:
+                fusion_sfx += "_graph"
+            path = out_dir / f"provenance_{args.set}{suffix}{label}{margin_sfx}{kw_sfx}{et_sfx}{fusion_sfx}_{emb}.jsonl"
             sha, stems = _git_sha(), _stems()
             if stems == "off":
                 print("warning: no word stems — snowballstemmer is not installed where the probe runs; the rows say "
@@ -1222,6 +1232,7 @@ def main(argv):
                 r["check_model"] = CHECK_MODEL if instruction_sha else None
                 r["check_instruction_sha256"] = instruction_sha
                 r["embed_text"] = _holographic_embeddings.EMBED_TEXT  # what the fact vectors were made from
+                r["fusion"] = args.fusion
                 r["kw_file"], r["kw_coverage"] = kw_file, kw_coverage
                 r.setdefault("emb_model", None)  # the store's own stamp when embeddings were on (catch_up_vectors)
                 r["names_fit"] = args.names_fit if args.set == "household" else "on"

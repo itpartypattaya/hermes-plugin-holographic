@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.54.5 — 2026-12-21
+
+One fix. No default, schema or network change. `screen.py` is unchanged: hermes-dreaming's copy stays valid.
 
 ### Fixed
 - **The `version_id` beside a fact's text is that text's.** `list`, `search`, `probe`, `related` and `reason` read the

@@ -506,9 +506,9 @@ class HistoryMixin:
         head = self._head_version(result["fact_id"])
         return {**result, "version_id": int(head["version_id"]) if head is not None else None}
 
-    def head_versions(self, fact_ids) -> dict[int, int]:
-        """{fact_id: the version id expect takes for it}: what search, list and the other reads show (0.44.0).
-        {} without history."""
+    def head_versions(self, fact_ids) -> dict[int, tuple[int, str]]:
+        """{fact_id: (the version id expect takes for it, that version's text)}: what search, list and the other reads
+        show (0.44.0). {} without history."""
         ids = [int(i) for i in fact_ids]
         if not ids or not self.history_ready():
             return {}
@@ -516,8 +516,8 @@ class HistoryMixin:
         for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
             # as _head_version: the highest seq that is not a correction (SQLite takes version_id from that row)
-            out.update((r[0], r[1]) for r in self.read(
-                f"SELECT fact_id, version_id, MAX(seq) FROM fact_versions WHERE status != 'corrected' "
+            out.update((r[0], (r[1], r[2])) for r in self.read(
+                f"SELECT fact_id, version_id, content, MAX(seq) FROM fact_versions WHERE status != 'corrected' "
                 f"AND fact_id IN ({','.join('?' * len(chunk))}) GROUP BY fact_id", chunk))
         return out
 

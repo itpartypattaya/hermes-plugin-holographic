@@ -8,7 +8,10 @@ Requirements, in the user's words:
   that holds for every answer that names a fact, an unchanged correction and an add that found the fact included.
 - A malformed key in expect gets the same plain refusal as any other malformed expect, not a Python message.
 - A fact another program (or a release before history) wrote has no version yet; history must still give the agent
-  a version id that expect accepts, or the agent has nothing to pass."""
+  a version id that expect accepts, or the agent has nothing to pass.
+- The version id beside a fact's text is that text's (review of #206). Another program that changes the fact between
+  the reading of the text and of its version must not lend the old text the new version's id: a write with it would
+  overwrite a change the agent never saw."""
 from __future__ import annotations
 
 import json
@@ -19,6 +22,7 @@ pytest.importorskip("numpy")
 
 from hermes_plugin_holographic import HolographicMemoryProvider
 from hermes_plugin_holographic.history import HistoryMixin
+from hermes_plugin_holographic.store import MemoryStore
 
 DIM = 256
 
@@ -128,3 +132,26 @@ def test_a_legacy_fact_has_a_version_expect_accepts(provider):
     answer = _call(provider, action="change", fact_id=fact_id, content="Kim works at Globex",
                    valid_from="2026-10-12", expect={str(fact_id): version["version_id"]})
     assert answer.get("status") == "changed", answer
+
+
+# --- the version of the text shown ------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("read,key", [({"action": "list"}, "facts"),
+                                      ({"action": "search", "query": "which floor is the office on"}, "results")])
+def test_a_text_never_carries_the_version_of_a_change_it_does_not_show(provider, tmp_path, monkeypatch, read, key):
+    fact_id = _call(provider, action="add", content="The office is on floor 3")["fact_id"]
+    other = MemoryStore(str(tmp_path / "memory_store.db"), hrr_dim=DIM)  # another window on the same file
+    real = provider._store.head_versions
+
+    def after_the_other_window(ids, *args):
+        monkeypatch.setattr(provider._store, "head_versions", real)
+        other.change_fact(fact_id, "The office is on floor 5")
+        return real(ids, *args)
+
+    monkeypatch.setattr(provider._store, "head_versions", after_the_other_window)
+    shown = _call(provider, min_trust=0, **read)[key][0]
+    other.close()
+    assert shown["content"] == "The office is on floor 3"
+    assert shown.get("version_id") != _head(provider, fact_id)
+    again = _call(provider, min_trust=0, **read)[key][0]  # nobody in between: the text and its own version
+    assert again["content"] == "The office is on floor 5" and again["version_id"] == _head(provider, fact_id)

@@ -4090,18 +4090,22 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _with_versions(self, items: list) -> list:
         """Each fact found with `version_id`, the version expect takes for it, so a conditional write needs no history
-        call first (0.44.0). Not in recall's injected hints: those are paid on every turn."""
+        call first (0.44.0). Not in recall's injected hints: those are paid on every turn. The text was read before:
+        when another process changed the fact since, its new version is not this text's, and the text goes without one
+        (review of #206) — with that id a write would pass expect over a change the caller never saw."""
         heads = self._store.head_versions([i["fact_id"] for i in items if isinstance(i, dict)
                                            and isinstance(i.get("fact_id"), int) and not isinstance(i["fact_id"], bool)])
         for i in items:
             if isinstance(i, dict) and i.get("fact_id") in heads:
-                i["version_id"] = heads[i["fact_id"]]
+                version_id, text = heads[i["fact_id"]]
+                if text == i.get("content"):
+                    i["version_id"] = version_id
         return items
 
     def _version_of(self, fact_id: int) -> dict:
         """{"version_id": ...} of a fact just written (0.44.0); {} without history."""
         head = self._store.head_versions([fact_id]).get(fact_id)
-        return {} if head is None else {"version_id": head}
+        return {} if head is None else {"version_id": head[0]}
 
     def _entity_query(self, method: str, a: dict) -> str:
         """'probe' / 'related': single-entity retriever queries."""

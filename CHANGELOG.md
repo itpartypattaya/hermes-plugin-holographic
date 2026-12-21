@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **The `version_id` beside a fact's text is that text's.** `list`, `search`, `probe`, `related` and `reason` read the
+  text and its version one after the other; when another process changed the fact in between, the old text came with the
+  new version's id, and a write with it in `expect` overwrote a change the agent never saw. Such a text now comes
+  without a `version_id` (the next read has it).
+
 ## 0.54.4 — 2026-12-18
 
 The credential screen after the Codex reviews of hermes-dreaming#82 and holographic-memory#39 and #40, with three

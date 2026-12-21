@@ -12,7 +12,8 @@ embedding_fallback_model, embedding_fallback_key_env (a spare endpoint of the sa
 embedding_reserve_model, embedding_reserve_key_env (a reserve model with vectors of its own) (embeddings.py, README).
 Rescoring by a cross-encoder (rerank.py, off by default; one mode — the pool is reordered, admission stays
 with coverage): rerank (off | on), rerank_url, rerank_model, rerank_top_k, rerank_weight, rerank_window,
-rerank_scale, rerank_timeout (README).
+rerank_scale, rerank_timeout (README). fact_store search reserves meaning slots when the words fill the whole
+limit: search_meaning_reserve (0 = the words-first splice, unchanged).
 Fact history, provenance and forgetting: docs/history.md. The fact bridge's received stores, read only for their owner
 in the owner's private chats: bridge_received (received.py, docs/bridge.md 14)."""
 
@@ -1867,6 +1868,12 @@ class HolographicMemoryProvider(MemoryProvider):
         # the blend. Shared by every store; one synchronous call at recall time, backoff on failure (rerank.py).
         self._rerank = rerank.settings_from(self._config)
         self._rescorer = (rerank.Rescorer(self._rerank, secret_check=_secret_in) if self._rerank else None)
+        # fact_store search: when the words fill the whole limit, up to this many tail slots go to the closest
+        # meaning facts instead, words-first kept (0.55.0). 0 = the reviewed splice, unchanged.
+        try:
+            self._search_meaning_reserve = max(0, min(int(self._config.get("search_meaning_reserve", 0) or 0), 10))
+        except (TypeError, ValueError):
+            self._search_meaning_reserve = 0
         self._recall_check = None  # embeddings.RECALL_CHECK_MARGIN's default check (recall_check.py), made on first use
         if self._rescorer and self._rescorer.unavailable():
             logger.warning("holographic: rerank is on but cannot run (%s); the current order is kept",
@@ -2187,6 +2194,10 @@ class HolographicMemoryProvider(MemoryProvider):
              "a slow local endpoint is the normal case). Capped so embedding_timeout (counted only when "
              "embeddings are on) + rerank_timeout fit the prefetch budget, like README and CHANGELOG say",
              "default": current("rerank_timeout", "3.0")},
+            {"key": "search_meaning_reserve", "description": "fact_store search: when the words fill the whole "
+             "limit, up to this many tail slots go to the store's closest meaning facts instead (words-first "
+             "kept; needs search by meaning on and a floor they reach)",
+             "default": current("search_meaning_reserve", "0")},
         ]
         # The wizard takes the first choice when the default is none of them, and Enter saves it: `recall_history: off`,
         # which YAML reads as the bool False, came back "on". A switch is offered in its own pair of words, another
@@ -4599,13 +4610,28 @@ class HolographicMemoryProvider(MemoryProvider):
                     results, words = reordered, list(reordered)
             except Exception as exc:  # noqa: BLE001 - as in _unified_stream: the results stay, the failure is counted
                 self._rescorer.note_failure(f"search: {error_kind(exc)}")
-        if meaning is not None and len(results) < limit:  # by meaning: after every fact that holds the words
+        full = len(results) >= limit
+        if meaning is not None and not full:  # by meaning: after every fact that holds the words
             for fact in self._retriever.by_meaning(meaning, exclude={f["fact_id"] for f in results},
                                                    category=a.get("category"), min_trust=self._trust_floor(a),
                                                    limit=limit - len(results), margin=embeddings.SEARCH_MARGIN,
                                                    min_score=self._floor(meaning)):
                 fact["match"] = "meaning"
                 results.append(fact)
+        if meaning is not None and full and self._search_meaning_reserve > 0:
+            # search_meaning_reserve (0.55.0): the words fill the whole limit, yet the store's closest meaning
+            # facts deserve their slots — the words' own tail yields, words-first kept. beyond_words cannot serve
+            # here: its bar is the best word fact's cosine + beat, and in a compressed similarity band (every
+            # fact close to every message, the 2026-12-04 measurement) that bar sits above the semantic top, so
+            # nothing ever beats it and the fact asked for stays hidden behind facts that only hold the words.
+            spare = self._retriever.by_meaning(meaning, exclude={f["fact_id"] for f in results},
+                                               category=a.get("category"), min_trust=self._trust_floor(a),
+                                               limit=min(self._search_meaning_reserve, limit),
+                                               margin=embeddings.SEARCH_MARGIN, min_score=self._floor(meaning))
+            if spare:
+                for fact in spare:
+                    fact["match"] = "meaning"
+                results = results[:limit - len(spare)] + spare
         if meaning is not None and words:  # closer in meaning than anything the words found: shown too (0.14.4)
             for fact in self._retriever.beyond_words(meaning, a["query"], words, exclude={f["fact_id"] for f in results},
                                                      category=a.get("category"), min_trust=self._trust_floor(a),

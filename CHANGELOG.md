@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.55.0 — 2026-12-21
+
+### Added
+- **`search_meaning_reserve`** (fact_store search, off by default): when the words fill the whole limit, up to
+  this many tail slots go to the store's closest meaning facts instead — the words-first order is kept, the
+  words' own tail yields. Before, a paraphrase whose fact shares no word with the query could only arrive
+  through by_meaning's fill (never runs on a full pool) or beyond_words' beat bar — and in a compressed
+  similarity band (every fact close to every message: the 2026-12-04 e5 measurement, a store about one subject
+  at 0.74–0.85) the bar (the best word fact's cosine + 0.06) sits above the semantic top, so the fact asked
+  for stayed hidden behind facts that only hold the words. Needs search by meaning on and a floor the facts
+  reach (embedding_min_score with embedding_floor_admits). Measured on a live store (821 facts, 2026-12-21):
+  the query's similarity band was 0.75–0.82, the store's semantic top-1 at 0.815 against a word pool whose
+  best cosine was 0.796 — the bar 0.856 admitted nothing; with the reserve the top meaning facts take the
+  tail slots.
+
 ## 0.54.4 — 2026-12-18
 
 The credential screen after the Codex reviews of hermes-dreaming#82 and holographic-memory#39 and #40, with three

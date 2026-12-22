@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.55.0 — 2026-12-22
+
+Korean non-use decisions, search by meaning for models of a narrow similarity band, no rule lost by `auto_extract`,
+shorter tool descriptions. No new setting, no change of defaults, stored data or network. `screen.py` is unchanged:
+hermes-dreaming's copy stays valid.
 
 ### Added
 - **Korean `auto_extract` (#252)**: a named tool or project as the topic subject of a non-use decision

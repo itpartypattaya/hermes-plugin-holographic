@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **A fact recalled before a turn shows up to 600 characters, not 300 (#251)**, and the new `prefetch_line_chars` sets it
+  (`0` = never cut). Of two rules that differ by a word, the asked one came first but was cut before its answer, while the
+  shorter one was whole, and an agent without the memory tools could answer from the wrong rule. The block grows only for
+  facts longer than 300 characters. With a small `prefetch_max_tokens` such a fact may no longer fit and is then left out
+  whole: `prefetch_line_chars: 300` brings the old cut back. `tools/duplicate_count.py` knows both cuts and takes
+  `--line-chars` for another.
+
 ## 0.55.0 — 2026-12-22
 
 Korean non-use decisions, search by meaning for models of a narrow similarity band, no rule lost by `auto_extract`,

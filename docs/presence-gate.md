@@ -48,7 +48,7 @@ changes for them.
 
 | Zone | What the context physically holds | Artifact stored per event | Match |
 |---|---|---|---|
-| Recall block (`<memory-context>`) | **only the cut form**: collapsed, ≤300-char cap, suffixes | the emitted line, verbatim | whole line ↔ whole line inside a `<memory-context>` block |
+| Recall block (`<memory-context>`) | **only the cut form**: collapsed, cut at `prefetch_line_chars`, suffixes | the emitted line, verbatim | whole line ↔ whole line inside a `<memory-context>` block |
 | `fact_store` JSON results | **only the full form**: `content`, uncut | `(fact_id, content)` of the revision | `json.loads` the result, compare the pair |
 
 Neither form ever appears in the other zone, so nothing is searched in both versions; the gate never
@@ -73,22 +73,22 @@ today's window.
 | Layer | Where it lives | How the design handles it |
 |---|---|---|
 | JSON escapes: `\"`, `\\`, `\n`, control chars (mandatory) and `\uXXXX` (only pre-#62, `ensure_ascii=True`) | tool results; old messages keep the `\u` form | `json.loads` undoes all of it — pre-#62 and post-#62 messages parse identically, so **no migration** and no dependency on PR #62 |
-| Render: collapse + 300-cap + suffixes | block only | storing the as-emitted line — the form is never recomputed |
+| Render: collapse + line cap + suffixes | block only | storing the as-emitted line — the form is never recomputed |
 | Nothing (prose is plain text) | quotes, paraphrases, foreign blocks | out of scope by the maintainer's decision |
 
 Consequence: the gate never needs to know which characters are escaped anywhere.
 
-## The cut: 299
+## The cut: one less than the cap
 
-The cap is `_PREFETCH_LINE_CHARS = 300`; a longer line becomes `flat[:limit - 1] + "…"` — 299 characters and an
-ellipsis. The 299 is derived (`limit - 1`), not stored: no second constant is introduced, so the cap cannot
-drift from its cut. Presence code derives the boundary from `_PREFETCH_LINE_CHARS` / `_one_line`; no exact-digit test pins
-`299 + "…"` - the cap is covered by behaviour only, not CI-pinned (do not read it as pinned).
+The cap is `prefetch_line_chars` (600 by default, `_PREFETCH_LINE_CHARS`; a fixed 300 before 0.56.0; 0 = no cut); a longer
+line becomes `flat[:limit - 1] + "…"`. The boundary is derived (`limit - 1`), not stored: no second constant is
+introduced, so the cap cannot drift from its cut. Presence code keeps the emitted line and never works the cut out again.
+`tests/test_prefetch_line_chars.py` pins the cap.
 
 **Cut-line policy — option (a)** (the maintainer's pick-one): compare the stored cut line against the cut form
 of the revision in question; two revisions differing only past the cap share one line, which yields a rare false
 "visible" — accepted and documented; the rare false-"visible" case is not separately pinned. Option (b) (a cut line proves nothing) is rejected because every
-fact longer than 299 characters would then never suppress, i.e. the very duplicates this gate exists to stop.
+fact longer than the cap would then never suppress, i.e. the very duplicates this gate exists to stop.
 
 ## Spill policy
 

@@ -21,8 +21,9 @@ plugins:
 - **The budget never cuts a line.** A fact whose line does not fit is left out whole: a cut can drop the "not", the
   condition or the date and turn it into a different claim. The next, shorter fact may still fit, so the facts that
   go in are not always a prefix of the ranking, but they keep its order. This is a guarantee about the budget, not
-  about every line: the older 300-character cap on a prefetch line (it predates the budget and applies with the
-  budget on or off) still shortens a longer fact to 299 characters and "…" — see the stand below. `fact_store search`
+  about every line: `prefetch_line_chars` (600 by default, a fixed 300 before 0.56.0; on with the budget on or off)
+  shortens a longer fact to one character less and "…". A fact of 301-600 characters that used to go in cut now needs
+  room for its whole line, so under a small budget it can be left out; `prefetch_line_chars: 300` brings the cut back. `fact_store search`
   returns such a fact in full.
 - **A left-out fact is not "recalled"**: it gets no recall count, no journal receipt, and it is not held back by
   `prefetch_repeat_turns`, so the next turn can bring it.
@@ -30,7 +31,7 @@ plugins:
 - **Reported without text**: `fact_store stats` shows
   `prefetch_budget: {max_tokens, last: {kept, dropped, tokens}, dropped_total}` while the budget is on; a debug log
   line gives the counts and the left-out fact ids. No fact or message text is logged.
-- **Off is off**: unset or `0` injects byte for byte what 0.20.x did, and `stats` has no `prefetch_budget` key.
+- **Off is off**: unset or `0` injected byte for byte what 0.20.x did (since 0.56.0 up to `prefetch_line_chars` of a fact), and `stats` has no `prefetch_budget` key.
 - A value that is not a whole number, or is negative, is a config problem named in the system prompt; memory stays
   off for the session until it is fixed, as with every other numeric key.
 
@@ -82,7 +83,8 @@ What it shows:
   without a budget.
 - **The pre-existing 300-character line cap does cut facts**: without a budget, `l06` counts as a hit, but its line
   ends in "…" before the asked part (the logo and its date). The budget never adds such a cut — a line that does not
-  fit is left out — but it does not lift the old cap either. That cap is unchanged in 0.21.0.
+  fit is left out — but it does not lift the old cap either. That cap was unchanged in 0.21.0, where
+  this was measured; since 0.56.0 it is `prefetch_line_chars`, 600 by default.
 - Misses that do not depend on the budget: three paraphrase questions with no shared words (lexical recall alone;
   search by meaning is off on the stand). Noise: a message naming a person recalls that person's facts by design
   (`x01`), and "bank card PIN" shares "bank" with a fact (`x03`).

@@ -113,7 +113,7 @@ In `config.yaml` under `plugins.hermes-memory-store`:
 |-----|---------|-------------|
 | `db_path` | `$HERMES_HOME/memory_store.db` | SQLite database path |
 | `auto_extract` | `false` | Store user sentences that state a preference or decision (English, Russian, Ukrainian, Chinese, French, Spanish, Korean) after each completed turn, and also before context compression and at session end (not in `scope: user`, where a whole transcript cannot be attributed), at trust 0.4; questions, replies to the assistant ("I like that, sounds good") and restatements of a stored fact (the same words in the same order, whatever their form) are skipped. In a store several people write to (not `scope: user`) the fact opens with its author's display name ("Leon: I prefer green tea."), and a sentence nobody can be named for — an observed group message, a transcript without authors, an author without a plain name — is not stored (0.39.1) |
-| `mirror_memory_writes` | `false` | Also store every built-in memory `add` (MEMORY.md / USER.md) as a fact |
+| `mirror_memory_writes` | `false` | Also store every built-in memory `add` (MEMORY.md / USER.md) as a fact. A replaced entry changes its fact, a removed one is forgotten if only the entry made it: a fact somebody told the agent or confirmed stays, and so does one a `fact_store` call stored. The text of a fact merged into another is not stored again |
 | `default_trust` | `0.5` | Trust score of a new fact |
 | `min_trust_threshold` | `0.3` | Facts below this trust are not recalled |
 | `temporal_decay_half_life` | `0` | Days; `0` turns recency decay off. Age counts from when the fact's current version was recorded: feedback, keywords and tags do not make a fact younger |
@@ -335,7 +335,7 @@ A fact that stops being current is not overwritten. The agent says what happened
   version as `merged`: the copy leaves search, recall and `list`; its versions, sources and confirmations stay under
   its own id (`history {keep}` shows them under `merged_from`, `history {copy}` says `merged_into`), and its last text
   answers `exists` with the keep when added again, also from auto-extraction — while the keep is still at the
-  version it had at the merge (`into_version_id`); once the keep is changed or ended, the copy's text is its past
+  version it had at the merge (`into_version_id`; a correction of its date alone moves the mark along); once the keep is changed or ended, the copy's text is its past
   claim (`past_version`); after a change, end or correction of the keep auto-extraction still skips it. The keep
   keeps its own text, trust and origin; keywords are joined (or given), the counts added once.
   `expect: {"<id>": <version_id>}` merges only if every named fact is still at that version (`version_id` is in
@@ -555,7 +555,9 @@ plugins:
   fact for it (its words pass the coverage gate in that store); other sentences go where they always went — a
   retelling of a received fact in other words is the owner's own sentence and goes to the profile store. A write or
   rating by number without `store`, of a number this session showed only from the received store, is refused with a
-  hint: the same number in the profile store is another fact.
+  hint: the same number in the profile store is another fact. The numbers in a merge's `from` count too. A call that
+  names a store is refused, reads included, when that store is not there: its pair was taken out of the configuration,
+  say.
 - **Only its own file takes facts from the computer.** The endpoint writes a fact (`add`, `link`, `change`, …) only
   into a store that has the receiving role (`not_a_receiver` otherwise, nothing written: a source takes `begin_run` and
   carried-back forgets only), and gives that role only to `holographic-bridge/<pair>.db` of the profile, while it holds

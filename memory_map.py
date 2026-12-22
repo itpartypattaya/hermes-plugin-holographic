@@ -447,10 +447,23 @@ class _Snapshot:
         current = {r["fact_id"]: r for r in self.rows(
             "SELECT fact_id, content, category, trust_score, retrieval_count, helpful_count, created_at, updated_at "
             "FROM facts ORDER BY fact_id")}
+        # A forgotten fact whose row lies beside its tombstone (a backup put back) is not in the map, as the next writer's
+        # open would leave it: with its versions and its copies, and those of any keep that has a tombstone.
+        beside, unsaid = set(), []
+        if self.history and self.has("forgotten"):
+            beside = set(s.beside_their_tombstone())
+            if self.has("fact_merges"):
+                beside |= {r["from_fact_id"] for r in self.rows(
+                    "SELECT from_fact_id, into_fact_id FROM fact_merges WHERE into_fact_id IN (SELECT fact_id FROM "
+                    "forgotten)")}
         versions: dict[int, list[dict]] = {}
         if self.history:
             for r in self.rows("SELECT * FROM fact_versions ORDER BY fact_id, seq"):
+                if r["fact_id"] in beside:
+                    unsaid.append(r["content"])
+                    continue
                 versions.setdefault(r["fact_id"], []).append(r)
+        unsaid += [current.pop(fact_id)["content"] for fact_id in beside & current.keys()]
         merges = {r["from_fact_id"]: r for r in self.rows(
             "SELECT from_fact_id, into_fact_id, merged_at FROM fact_merges ORDER BY from_fact_id")} \
             if self.has("fact_merges") else {}
@@ -508,6 +521,11 @@ class _Snapshot:
         speakers = {entity_key(name) for vs in versions.values() for v in vs
                     if (name := _shown(v.get("src_user_name"))) and entity_key(name)}
         ents, links = self._entities(facts, speakers)
+        if unsaid:  # a nickname only such a fact's text gave to a name other facts have
+            nicknames = s._aka_alias_keys(unsaid) - s._aka_alias_keys(f["text"] for f in facts.values())
+            for e in ents:
+                for key in ("aliases", "text_aliases"):  # a read-only store may list one under either
+                    e[key] = [a for a in e[key] if entity_key(a) not in nicknames]
         for fid, fact in facts.items():
             fact["ents"] = links.get(fid, [])
         self._weak(facts)

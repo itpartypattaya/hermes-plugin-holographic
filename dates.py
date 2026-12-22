@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
+from itertools import combinations
 
 # (phrase, offset in days); the longer phrases first, so "the day after tomorrow" is not read as "tomorrow"
 _WORDS = (
@@ -32,6 +33,8 @@ _RE_DAY = re.compile(
     # spaces, tabs and no-break spaces inside a phrase, not a line break: "the day after\n\nTomorrow we return"
     r"(?<![\w-])(" + "|".join(w.replace(" ", "[ \t\u00a0]+") for w, _ in _WORDS) + r")(?![\w-])(?!['’]s\b)(?!\s*\(?" + _ISO + ")",
     re.IGNORECASE)
+_RE_DATED = re.compile(r"(?<![\w-])(" + "|".join(w.replace(" ", "[ \t\u00a0]+") for w, _ in _WORDS) + r") \(" + _ISO + r"\)",
+                       re.IGNORECASE)
 _OFFSETS = {w.lower(): d for w, d in _WORDS}
 # Spans the text quotes rather than says: «…», "…", “…”, „…“, `…`, and URLs
 _RE_KEEP = re.compile(r"«[^»]*»|\"[^\"]*\"|“[^”]*”|„[^“”]*[“”]|`[^`]*`|https?://\S+|www\.\S+", re.IGNORECASE)
@@ -64,4 +67,24 @@ def absolutize(text: str, today: date | None) -> tuple[str, list[str]]:
     return _RE_DAY.sub(day, text), added
 
 
-__all__ = ["absolutize"]
+def undated_forms(text: str) -> set[str]:
+    """What may have been said before absolutize put its days in: *text* with every choice of the days in its form,
+    "tomorrow (2026-11-28)", taken out, itself included. A person may write a day in that form too, and nothing tells
+    theirs from an added one (review 2026-12-22). Past _MAX_DATED of them only all or none are taken out."""
+    text = text or ""
+    dated = [m.span() for m in _RE_DATED.finditer(text)]
+    sizes = range(len(dated) + 1) if len(dated) <= _MAX_DATED else (0, len(dated))
+    forms = set()
+    for size in sizes:
+        for gone in combinations(dated, size):
+            form = text
+            for start, end in reversed(gone):
+                form = form[:start] + form[start:end].rpartition(" (")[0] + form[end:]
+            forms.add(form)
+    return forms
+
+
+_MAX_DATED = 6  # 64 forms
+
+
+__all__ = ["absolutize", "undated_forms"]

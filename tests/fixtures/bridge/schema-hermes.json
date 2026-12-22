@@ -864,11 +864,11 @@
   },
   "trg_fact_entities_edge": {
    "table": "fact_entities",
-   "sql": "CREATE TRIGGER trg_fact_entities_edge AFTER INSERT ON fact_entities BEGIN INSERT OR IGNORE INTO entity_relations (src_entity_id, dst_entity_id, relation, weight) SELECT fe1.entity_id, fe2.entity_id, 'co_occurs', 1.0 FROM fact_entities fe1, fact_entities fe2 WHERE fe1.fact_id = NEW.fact_id AND fe2.fact_id = NEW.fact_id AND fe1.entity_id < fe2.entity_id; END"
+   "sql": "CREATE TRIGGER trg_fact_entities_edge AFTER INSERT ON fact_entities BEGIN INSERT OR IGNORE INTO entity_relations (src_entity_id, dst_entity_id, relation, weight) SELECT MIN(NEW.entity_id, entity_id), MAX(NEW.entity_id, entity_id), 'co_occurs', 1.0 FROM fact_entities WHERE fact_id = NEW.fact_id AND entity_id != NEW.entity_id; END"
   },
   "trg_fact_entities_unedge": {
    "table": "fact_entities",
-   "sql": "CREATE TRIGGER trg_fact_entities_unedge AFTER DELETE ON fact_entities BEGIN DELETE FROM entity_relations WHERE (src_entity_id = OLD.entity_id OR dst_entity_id = OLD.entity_id) AND NOT EXISTS ( SELECT 1 FROM fact_entities fe1 JOIN fact_entities fe2 ON fe1.fact_id = fe2.fact_id WHERE fe1.entity_id = entity_relations.src_entity_id AND fe2.entity_id = entity_relations.dst_entity_id); END"
+   "sql": "CREATE TRIGGER trg_fact_entities_unedge AFTER DELETE ON fact_entities BEGIN DELETE FROM entity_relations WHERE ((src_entity_id = OLD.entity_id AND dst_entity_id IN (SELECT entity_id FROM fact_entities WHERE fact_id = OLD.fact_id)) OR (dst_entity_id = OLD.entity_id AND src_entity_id IN (SELECT entity_id FROM fact_entities WHERE fact_id = OLD.fact_id))) AND NOT EXISTS ( SELECT 1 FROM fact_entities fe1 JOIN fact_entities fe2 ON fe1.fact_id = fe2.fact_id WHERE fe1.entity_id = entity_relations.src_entity_id AND fe2.entity_id = entity_relations.dst_entity_id); END"
   },
   "version_names_ad": {
    "table": "fact_versions",

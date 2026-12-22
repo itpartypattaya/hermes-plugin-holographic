@@ -47,7 +47,8 @@ from .text import (  # they lived here, and tests import _split_tags from the pa
     _KW_MARK, _MAX_KEYWORD_CHARS, _MAX_KEYWORDS, _join_tags, _keywords, _split_tags)
 from .entities import is_wiki_pointer
 from .entity_names import entity_key
-from .history import ORIGINS, ChangedSince, DetailsLost, EndedSince, HistoryTooNew, NotFound, NotOwned, parse_day
+from .history import (ORIGINS, ChangedSince, DetailsLost, EndedSince, ForgottenText, HistoryTooNew, NotFound, NotOwned,
+                      parse_day)
 from .store import DuplicateContentError, MemoryStore, unusable_names
 from .retrieval import FactRetriever, _warn_once, error_kind
 from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_floor, _fact_problem, _labels_problem,
@@ -1907,6 +1908,7 @@ class HolographicMemoryProvider(MemoryProvider):
         self._session_id = ""
         self._op_lock = threading.RLock()
         self._pending: dict[str, Counter] = {}  # store key -> buffered recall counts for THAT database
+        self._pending_texts: dict[str, dict] = {}  # store key -> {fact_id: the text those counts are of}
         # session|store -> {(fact_id, content hash): prefetch turn it was last injected}; bounded LRU of sessions.
         self._injected: OrderedDict[str, OrderedDict] = OrderedDict()
         # session|store -> revisions an injection recorded a memory attempt for: only those can be refreshed without
@@ -2410,6 +2412,7 @@ class HolographicMemoryProvider(MemoryProvider):
             old_key = next(k for k in self._stores if k not in (key, self._scope_key))
             self._flush_counts(old_key)
             self._pending.pop(old_key, None)
+            self._pending_texts.pop(old_key, None)
             self._stores.pop(old_key)[0].close()
         return self._stores[key]
 
@@ -2804,6 +2807,12 @@ class HolographicMemoryProvider(MemoryProvider):
                     # "not_emitted_reason_not_recorded" (review).
                     self._observe("rejected_hint_cap", [f for f in fresh if id(f) not in stayed])
                 fresh = kept
+            if fresh:  # chosen a moment ago (seconds, with a rerank): a fact another process forgot, ended or reworded
+                # since is not shown (review 2026-12-22)
+                now = {r["fact_id"]: r["content"] for r in self._store.read(
+                    f"SELECT fact_id, content FROM facts WHERE fact_id IN ({','.join('?' * len(fresh))})",
+                    [f["fact_id"] for f in fresh])}
+                fresh = [f for f in fresh if now.get(f["fact_id"]) == f["content"]]
             lines = []
             if fresh:
                 sources = self._store.current_sources(
@@ -3586,7 +3595,7 @@ class HolographicMemoryProvider(MemoryProvider):
         while a pair sends from here (docs/bridge.md 5)."""
         if tool_name == "fact_bridge" and any(p.send_from for p in self._pairs):
             return self._fact_bridge(args if isinstance(args, dict) else {})
-        if self._pairs and isinstance(args, dict) and "store" in args:
+        if isinstance(args, dict) and "store" in args:  # also with no pair left: the number is still that store's
             wanted, args = args.get("store"), {k: v for k, v in args.items() if k != "store"}
             if wanted not in (None, ""):
                 handle = next((h for h in self._received_here() if h[0].label == wanted), None)
@@ -3634,12 +3643,15 @@ class HolographicMemoryProvider(MemoryProvider):
         the usual store showed too, or never shown from a received store, goes through as always."""
         if tool_name == "fact_store" and args.get("action") in _ID_READS:
             return None
-        for key in _FACT_ID_ARGUMENTS.get(tool_name, ()):
-            if not _is_fact_id(args.get(key)) or int(args[key]) in self._shown_usual:
+        named = [args.get(key) for key in _FACT_ID_ARGUMENTS.get(tool_name, ())]
+        if args.get("action") == "merge":  # the copies too: a merge has no undo (review 2026-12-22)
+            named += args["from"] if isinstance(args.get("from"), list) else [args.get("from")]
+        for number in named:
+            if not _is_fact_id(number) or int(number) in self._shown_usual:
                 continue
             for pair, _, _ in handles:
-                if int(args[key]) in self._shown_received.get(pair.label, ()):
-                    return tool_error(f"#{int(args[key])} was shown from {pair.label}, the store received from the "
+                if int(number) in self._shown_received.get(pair.label, ()):
+                    return tool_error(f"#{int(number)} was shown from {pair.label}, the store received from the "
                                       f"owner's PC: pass store: \"{pair.label}\" to {args.get('action') or 'rate'} it "
                                       "there. The same number in the usual store is another fact; search it first if "
                                       "you mean that one. Nothing was changed.")
@@ -3727,6 +3739,9 @@ class HolographicMemoryProvider(MemoryProvider):
                               "held, another window ended it: read history again and decide anew. If you read it "
                               "as ended and the person said it holds again, repeat the call with resume: true. "
                               "Nothing was changed.", ended={str(exc.fact_id): exc.valid_to})
+        except ForgottenText as exc:  # a scheduled job (_unforgotten)
+            left = args.get("supersedes" if args["action"] == "add" else "fact_id")  # the fact it would have become
+            return self._forgotten_answer(exc.gone, None if left is None else int(left))
         except UnicodeError as exc:  # a ValueError, but its text may hold a piece of a fact
             return self._failed(tool_name, args, exc)
         except (ValueError, RuntimeError) as exc:  # the plugin's own refusals, HistoryUnavailable, HistoryTooNew
@@ -4039,7 +4054,9 @@ class HolographicMemoryProvider(MemoryProvider):
         knowledge, prefetch injected the same sentence a second time, and the copy outlived the entry when it was
         reworded or removed. When on, ``replace`` and ``remove`` follow the entry through
         ``metadata["previous_content"]`` (the exact old entry; ``old_text`` is only a search fragment): a replaced
-        entry is a change of its fact (history kept), a removed one is forgotten."""
+        entry is a change of its fact (history kept), a removed one is forgotten when only the mirror made the fact: one
+        somebody told the agent, or confirmed, stays (forget_mirrored). The text of a copy merged into a current fact
+        is not stored again, as by add."""
         if not (self._writable and self._store and is_truthy_value(self._config.get("mirror_memory_writes", False))):
             return
         refused = bool(content) and bool(_write_problem(content))
@@ -4050,18 +4067,13 @@ class HolographicMemoryProvider(MemoryProvider):
         source = self._source("mirror")
         try:
             old = self._store.read("SELECT fact_id FROM facts WHERE content = ?", (previous.strip(),)) if previous.strip() else []
-            if refused:  # the entry was replaced by a text the screen keeps out: its old copy no longer mirrors it (H14)
-                if old:
-                    self._store.forget_fact(old[0]["fact_id"])
-            elif action == "add" and content:
+            if refused or action == "remove":  # refused: the entry was replaced by a text the screen keeps out, and its
+                if old:  # old copy no longer mirrors it (H14)
+                    self._store.forget_mirrored(old[0]["fact_id"])
+            elif action == "replace" and content and old:  # the new text already being a fact ends the old one (change_fact)
+                self._store.change_mirrored(old[0]["fact_id"], content, source=source)
+            elif action in ("add", "replace") and content and self._store.merged_match(content) is None:
                 self._store.add_fact_status(content, category=category, source=source)
-            elif action == "replace" and content:
-                if old:  # the new text already being a fact ends the old one (change_fact)
-                    self._store.change_fact(old[0]["fact_id"], content, source=source)
-                else:
-                    self._store.add_fact_status(content, category=category, source=source)
-            elif action == "remove" and old:
-                self._store.forget_fact(old[0]["fact_id"])
         except Exception as exc:  # noqa: BLE001 - the core's own memory write went through; the mirror's failure is said
             _warn_once("memory mirror failed", exc)
 
@@ -4070,6 +4082,7 @@ class HolographicMemoryProvider(MemoryProvider):
         # Close on the caller's thread: leaving the shared connection (+ write lock) to GC keeps it alive on a gateway.
         self._flush_counts()
         self._pending.clear()  # counts the database refused now are dropped, never applied to another store
+        self._pending_texts.clear()
         for store, _ in self._stores.values():
             try:
                 store.close()
@@ -4084,14 +4097,17 @@ class HolographicMemoryProvider(MemoryProvider):
     def _counted(self, results: list) -> list:
         """Count the facts handed to the model as recall (prefetch, search/probe/related/reason; never list or
         contradict). Buffered and written in one statement every few recalls and at session boundaries, without
-        waiting on another process's write lock, so recall never stalls on bookkeeping. Read-only contexts do not
-        count."""
+        waiting on another process's write lock, so recall never stalls on bookkeeping. A count is of the text shown:
+        one still buffered when the fact gets another text goes with the old one. Read-only contexts do not count."""
         if not self._writable or self._scope_key is None or self._store is None:
             return results
         pending = self._pending.setdefault(self._scope_key, Counter())
+        texts = self._pending_texts.setdefault(self._scope_key, {})
         for r in results:
             fact_id = r.get("fact_id")
             if isinstance(fact_id, int) and not isinstance(fact_id, bool):
+                if texts.get(fact_id) != r.get("content"):
+                    pending[fact_id], texts[fact_id] = 0, r.get("content")
                 pending[fact_id] += 1
         if sum(pending.values()) >= _COUNT_FLUSH_AT:
             self._flush_counts(self._scope_key)
@@ -4104,13 +4120,16 @@ class HolographicMemoryProvider(MemoryProvider):
             opened = self._stores.get(store_key)
             if not pending or not opened:
                 continue
+            texts = self._pending_texts.setdefault(store_key, {})
             try:
-                if opened[0].add_retrieval_counts(dict(pending)):
+                if opened[0].add_retrieval_counts({i: (n, texts.get(i)) for i, n in pending.items()}):
                     pending.clear()
+                    texts.clear()
             except Exception as e:  # noqa: BLE001 - counts are advisory and stay pending for the next turn
                 logger.debug("Holographic retrieval count failed: %s", error_kind(e))
             if len(pending) > _MAX_TRACKED_FACTS:  # the database stays busy: keep memory bounded
-                self._pending[store_key] = Counter(dict(pending.most_common(_MAX_TRACKED_FACTS)))
+                self._pending[store_key] = kept = Counter(dict(pending.most_common(_MAX_TRACKED_FACTS)))
+                self._pending_texts[store_key] = {i: texts[i] for i in kept if i in texts}
 
     # -- tool handlers -------------------------------------------------------------------------------------------
     # (self, args) -> str. KeyError from args[...] / Exception -> tool_error in handle_tool_call.
@@ -4174,6 +4193,12 @@ class HolographicMemoryProvider(MemoryProvider):
         words = [w for w in (given if isinstance(given, list) else str(given or "").split(",")) if isinstance(w, str)]
         return _labels_problem(words, tags or "") or ""
 
+    def _unforgotten(self, *texts):
+        """Around a write of *texts*: a scheduled job's is refused when the user has asked to forget one of them
+        (ForgottenText, answered by _run_tool as _cron_forgotten answers), checked in the write's own transaction. The
+        person in a chat may say a forgotten thing again."""
+        return contextlib.nullcontext() if self._writable else self._store.unless_forgotten(*texts)
+
     def _cron_forgotten(self, content: str | None, fact_id: int | None = None, written: str | None = None) -> str | None:
         """A scheduled job writing a text the user asked to forget: the answer of a plain add, whichever write it is
         (review 2026-11-17, H3: change, add with supersedes, update and correct brought the text back). *fact_id*:
@@ -4185,8 +4210,10 @@ class HolographicMemoryProvider(MemoryProvider):
         for text in (content, written):
             if gone is None and (text or "").strip():
                 gone = self._store.forgotten_match(text.strip())
-        if gone is None:
-            return None
+        return None if gone is None else self._forgotten_answer(gone, fact_id)
+
+    @staticmethod
+    def _forgotten_answer(gone: dict, fact_id: int | None) -> str:
         return _dumps({"fact_id": gone["fact_id"] if fact_id is None else fact_id, "status": "forgotten",
                        "stored": False, **({} if fact_id is None else {"forgotten_fact_id": gone["fact_id"]}),
                        "hint": "The user asked to forget this; a scheduled job does not store it again."
@@ -4211,34 +4238,37 @@ class HolographicMemoryProvider(MemoryProvider):
         forgotten = self._cron_forgotten(content, written=written)
         if forgotten is not None:
             return forgotten
-        if not self._store.read("SELECT 1 FROM facts WHERE content = ?", (content,)):
-            merged = self._store.merged_match(content)
-            if merged is not None:  # the last text of a copy merged into a current fact: that fact says it (0.19.0)
-                return self._exists_merged(a, merged)
-            past = self._store.past_version(content)
-            if past is not None:  # X -> Y -> X: the same fact again, not a new one
-                until = past["valid_to"] if past["valid_to_exact"] else f"some point before {past['valid_to']}"
-                return _dumps({"fact_id": past["fact_id"], "status": "past_version", "stored": False,
-                               **self._version_of(int(past["fact_id"])),
-                                   "hint": f"Fact #{past['fact_id']} said exactly this until {until}"
-                                           + ("" if past["is_current"] else " and then ended")
-                                           + f". If it holds again, change {{fact_id: {past['fact_id']}, content}} "
-                                             "keeps one history. Nothing was stored."})
-        origin = a.get("origin") or None
-        fact_id, created = self._store.add_fact_status(content, category=category, tags=tags, entities=entities,
-                                                       valid_from=a.get("valid_from"),
-                                                       trust=self._store.start_trust(origin),
-                                                       source=self._source("tool", origin=origin))
-        result: dict = {"fact_id": fact_id, "status": "added" if created else "exists",
-                        **self._version_of(fact_id)}
-        if created:
-            result.update(_keyword_report(a.get("keywords")))
-        else:  # the existing fact keeps its keywords
-            result = self._with_keyword_report(result, a)
-        # The person said it again in a later session: a confirmation (0.15.0). Not the session that stored it: the
-        # agent adding the same sentence twice in one conversation is not the person saying it twice.
-        if not created:
-            self._confirm_said_again(result, fact_id, origin)
+        # One transaction from finding the text to confirming it: a fact another process rewrites in between would be
+        # confirmed in words the person never said (review 2026-12-22)
+        with self._store._tx():
+            if not self._store.read("SELECT 1 FROM facts WHERE content = ?", (content,)):
+                merged = self._store.merged_match(content)
+                if merged is not None:  # the last text of a copy merged into a current fact: that fact says it (0.19.0)
+                    return self._exists_merged(a, merged)
+                past = self._store.past_version(content)
+                if past is not None:  # X -> Y -> X: the same fact again, not a new one
+                    until = past["valid_to"] if past["valid_to_exact"] else f"some point before {past['valid_to']}"
+                    return _dumps({"fact_id": past["fact_id"], "status": "past_version", "stored": False,
+                                   **self._version_of(int(past["fact_id"])),
+                                       "hint": f"Fact #{past['fact_id']} said exactly this until {until}"
+                                               + ("" if past["is_current"] else " and then ended")
+                                               + f". If it holds again, change {{fact_id: {past['fact_id']}, content}} "
+                                                 "keeps one history. Nothing was stored."})
+            origin = a.get("origin") or None
+            trust, source = self._store.start_trust(origin), self._source("tool", origin=origin)
+            with self._unforgotten(content, written):
+                fact_id, created = self._store.add_fact_status(content, category=category, tags=tags, entities=entities,
+                                                               valid_from=a.get("valid_from"), trust=trust, source=source)
+            result: dict = {"fact_id": fact_id, "status": "added" if created else "exists",
+                            **self._version_of(fact_id)}
+            if created:
+                result.update(_keyword_report(a.get("keywords")))
+            else:  # the existing fact keeps its keywords
+                result = self._with_keyword_report(result, a)
+            # The person said it again in a later session: a confirmation (0.15.0). Not the session that stored it: the
+            # agent adding the same sentence twice in one conversation is not the person saying it twice.
+            if not created:
+                self._confirm_said_again(result, fact_id, origin)
         if created:
             check = self._retriever.write_check(fact_id)
             result.update({k: v for k, v in check.items() if v})
@@ -4259,9 +4289,11 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _confirm_said_again(self, result: dict, fact_id: int, origin) -> None:
         """An add of a text a current fact already holds, said or confirmed by the person in a later session than
-        the one that stored it, confirms that fact (0.15.0)."""
+        the one that stored it, confirms that fact (0.15.0). In the same session too when the memory mirror stored it:
+        that was the agent's note, and this is the first time the person's word is recorded (review 2026-12-22)."""
+        stored = self._store.current_sources([fact_id]).get(fact_id) or {}
         if origin in ("said", "confirmed") \
-                and (self._store.current_sources([fact_id]).get(fact_id) or {}).get("session_id") != self._session_id:
+                and (stored.get("session_id") != self._session_id or stored.get("via") == "mirror"):
             confirmed = self._store.record_confirmation(fact_id, self._source("tool", origin=origin))
             result.update({"confirmations": confirmed["confirmations"], "origin": confirmed["origin"]})
 
@@ -4346,6 +4378,18 @@ class HolographicMemoryProvider(MemoryProvider):
             return call(fact_id)
         except NotFound as exc:  # the fact that is missing: in a merge it may be one of 'from' (H12)
             fact_id = getattr(exc, "fact_id", None) or fact_id
+            target = self._store.merge_target(fact_id)
+            if target is not None:
+                keep = target["into_fact_id"]
+                now = self._store.read("SELECT 1 FROM fact_versions WHERE version_id = ? AND status = 'current'",
+                                       (target["into_version_id"],))
+                if not now:  # that fact changed or ended since: its number is no other name of this one any more
+                    return tool_error(f"{'Not stored: ' if missing else ''}fact #{fact_id} was merged into #{keep}, which "
+                                      f"has changed or ended since: history {{fact_id: {keep}}} shows what it says now "
+                                      "and what it said then. Do not repeat the call on it unread. Nothing was changed.")
+                return tool_error(f"{'Not stored: ' if missing else ''}fact #{fact_id} was merged into #{keep}, which holds "
+                                  f"it now (history {{fact_id: {keep}}} shows its text); use that number. Nothing was "
+                                  "changed.")
             return tool_error(missing or f"fact #{fact_id} does not exist (it may have been forgotten); nothing was changed.")
 
     def _change(self, a: dict, missing: str = "") -> str:
@@ -4366,7 +4410,8 @@ class HolographicMemoryProvider(MemoryProvider):
         if stored is None and a.get("tags") is None and a.get("keywords") is None:
             tags = None  # an ended fact resumes with its last version's tags
         dropped = _split_tags(stored)[1] if a.get("keywords") is None else []
-        with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True):
+        with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True), \
+                self._unforgotten(a["content"], a.get("_as_written")):
             return self._fact_call(a, lambda fact_id: _dumps(self._with_keyword_report(self._store.change_fact(
                 fact_id, a["content"], valid_from=a.get("valid_from"), category=a.get("category"), tags=tags,
                 entities=self._entities(a), source=self._source("tool", origin=a.get("origin") or None)), a, dropped)),
@@ -4418,7 +4463,7 @@ class HolographicMemoryProvider(MemoryProvider):
                     result = {**result, "keywords_not_set": "nothing was corrected, so the keywords were not written; "
                                                             f"update {{fact_id: {fact_id}, keywords}} replaces them"}
             return _dumps(result)
-        with self._store.expecting(expect):
+        with self._store.expecting(expect), self._unforgotten(a.get("content"), a.get("_as_written")):
             return self._fact_call(a, run)
 
     def _end(self, a: dict) -> str:
@@ -4435,8 +4480,21 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _revert(self, a: dict) -> str:
         expect = _expected(a)
+
+        def screen(content: str, person: bool) -> str | None:  # called in the revert's transaction, with what comes back
+            with self._unforgotten(content):
+                return _write_problem(content, person)
+
+        def run(fact_id: int) -> str:
+            result = self._store.revert_fact(fact_id, screen=screen)
+            if result.get("merged_copies_left"):
+                result["hint"] = (f"{', '.join(f'#{c}' for c in result['merged_copies_left'])} had been merged into the "
+                                  f"text taken back, so what they said is only in history now (history {{fact_id: {fact_id}}} "
+                                  "shows it under merged_from). Tell the person; if one of them still holds, add its text "
+                                  "again.")
+            return _dumps(result)
         with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True):
-            return self._fact_call(a, lambda fact_id: _dumps(self._store.revert_fact(fact_id, screen=_write_problem)))
+            return self._fact_call(a, run)
 
     def _forget(self, a: dict) -> str:
         expect = _expected(a)
@@ -4452,6 +4510,10 @@ class HolographicMemoryProvider(MemoryProvider):
                 self._drop_cached(gone)
             result["hint"] = ("Deleted from the fact store with its history. If a memory entry (MEMORY.md / USER.md) "
                               "says the same, remove it too.")
+            if result.get("same_text_in"):
+                result["hint"] += (f" The same text is still kept in {', '.join(f'#{f}' for f in result['same_text_in'])}, "
+                                   "as what it says now or in its history: tell the person, and forget that fact too if "
+                                   "they want no trace of it.")
             if result.get("merged_copies"):
                 result["hint"] += (f" The facts merged into it ({', '.join(f'#{c}' for c in result['merged_copies'])}) "
                                    "were the same fact: deleted with it, a tombstone each.")
@@ -4570,7 +4632,7 @@ class HolographicMemoryProvider(MemoryProvider):
         for snap in self._snapshots.values():
             snap["pairs"] = {pair for pair in snap["pairs"] if pair[0] != fact_id}
             snap["lines"] = {line for line in snap["lines"] if not line.startswith(f"- #{fact_id} ")}
-        for pending in self._pending.values():
+        for pending in (*self._pending.values(), *self._pending_texts.values()):
             pending.pop(fact_id, None)
         # A view parsed before the forget would still carry the forgotten text: move the epoch so any in-flight
         # publish is rejected (and drops its held view) - forgetting invalidates every snapshot (review r2).
@@ -4745,7 +4807,8 @@ class HolographicMemoryProvider(MemoryProvider):
         # Keywords alone are a search aid, not a change of the fact: its age (temporal decay, "recently changed") stays.
         only_keywords = a.get("keywords") is not None and all(
             a.get(k) is None for k in ("content", "tags", "category", "trust_delta", "entities"))
-        with self._store.expecting(expect):  # the tags read below and the write: one transaction under expect
+        # the tags read below and the write: one transaction under expect
+        with self._store.expecting(expect), self._unforgotten(a.get("content"), a.get("_as_written")):
             tags = a.get("tags")
             if tags is not None or a.get("keywords") is not None:  # the other half of the tags column is kept
                 user_tags, keywords = _split_tags(self._store.fact_tags(int(a["fact_id"])))
@@ -5004,8 +5067,11 @@ class HolographicMemoryProvider(MemoryProvider):
                                 break
                             if retriever is not None and retriever.near_duplicate(text) is not None:
                                 break
-                            if store.add_fact_status(text, category=category, trust=extract_trust, source=source)[1]:
-                                extracted += 1
+                            with store.unless_forgotten(text, sentence):  # forgotten since the check above
+                                if store.add_fact_status(text, category=category, trust=extract_trust, source=source)[1]:
+                                    extracted += 1
+                        except ForgottenText:
+                            pass
                         except Exception as exc:  # noqa: BLE001 - the next sentence may still go in; how many did not is said below
                             failed, why = failed + 1, error_kind(exc)
                         break

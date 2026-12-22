@@ -34,6 +34,9 @@ one up:
   recorded, `valid_to_exact = 0`. The old version held on the day it was recorded; between that day and the bound
   it is undetermined; from the bound on it does not hold.
 - A dated change closes it exactly: `valid_to = valid_from` of the new version.
+- A later version with a known date bounds every version before it. Luma since 2020, then Vela (nobody knows when), then
+  Orin since 2023: from 2023 on only Orin holds; on a day in 2021 Luma is undetermined, and so is Vela. This is read, not
+  stored (`valid_to` keeps the day the change was recorded), and `list` and `search` read it alike.
 
 So every `as_of` answer has two lists: `results` (known to hold on that date) and `undetermined` (may have held;
 the reason says why). When `results` is empty the answer says that the history for that date is unknown rather
@@ -82,6 +85,12 @@ answer). A version closed before this release, by an older one, or closed again 
 no record of that closing: its revert links the restored text from itself and keeps a declared name unless the
 undone text named it and the restored one does not.
 
+The text a revert brings back is screened as a write of it would be, by the origin its version has: the person's own
+words ("I updated my passport in March", `said` or `confirmed`) come back as they were taken, a credential does not
+whoever said it. When the text differs from the one undone, `helpful_count`, `unhelpful_count` and `retrieval_count`
+start over: they were of the text taken back. The facts merged into that text leave the present with it; the answer
+names them in `merged_copies_left`, their history stays, and their text can be added again.
+
 ### Merge (0.19.0)
 
 `merge {fact_id: <keep>, from: [ids], keywords?, expect?}` is for duplicates, where `forget` was the only tool and
@@ -90,7 +99,8 @@ origin, category and user tags stay; its keywords are joined with the copies' (o
 the group's `retrieval_count` / `helpful_count` / `unhelpful_count` are added once. Each copy keeps its versions, sources and
 confirmations under its own id; `history {keep}` lists them under `merged_from`, `history {copy}` answers
 `merged_into`. A copy's last text answers `exists` with the keep when it is added, changed into or resumed again
-and auto-extraction skips it — only while the keep is still at the version it had at the merge (`into_version_id`);
+and auto-extraction skips it — only while the keep is still at the version it had at the merge (`into_version_id`; a
+`correct` of the date alone, and the revert of one, move it along: the text is the same claim);
 once the keep is changed or ended, the copy's text is the keep's past claim (`past_version`), not its new one, and
 auto-extraction skips it after a change, end or correction of the keep, as it skips the keep's own closed
 versions. Its earlier `changed` versions stay past versions as before, a `corrected` one is nothing. Chains do not
@@ -112,7 +122,7 @@ alone. There is no unmerge.
 | `update {fact_id, keywords / tags / category / trust_delta}` | in place, no new version |
 | `remove {fact_id}` | `forget` |
 | built-in memory `replace` (with `mirror_memory_writes`) | `change`, no date |
-| built-in memory `remove` (with `mirror_memory_writes`) | `forget` |
+| built-in memory `remove` (with `mirror_memory_writes`) | `forget`, only of a fact whose every version (those of the facts merged into it too) the mirror wrote (`via: mirror`) and nobody confirmed; any other stays as it is |
 
 If a change would make the fact say exactly what another current fact already says, the fact is *ended* and the
 other fact is returned (the old `supersedes` did the same by deleting it).
@@ -165,8 +175,11 @@ session, the person's id, and through what (`feedback`, `tool`), never text. A c
 
 ## Forget means gone
 
+The same text may also be what another fact says or said (a text corrected away, then added again as a fact of its own), or
+says now but for case, spaces and end punctuation. That fact is not touched; the answer names it in `same_text_in`, so the person can have it forgotten too.
+
 `forget` runs in one transaction: the fact row, every version, both FTS entries, entity links, entities and aliases
-left without facts, the category banks, and the fact's vector of search by meaning (0.14.0; an embeddings provider
+left without facts (those a past text of the fact gave too, when it has ended or was changed since), the category banks, and the fact's vector of search by meaning (0.14.0; an embeddings provider
 that made it has seen the text, which no forget reaches). Then, to remove copies the database itself keeps:
 
 1. both FTS indexes are rebuilt from their content tables (an FTS5 delete only adds a marker; the words stay in old
@@ -201,12 +214,20 @@ format is stable:
   `normalize` = Unicode NFKC → `casefold()` → whitespace collapsed to single spaces → leading and trailing
   `" .!?;,"` stripped (`history.normalize`).
 
+A text `absolute_dates` put a day into is covered with the day ("tomorrow (2026-11-28)") and as it was said ("tomorrow"):
+the same message read on another day would get another day. A person may write a day in that form too, so with several
+of them every choice is covered. A fact forgotten by an earlier release has the form with the days only. The price:
+after "I have a dentist appointment tomorrow" was forgotten, a cron job and `auto_extract` do not store the same words
+about a later appointment either; said to the agent in a chat, they are stored.
+
 A paraphrase does not match: only the texts the fact's versions actually had are covered. Tombstones are used for
 two things:
 
 - auto-extraction silently skips a sentence that matches a tombstone, so a forgotten fact does not come back from
-  old messages; an `add` from a cron job (a nightly extraction re-reading old messages) is refused with
-  `status: "forgotten"`; a manual `add` by the main agent is stored, with a hint that it was forgotten earlier;
+  old messages; a cron job's `add`, `change`, `correct` or `update` to such a text (a nightly extraction re-reading old
+  messages), and its `revert` to one, is refused with `status: "forgotten"`; a manual `add` by the main agent is stored,
+  with a hint that it was forgotten earlier, and a manual `revert` works. The tombstones are read in the transaction of
+  the write, so a `forget` another process makes a moment before it wins;
 - consumers that copied a fact elsewhere clean their copies: `SELECT fact_id, forgotten_at FROM forgotten`.
 
 What the plugin cannot reach is said plainly. The copies other software makes (a dreaming skill's caches and diary,
@@ -281,7 +302,8 @@ keep working. Every write is one transaction.
   until a writer has.
 - A file whose `meta.history_schema` is higher than this version knows was written by a newer release: a writer
   refuses to open it ("update the plugin"), so its migration cannot stamp the schema back; readers still read.
-- An older version may write the file in between (a downgrade, a second profile). Each writer open reconciles:
+- An older version may write the file in between (a downgrade, a second profile). Each writer open and each write
+  reconciles, unless nothing was written to the file since the last time, by any process:
   - a fact without a current version → a `legacy` version;
   - a fact whose text differs from its current version (an older `update`) → the version is closed as `changed`
     with an upper-bound end, and the new text becomes a `legacy` version;

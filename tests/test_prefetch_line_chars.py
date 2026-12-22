@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from hermes_plugin_holographic import HolographicMemoryProvider
+from hermes_plugin_holographic import HolographicMemoryProvider, recall_check
 from test_duplicate_count import _run
 
 _BODY = ("push or open pull requests. This applies to every repository of the team, to scheduled jobs and to interactive "
@@ -52,9 +52,27 @@ def test_a_value_that_is_no_length_is_named(tmp_path, value):
     assert any("prefetch_line_chars" in problem for problem in p._config_problems)
 
 
-def test_a_fact_past_the_budget_is_left_out_whole_not_cut(recall):
-    p, lines = recall([_SHORTER, _LONGER], _ASK, prefetch_max_tokens=60)
-    assert lines == [] and p._budget_last["dropped"] == 2
+@pytest.mark.parametrize("length", [600, 601])
+def test_the_cap_is_600_unless_set(recall, length):
+    fact = "The garden pump ".ljust(length, "x")
+    _, (line,) = recall([fact], "How is the garden pump?")
+    assert line.split("] ", 1)[1] == (fact if length == 600 else fact[:599] + "…")
+
+
+def test_a_fact_past_the_budget_is_left_out_whole_and_the_old_cap_lets_it_in_cut(recall):
+    fact, ask = "The garden pump ".ljust(500, "x"), "How is the garden pump?"
+    p, lines = recall([fact], ask, prefetch_max_tokens=110)
+    assert lines == [] and p._budget_last["dropped"] == 1
+    p, (line,) = recall([fact], ask, prefetch_max_tokens=110, prefetch_line_chars=300)
+    assert line.endswith("x…") and p._budget_last["dropped"] == 0
+
+
+def test_the_recall_check_still_judges_a_long_fact_beside_a_long_question(recall):
+    asked = []
+    p, _ = recall([], "")
+    verdict, _ = p._check_fact(lambda question, shown: asked.append(shown) or (recall_check.YES, 1.0),
+                               ("Tell me about the pump " * 30)[:500], {"content": "The garden pump runs at dawn. " * 30})
+    assert verdict == recall_check.YES and asked[0].startswith("The garden pump")
 
 
 @pytest.mark.parametrize("cap", [300, 600, 450])
@@ -63,6 +81,6 @@ def test_duplicate_count_never_merges_two_revisions_cut_alike(tmp_path, recall, 
     rows = []
     for n, ending in enumerate(("to the blue disk", "to the cloud bucket"), 1):
         _, (line,) = recall([stem + ending], "Where does the nightly backup of the photo archive go?", prefetch_line_chars=cap)
-        assert line.endswith("…")
+        assert line.endswith("…") and len(line.split("] ", 1)[1]) == cap
         rows.append((n, "s", 1, f"<memory-context>\n{line}\n</memory-context>"))
     assert _run(tmp_path, rows, *(() if cap != 450 else ("--line-chars", "450")))[0] == 0

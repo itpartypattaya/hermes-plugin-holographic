@@ -80,7 +80,7 @@ Consequence: the gate never needs to know which characters are escaped anywhere.
 
 ## The cut: one less than the cap
 
-The cap is `prefetch_line_chars` (600 by default, `_PREFETCH_LINE_CHARS`; a fixed 300 before 0.56.0; 0 = no cut); a longer
+The cap is `prefetch_line_chars` (600 by default, `_PREFETCH_LINE_CHARS`; a fixed 300 before 0.57.0; 0 = no cut); a longer
 line becomes `flat[:limit - 1] + "…"`. The boundary is derived (`limit - 1`), not stored: no second constant is
 introduced, so the cap cannot drift from its cut. Presence code keeps the emitted line and never works the cut out again.
 `tests/test_prefetch_line_chars.py` pins the cap.

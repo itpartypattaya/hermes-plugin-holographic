@@ -1484,7 +1484,7 @@ _HISTORY_DAYS = 90  # recall_history: a change or correction older than this is 
 # receives a pool several times deeper than the final need (rerank_top_k), and the FTS query is cheap while the
 # rerank call is what costs, so widening the candidates is nearly free.
 _RERANK_WIDEN = 4
-_PREFETCH_LINE_CHARS = 600  # prefetch_line_chars: 300 before 0.56.0 cut a rule before its answer (issue #251)
+_PREFETCH_LINE_CHARS = 600  # prefetch_line_chars: 300 before 0.57.0 cut a rule before its answer (issue #251)
 _COUNT_FLUSH_AT = 25  # buffered recall counts are written in one go at this many, and at session boundaries
 _MAX_TRACKED_SESSIONS, _MAX_TRACKED_FACTS = 16, 512
 _MAX_EMITTED_PER_REV = 8
@@ -3090,11 +3090,13 @@ class HolographicMemoryProvider(MemoryProvider):
                 rerank.Settings(self._config), secret_check=_secret_in))
         return self._recall_check
 
-    def _check_fact(self, check, query: str, fact: dict) -> tuple[str, float | None]:
-        """recall_check.ask about one fact: its whole text screened, sent as recall shows it. tools/provenance_probe.py
+    @staticmethod
+    def _check_fact(check, query: str, fact: dict) -> tuple[str, float | None]:
+        """recall_check.ask about one fact: its whole text screened, its first 300 characters sent: what the check
+        was measured on, and room beside the longest question (rerank.RERANK_PAIR_CHARS). tools/provenance_probe.py
         records each turn's question here."""
         content = fact.get("content") or ""
-        return recall_check.ask(check, query, content, _one_line(content, self._line_chars))
+        return recall_check.ask(check, query, content, _one_line(content, 300))
 
     def _unified_stream(self, query: str, meaning, candidates: list[dict], key: str,
                         turn: int) -> tuple[list[dict], set[int]]:

@@ -5,7 +5,7 @@ revisions of one fact are two keys — differing text under one ``#N`` is **not*
 wording changed (counted separately, as information). A duplicate is one revision showing in two or more rows
 that are live now. Lines are read structurally only: ``<memory-context>`` blocks and the plugin's
 ``- #N [trust] `` line shape, never prose. A cut rendering (prefetch cuts a fact to prefetch_line_chars, 600 by default and
-300 before 0.56.0, the last one an ellipsis; name another value with --line-chars) is left out: two revisions that share their start render the same line, so it names no revision. Twins (both rows share the same ``api_content``) stay in the count, per
+300 before 0.57.0, the last one an ellipsis; name another value with --line-chars) is left out: two revisions that share their start render the same line, so it names no revision. Twins (both rows share the same ``api_content``) stay in the count, per
 the maintainer. The cause between a pair's rows — a summary row (``_compressed_summary = 1``) of the **same
 session** strictly between the two row ids means compaction-preceded, otherwise window expiry ("preceded by",
 not "caused by").
@@ -35,7 +35,7 @@ _LINE = re.compile(r"^- #(\d+) \[[^\]]*\] (.*)$", re.M)
 # name alone cannot be told from the fact's own text and stays (review of 0.26.3)
 _SUFFIX = re.compile(r" \((?:recorded [^)]*|[^()]*\b(?:this|another) chat)\)$")
 _MARKS = re.compile(r"(?: \((?:by meaning|inferred)\))+$")  # the line's other suffixes, before the recall one
-_CUT_CHARS = (600, 300)  # prefetch_line_chars by default, now and before 0.56.0 (a state.db keeps old blocks): a cut
+_CUT_CHARS = (600, 300)  # prefetch_line_chars by default, now and before 0.57.0 (a state.db keeps old blocks): a cut
 # text is exactly this long and ends in an ellipsis
 
 

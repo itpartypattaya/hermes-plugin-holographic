@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.56.0 — 2026-12-22
+
+A full review of the plugin and of its own fixes: what a person asked to forget stays forgotten, a number of the received
+store never reaches the agent's own facts, merges and confirmations survive a date fix and tidied notes. One new
+setting, `prefetch_line_chars`, and one new default: a recalled fact shows up to 600 characters, not 300. No change of
+network or tables; two graph triggers are replaced on the first writer open.
+Bridge: `revert` can answer `forgotten_here` (holographic-memory 0.18.4 does too). `screen.py` is unchanged:
+hermes-dreaming's copy stays valid.
 
 ### Changed
 - **A fact recalled before a turn shows up to 600 characters, not 300 (#251)**, and the new `prefetch_line_chars` sets it

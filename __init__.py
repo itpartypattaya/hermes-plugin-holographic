@@ -485,6 +485,32 @@ _KO_WE = (r'(?:우리는|우리가|우린|저희는|저희가|저흰'
 # not after «안 / 못» ("not decided yet"); «정했다» says what it was set to («Foo로 정했어요»; «메뉴를 정했어요» does not)
 _KO_DECIDED = (r'(?:(?<=[가-힣])(?<![여거저])기로\s?(?:(?:결정|정|합의|약속)\s?)?' + _KO_DID +
                r'|(?<![가-힣])(?<!안\s)(?<!못\s)(?:(?<=로\s)(?:정|확정)|결정|합의|채택|선택|선정|도입)' + _KO_DID + r')')
+# A decision not to use something is also said with the thing as the topic subject and no «우리는»
+# («hermes-mobile-app-connector는 사용 안 할 거야», field report of 0.54.4): a named subject — a Latin-script name or a
+# Korean tool noun, alone or after its name — before 은 / 는, and a present or future non-use form at the end. A name
+# in Hangul or a pronoun does not match; one in Latin script does («John은 사용 안 할 거야»): 은 / 는 marks a person and a
+# tool alike.
+_KO_NAMED_THING = (r'(?:[A-Za-z][A-Za-z0-9._-]{0,40}'
+                   r'|(?:(?:[A-Za-z][A-Za-z0-9._-]{0,40}|(?!(?:이런|그런|저런|어떤|어느|무슨|다른)\s)[가-힣]{2,20})\s)?'
+                   r'[가-힣]{0,20}(?:플러그인|앱|도구|서비스|모듈|라이브러리|기능|커넥터|패키지|봇|서버|시스템))')
+_KO_TOPIC_SUBJECT = _KO_NAMED_THING + r'(?:은|는)\s+'
+# Each stem with the endings it takes, so that no fragment («안 쓸», «사용 안 하»), half of a question («안 쓸지») or
+# somebody's words («안 쓰래») passes. «안» opens a word: «초안 쓸 거야» is a draft to be written.
+_KO_WILL = r'\s?(?:거야|거예요|거에요|겁니다|것이다|것입니다|거다|게|게요|래|래요|예정(?:이야|이에요|예요|입니다|이다)?)'
+_KO_WONT = r'겠(?:습니다|어요|어|다)'
+_KO_NO_USE = (r'(?<![가-힣])(?:'
+              r'(?:사용|이용)\s?을?\s?안\s?(?:할' + _KO_WILL + r'|해요|해|합니다|한다|함|하' + _KO_WONT + r'|하' + _KO_DECIDED + r')'
+              r'|안\s?(?:사용|이용)(?:할' + _KO_WILL + r'|해요|해|합니다|한다|함|하' + _KO_WONT + r'|하' + _KO_DECIDED + r')'
+              r'|안\s?(?:쓸' + _KO_WILL + r'|써요|써|씁니다|쓴다|씀|쓰' + _KO_WONT + r'|쓰' + _KO_DECIDED + r')'
+              r'|(?:(?:사용|이용)하|쓰)지\s?않(?:을' + _KO_WILL + r'|아요|아|습니다|는다|음|' + _KO_WONT + r'|' + _KO_DECIDED + r')'
+              r')')
+_KO_NO_USE_LEAD = r'(?:(?:앞으로(?:는|도)?|더\s?이상(?:은|도)?|더는|이제(?:는)?|계속(?:해서)?)\s+)?'
+# 쓰다 is also to write, to spend and to wear («편지를 안 쓸 거야», «돈을 안 써», «마스크 안 써»): not a tool left unused.
+# 사용하다 / 이용하다 have no such second sense.
+_KO_NOT_OTHER_SSEUDA = (r'(?![^\n]*?(?<![가-힣])(?:돈|신경|힘|시간|마음|머리|애|떼|억지|휴가|연차|비밀번호|글|초안|편지|일기|보고서|이력서|자기소개서|논문'
+                        r'|소설|시|기사|대본|답장|후기|리뷰|메일|이메일|마스크|모자|안경|선글라스|헬멧|우산|양산|가발)(?:을|를|은|는|도)?\s+'
+                        r'(?:' + _KO_DEGREE + r'|(?:앞으로(?:는|도)?|더\s?이상(?:은|도)?|더는|이제(?:는)?|계속(?:해서)?|절대로?|전혀)\s+)*'
+                        r'(?:안\s?[쓰쓸써쓴씁씀]|쓰지))')
 # A plan for one day is no decision of the project («내일 회의를 하기로 했어요»), as «мы решили завтра …» is none in
 # Russian; switching to something, a day that recurs and «not on Friday» are. «오늘만» is one day whatever is done.
 _KO_NOT_ONE_DAY = (r'(?![^\n]*?(?<![가-힣])(?:오늘|내일|이번(?:에)?)만\s)'
@@ -512,6 +538,12 @@ _KO_DECISIONS = (
                r'(?![^\n]*?(?:(?<![가-힣])아직|\s편(?:이|입)|[' + _KO_PAST + r']\s?거))\S[^\n]{0,120}?'
                r'(?:' + _KO_IS + r'|거에요|거야|겁니다|[가-힣]야\s?(?:해요|합니다|한다|함|돼요|됩니다|된다)'
                r'|안\s?(?:돼요|되요|됩니다|된다|됨)|금지|필수)' + _KO_END),
+    # «hermes-mobile-app-connector는 사용 안 할 거야»: a named tool or project is the topic subject of a non-use decision.
+    # «우리는 …를 쓰지 않을 거야» says the same with «we» — and names the thing («우리는 더 이상 안 쓸 거야» does not).
+    re.compile(r'^' + _KO_LEAD + _KO_WE + _KO_STATED + _KO_NOT_OTHER_SSEUDA +
+               r'(?!(?:' + _KO_DEGREE + r'|' + _KO_NOTHING + r'|앞으로(?:는|도)?\s+|더는\s+|더\s?이상(?:은|도)?\s+|이제는\s+|계속해서\s+)*' + _KO_NO_USE + _KO_END + r')'
+               r'\S[^\n]{0,80}?' + _KO_NO_USE + _KO_END),
+    re.compile(r'^' + _KO_LEAD + _KO_STATED + _KO_TOPIC_SUBJECT + _KO_NO_USE_LEAD + _KO_NO_USE + _KO_END),
 )
 _KO_EXTRACT = _KO_PREFERENCES + _KO_DECISIONS
 

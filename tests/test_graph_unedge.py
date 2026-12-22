@@ -135,3 +135,65 @@ def test_the_edges_are_the_ones_the_links_imply(tmp_path, act):
     assert _edges(store) == _implied(store)
     assert _edges(store) != before or act in ("revert", "forget", "end"), "the fixture: the write changed the graph"
     store.close()
+
+
+# -- 37: many names in one fact -------------------------------------------------------------------------------------------
+# Requirement: a fact that names many people (a guest list, facts merged into one) is stored without holding the file.
+# The pairs are as many as the square of the names; the work may be too, not the cube of them.
+
+# the trigger as 0.27.0-0.55.0 made it: every pair of the fact again for each name linked
+OLD_EDGE_TRIGGER = """CREATE TRIGGER trg_fact_entities_edge
+AFTER INSERT ON fact_entities
+BEGIN
+  INSERT OR IGNORE INTO entity_relations (src_entity_id, dst_entity_id, relation, weight)
+  SELECT fe1.entity_id, fe2.entity_id, 'co_occurs', 1.0
+  FROM fact_entities fe1, fact_entities fe2
+  WHERE fe1.fact_id = NEW.fact_id AND fe2.fact_id = NEW.fact_id
+    AND fe1.entity_id < fe2.entity_id;
+END"""
+
+
+def _guests(store, names: int) -> tuple[int, list[int]]:
+    with store._tx():
+        fact = store._write("INSERT INTO facts (content) VALUES ('the guest list')").lastrowid
+        return fact, [store._resolve_entity(f"Quill Tarn{n}") for n in range(names)]
+
+
+def _link(store, fact, ids):
+    with store._tx():
+        for entity in ids:
+            store._write("INSERT INTO fact_entities (fact_id, entity_id) VALUES (?, ?)", (fact, entity))
+
+
+def test_linking_many_names_does_not_grow_with_the_cube(tmp_path):
+    def steps(names):
+        store = MemoryStore(str(tmp_path / f"{names}.db"), hrr_dim=64)
+        fact, ids = _guests(store, names)
+        taken = _steps(store, lambda: _link(store, fact, ids))
+        assert store.read("SELECT COUNT(*) FROM entity_relations")[0][0] == names * (names - 1) // 2
+        assert _edges(store) == _implied(store)
+        store.close()
+        return taken
+    few, many = steps(40), steps(160)
+    assert many < 24 * max(few, 1), (few, many)  # four times the names: the square is 16, the cube 64
+
+
+def test_a_store_of_an_earlier_release_gets_the_new_edge_trigger(tmp_path):
+    path = tmp_path / "memory_store.db"
+    store = MemoryStore(str(path), hrr_dim=64)
+    store._write("DROP TRIGGER trg_fact_entities_edge")
+    store._write(OLD_EDGE_TRIGGER)
+    fact, ids = _guests(store, 80)
+    before = _steps(store, lambda: _link(store, fact, ids))
+    edges = _edges(store)
+    store.close()
+    MemoryStore._shared.clear()
+    upgraded = MemoryStore(str(path), hrr_dim=64)
+    upgraded._write("DELETE FROM fact_entities")
+    assert _edges(upgraded) == set()
+    after = _steps(upgraded, lambda: _link(upgraded, fact, ids[::-1]))  # in any order
+    assert after < before / 5, (before, after)
+    assert _edges(upgraded) == edges
+    fresh = MemoryStore(str(tmp_path / "fresh.db"), hrr_dim=64)
+    triggers = "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY name"
+    assert [tuple(r) for r in upgraded.read(triggers)] == [tuple(r) for r in fresh.read(triggers)]

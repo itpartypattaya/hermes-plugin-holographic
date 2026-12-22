@@ -45,6 +45,18 @@ BEGIN
 END;
 """
 
+# The pairs of the name just linked only: until 0.55.0 every pair of the fact was made again for each name, the cube of
+# the names (160 in one fact: half a second under the write lock; review 2026-12-22).
+EDGE_TRIGGER = """
+CREATE TRIGGER IF NOT EXISTS trg_fact_entities_edge
+AFTER INSERT ON fact_entities
+BEGIN
+  INSERT OR IGNORE INTO entity_relations (src_entity_id, dst_entity_id, relation, weight)
+  SELECT MIN(NEW.entity_id, entity_id), MAX(NEW.entity_id, entity_id), 'co_occurs', 1.0
+  FROM fact_entities WHERE fact_id = NEW.fact_id AND entity_id != NEW.entity_id;
+END;
+"""
+
 GRAPH_SCHEMA = """
 CREATE TABLE IF NOT EXISTS entity_relations (
     src_entity_id INTEGER REFERENCES entities(entity_id),
@@ -62,16 +74,7 @@ CREATE INDEX IF NOT EXISTS idx_er_relation ON entity_relations(relation);
 
 -- The write path, created by _migrate() (this schema) and not by _init_db: a
 -- reader that never migrates has no graph, and search treats it as empty.
-CREATE TRIGGER IF NOT EXISTS trg_fact_entities_edge
-AFTER INSERT ON fact_entities
-BEGIN
-  INSERT OR IGNORE INTO entity_relations (src_entity_id, dst_entity_id, relation, weight)
-  SELECT fe1.entity_id, fe2.entity_id, 'co_occurs', 1.0
-  FROM fact_entities fe1, fact_entities fe2
-  WHERE fe1.fact_id = NEW.fact_id AND fe2.fact_id = NEW.fact_id
-    AND fe1.entity_id < fe2.entity_id;
-END;
-""" + UNEDGE_TRIGGER
+""" + EDGE_TRIGGER + UNEDGE_TRIGGER
 
 GRAPH_NEIGHBOUR_CAP = 25       # neighbour entities traversed per query
 GRAPH_MAX_ENTITY_DEGREE = 40   # entities with more edges than this are hubs: never traversed

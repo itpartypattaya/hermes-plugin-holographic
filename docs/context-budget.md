@@ -115,5 +115,9 @@ plugins:
 - A field the short text does not name still works, beside the others or inside `more`: some providers let a model fill
   only the fields a schema names. It passes the same checks; a field given in both places counts as given beside `more`.
 - With a prompt cache the saving in money is small. It matters for a small context window and for models without one.
-- Not measured: whether a model stores facts as often, and with the right `origin` and `keywords`, as with the full text.
+- Compared on one model (gpt-6.2-sol, 25 pairs of dialogues, mostly in Russian: said in passing, asked to remember,
+  changed, forgotten, a merge, a history, nightly jobs, nothing to store): 20 of 25 came out right with either text, the
+  same ones, and nothing was stored where nothing should be. An early draft lost `origin` in 4 of 5 changes; with the
+  field named, 6 of 6 had it. A small set and one model: try it on yours before relying on it.
+- A rare action costs more, not less: the agent reads `help` first, one more request and about 8 KB in the conversation.
 - If the agent does not need to write at all, leave the `memory` toolset out: recall before a turn works without the tools.

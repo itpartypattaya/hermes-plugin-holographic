@@ -4,6 +4,7 @@ request; an owner with a small context, or a model without a prompt cache, turns
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -59,6 +60,15 @@ def test_everyday_actions_need_no_help_first(opened):
     for action in ("search", "probe", "add", "change", "end", "correct", "forget", "help"):
         assert action in store["description"]
     assert feedback["parameters"]["properties"]["action"] == FACT_FEEDBACK_SCHEMA["parameters"]["properties"]["action"]
+
+
+@pytest.mark.parametrize("action", ["add", "change"])
+def test_each_write_of_a_text_asks_who_said_it(opened, action):
+    """A new text stored without `origin` is nobody's ('unknown' in stats), even when the old one was the person's own
+    word (`correct` keeps the old one's by itself). On a live model the short `change` that did not name the field lost it in 4 of 5 changes."""
+    store = opened(compact_tools="on").get_tool_schemas()[0]["description"]
+    fields = re.search(rf"\b{action} {{([^}}]*)}}", store).group(1)
+    assert "origin" in [f.strip() for f in fields.split(",")]
 
 
 def test_a_short_field_takes_what_the_full_one_takes(opened):

@@ -224,8 +224,8 @@ COMPACT_STORE_SCHEMA = {
         "or thing\n"
         "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence; keep a condition the "
         "person stated ('X as long as Y')\n"
-        "• change {fact_id, content, valid_from?, keywords?} — it changed (resend keywords to keep them) · end {fact_id, valid_to?} — no longer true · correct "
-        "{fact_id, content} — it was wrong\n"
+        "• change {fact_id, content, origin, valid_from?, keywords?} — it changed (resend keywords to keep them) · end "
+        "{fact_id, valid_to?} — no longer true · correct {fact_id, content} — it was wrong\n"
         "• forget {fact_id} — the user asks to forget it: deleted for good, history too\n"
         "Dates only when the message gives them. Recalled facts show their id as #N; '(inferred)' = unconfirmed."
     ),
@@ -1933,8 +1933,8 @@ class HolographicMemoryProvider(MemoryProvider):
         self._recall_history = is_truthy_value(self._config.get("recall_history", "on"))
         # The feedback ask in the recall block: off by default, it costs about 55 tokens in every recall block.
         self._feedback_hint = is_truthy_value(self._config.get("feedback_hint", False))
-        # The short descriptions of fact_store and fact_feedback (issue #251): off by default, whether a model stores
-        # facts as well with them is not measured.
+        # The short descriptions of fact_store and fact_feedback (issue #251): off by default, compared with the full ones
+        # on one model only (docs/context-budget.md).
         self._compact_tools = is_truthy_value(self._config.get("compact_tools", False))
         # "tomorrow" in a text the agent stores gets its day: "tomorrow (2026-11-28)" (0.32.0, fact_store writes only)
         self._absolute_dates = is_truthy_value(self._config.get("absolute_dates", "on"))
@@ -2197,7 +2197,7 @@ class HolographicMemoryProvider(MemoryProvider):
              "default": current("prefetch_line_chars", str(_PREFETCH_LINE_CHARS))},
             {"key": "compact_tools", "description": "Short descriptions of fact_store and fact_feedback: about 2.4 KB of "
              "the tool list sent with every request instead of 9 KB. The agent reads the rest with action 'help' when it "
-             "needs it; it may store facts less well (not measured)",
+             "needs it; compared with the full text on one model only",
              "default": current("compact_tools", "false"), "choices": ["true", "false"]},
             {"key": "prefetch_max_hints", "description": "How many wiki pointers ([WIKI HINT] page stubs) one recall "
              "block may hold (0 = no cap). Past the cap, available slots go to other eligible facts",

@@ -521,7 +521,7 @@ as it is **after** the operation.
 | `correct` | as `change` | the target's version closed as `corrected`, the revision current | as `change` | `corrected` |
 | `end` | `op_id`, `src`, `src_fingerprint`, `target`, `expect`, `valid_to`, `valid_to_exact` | close the target as `ended` | `expect`; already ended → `already` | `ended` |
 | `resume` | as `change` | change of an ended target (`change` with `resume`) | `expect` names the ended head; as `change` | `resumed` |
-| `revert` | `op_id`, `src`, `src_fingerprint`, `target`, `expect`, `restore_of` | the target's own `revert` | `expect`; the version the revert would make current is not `restore_of` → `changed_since`; screen → `screened` | `reverted` |
+| `revert` | `op_id`, `src`, `src_fingerprint`, `target`, `expect`, `restore_of` | the target's own `revert` | `expect`; the version the revert would make current is not `restore_of` → `changed_since`; tombstone of its text → `forgotten_here`; screen → `screened` | `reverted` |
 | `forget` | `op_id`, `src`, `src_fingerprint`, `target`, `identity`, `expect_group` | the target's `forget` | 12.2: identity → `not_same_fact`; a merged copy → `target_merged`; merge group ≠ `expect_group` → `group_changed`; gone already → `already`. **Not** checked: the target's current version or fingerprint (a forget wins over an edit) | `forgotten` (with `scrub`, `merged_copies`) |
 | `promote_add` | `op_id`, `src` (inbox address), `src_fingerprint`, `revision` | 13, step 1, in the main store | as `add` | `added` |
 | `promote_bind` | `op_id`, `src`, `src_fingerprint`, `target` (inbox fact), `expect`, `main`, `main_op` | 13, step 2, in the inbox | `expect`; no `move` approval for `expect.fingerprint` → `not_approved` | `bound` |

@@ -1021,8 +1021,11 @@ class BridgeMixin:
     def _bridge_close(self, fact_id: int, revision: dict) -> None:
         """End *fact_id* as the revision ended (`add` or a change of an ended revision, 8.8)."""
         end = parse_day(revision.get("valid_to"), field="valid_to", today=self._today())
-        fact = self._one("SELECT * FROM facts WHERE fact_id = ?", (fact_id,))
-        self._end(fact, self._current_version(fact_id), end, bool(revision.get("valid_to_exact", True)))
+        cur = self._current_version(fact_id)
+        if cur["valid_from"] and end < cur["valid_from"]:  # the start kept here when the revision's is unknown
+            raise DateRefused("valid_to is before the target's start")
+        self._end(self._one("SELECT * FROM facts WHERE fact_id = ?", (fact_id,)), cur, end,
+                  bool(revision.get("valid_to_exact", True)))
 
     def _bridge_link(self, op: dict) -> tuple[str, int, int | None]:
         """`link` (8.3): names `target`, a fact here, as the copy; writes nothing but the receipt. The target must be
@@ -1109,10 +1112,12 @@ class BridgeMixin:
             return "changed_since", target, before
         if back["status"] != "ended" or self._one("SELECT 1 FROM facts WHERE fact_id = ?", (target,)) is None:
             text = back["content"]  # what becomes current again (undoing a resume ends the fact: no text comes back)
+            if self.forgotten_match(text) is not None:  # said again here as another fact, and forgotten
+                return "forgotten_here", target, before
             if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (text, target)) \
                     or self._merged_head(text, target):
                 return "exists", target, before
-            if self._bridge_screen(text, None):
+            if self._bridge_screen(text, {"origin": back["src_origin"]}):  # the person's own words as when they came
                 return "screened", target, before
         from . import _write_problem
         self.revert_fact(target, screen=_write_problem)

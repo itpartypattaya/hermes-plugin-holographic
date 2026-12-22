@@ -17,7 +17,7 @@ from .entities import _MAX_COUNTED_IDS
 from .graph import GRAPH_MAX_ENTITY_DEGREE, GRAPH_NEIGHBOUR_CAP
 from . import text as _text
 from .embeddings import FIRST_MODEL_FLOOR, VECTORS, Meaning, VectorIndex
-from .history import CLOSED, error_kind, version_state
+from .history import CLOSED, HistoryMixin, error_kind, version_state
 from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_chars, contrastive, korean_negation,
                    negators, content_keys, content_stems, gram_coverage, gram_held, is_chinese, is_greeting, is_sea, name_forms,
                    name_lemmas, query_grams, query_terms, question_parts, run_grams, soft_jaccard, soft_overlap, words,
@@ -202,12 +202,12 @@ class _Corpus:
 # current, else the snapshot taken when it was closed.
 _AS_OF_TEMPLATE = (
     "(SELECT v.version_id, v.fact_id, v.seq, v.content, v.category, v.tags, v.status, v.valid_from, v.valid_to, "
-    "v.valid_to_exact, v.recorded_on, v.recorded_at AS created_at, COALESCE(v.closed_at, v.recorded_at) AS updated_at, "
+    "v.valid_to_exact, v.recorded_on, " + HistoryMixin.NEXT_BY + " AS next_by, v.recorded_at AS created_at, COALESCE(v.closed_at, v.recorded_at) AS updated_at, "
     "COALESCE(c.trust_score, v.trust_score, ?) AS trust_score, 0 AS retrieval_count, NULL AS hrr_vector{merged} "
     "FROM fact_versions v LEFT JOIN facts c ON c.fact_id = v.fact_id AND v.status = 'current' {join}"
-    "WHERE v.status != 'corrected' AND (v.valid_from IS NULL OR v.valid_from <= ?) AND (v.valid_to IS NULL OR v.valid_to > ?)"
-    "{gone})")
-# A merged version (0.19.0) carries its merge row: the day it was merged clips it (HistoryMixin.clip_merged). A file
+    "WHERE v.status != 'corrected' AND (v.valid_from IS NULL OR v.valid_from <= ?) AND (v.valid_to IS NULL OR "
+    + HistoryMixin.ENDS + " > ?){gone})")
+# A merged version (0.19.0) carries its merge row: the day it was merged clips it (HistoryMixin.clip_version). A file
 # no writer of 0.19.0 has opened has no fact_merges table: a reader of it takes the source without the join.
 _AS_OF_MERGED = {"merged": ", m.merged_at, m.into_fact_id AS merged_into",
                  "join": "LEFT JOIN fact_merges m ON m.from_fact_id = v.fact_id AND v.status = 'merged' "}
@@ -215,7 +215,7 @@ _AS_OF_SOURCE = _AS_OF_TEMPLATE.format(**_AS_OF_MERGED, gone="")
 _AS_OF_SOURCE_PLAIN = _AS_OF_TEMPLATE.format(merged="", join="", gone="")
 # Every column a candidate read may return: the facts table's, the as_of source's extras and the FTS rank. Anything
 # else in a row (a column left by another program) is not ours and never reaches a result (_fact_row).
-_AS_OF_EXTRA = ("version_id", "seq", "status", "valid_from", "valid_to", "valid_to_exact", "recorded_on", "merged_at",
+_AS_OF_EXTRA = ("version_id", "seq", "status", "valid_from", "valid_to", "valid_to_exact", "recorded_on", "next_by", "merged_at",
                 "merged_into")
 # unhelpful_count (0.37.0) is ours but not in _FACT_COLUMNS: a reader of a file no 0.37.0 writer migrated has none
 _ROW_KEYS = frozenset([c.strip() for c in _FACT_COLUMNS.split(",")] + ["unhelpful_count", "hrr_vector",
@@ -449,7 +449,7 @@ class FactRetriever:
         # (_corpus_rank) then orders them by the versions of that date only.
         for found in self.search(query, category=category, min_trust=min_trust, limit=max(limit * 10, 100),
                                  corpus=self._as_of(day)):
-            v = self.store.clip_merged(found)  # a merged version (0.19.0) holds until the day of the merge
+            v = self.store.clip_version(found)  # a merged version (0.19.0) holds until the day of the merge
             if v is None:
                 continue
             state, why = version_state(v, day)

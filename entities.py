@@ -946,6 +946,39 @@ class EntityMixin:
                 found.add(entity_id)
         return found
 
+    def _given_only_by(self, texts, entity_ids, fact_ids) -> set[int]:
+        """Which of *entity_ids* (names no fact is linked to) only the facts *fact_ids* gave: one of *texts* names it, and
+        not by an alias alone (an alias may be a common word, "studio"), or a version of theirs kept its name, and no
+        version of another fact does (review 2026-12-22)."""
+        marks = ",".join("?" * len(fact_ids))
+        named = [(_key_words(t), self._named_in(t, entity_ids)) for t in texts]
+        own = {}
+        for entity_id in entity_ids:
+            row = self._one("SELECT name FROM entities WHERE entity_id = ?", (entity_id,))
+            if row is None:
+                continue
+            words = _key_words(row["name"])
+            aliases = [_key_words(r[0]) for r in self._conn.execute(
+                "SELECT alias FROM entity_aliases WHERE entity_id = ?", (entity_id,))]
+            kept = self._one("SELECT 1 FROM version_names n JOIN fact_versions v ON v.version_id = n.version_id "
+                             f"WHERE n.name = ? AND v.fact_id IN ({marks})", (row["name"], *fact_ids))
+            if kept or any(entity_id in found and (_in_a_row(said, words) or not any(_in_a_row(said, a) for a in aliases))
+                           for said, found in named):
+                own[entity_id] = (row["name"], words)
+        for entity_id, (name, _) in list(own.items()):
+            if self._one("SELECT 1 FROM version_names n JOIN fact_versions v ON v.version_id = n.version_id "
+                         f"WHERE n.name = ? AND v.fact_id NOT IN ({marks})", (name, *fact_ids)):
+                del own[entity_id]
+        if own:
+            for r in self._conn.execute(f"SELECT content FROM fact_versions WHERE fact_id NOT IN ({marks})",
+                                        list(fact_ids)).fetchall():
+                said = _key_words(r[0])
+                for entity_id in [i for i, (_, words) in own.items() if _in_a_row(said, words)]:
+                    del own[entity_id]
+                if not own:
+                    break
+        return set(own)
+
     def _relink(self, fact_ids) -> None:
         """Link facts to their entities again from their own text, as a new text does (declared links stay)."""
         for fact_id in sorted(set(fact_ids)):

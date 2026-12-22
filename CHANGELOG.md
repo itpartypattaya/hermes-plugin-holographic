@@ -10,6 +10,76 @@
   whole: `prefetch_line_chars: 300` brings the old cut back. `tools/duplicate_count.py` knows both cuts and takes
   `--line-chars` for another.
 
+### Fixed
+- **Deleting a name hundreds of facts have no longer holds the store**: for every link that went, the graph's trigger
+  looked at every edge of the name, so `delete_entity` of a name on 800 facts kept the other processes out for half a
+  minute, and past 10 seconds their writes fail with "database is locked". It now looks at the pairs of that fact only:
+  35 s → 0.2 s. A store an earlier release made gets the new trigger on its first writer open; the edges are the same,
+  and an older release goes on working with it. Found in the review of 2026-12-22, as are the fixes below.
+- **A number of the received store never reaches the agent's own facts**: with the pair gone from the configuration a
+  call with `store: "received:pc"` ran on the profile store, so a `forget` of a received fact erased another one with
+  its history; such a call is refused now, nothing read or changed. And `merge {from: [...]}` takes a number this
+  session showed only from the received store as `change` does: refused with the hint, not merged, as there is no
+  unmerge.
+- **A forgotten text does not come back by `revert`**: a cron job's `add`, `change`, `correct` and `update` were checked
+  against the tombstones, its `revert` was not, so undoing a correction could bring a forgotten text back. It answers
+  `status: "forgotten"` now, the bridge's `revert` answers `forgotten_here`; a person's revert in a chat works as before.
+- **A `forget` wins over a job that is writing the same text**: a cron job (and `auto_extract`) read the tombstones
+  before its write, and a `forget` made in between was undone by it. They are read in the write's transaction now.
+- **`forget` of a fact that has ended, or was changed since, takes the name and the nickname it gave**: it looked only at
+  the names the fact was still linked to, so a person's name with an alias stayed in `entities`. A name another fact
+  gave too, now or in its history, stays.
+- **A forgotten "tomorrow" does not come back the next day**: with `absolute_dates` the same message read a day later got
+  another day, and its text matched no tombstone. A tombstone now also holds the keyed hashes of the words without
+  such a day, whichever of the days in the text were added (no schema change; facts forgotten before this release have
+  the hash with the day only). So after "a dentist appointment tomorrow" was forgotten, a cron job and `auto_extract` do
+  not store the same words about a later one; said in a chat, they are stored.
+- **A date fix keeps the merged copies**: after `correct {fact_id, valid_from}` of a fact others were merged into, a
+  copy's text was stored as a new fact again, and a person who had confirmed the copy raised the trust a second time.
+  The copies follow the fact through a correction of the date alone and through its `revert`. A fact whose date was
+  corrected after a merge by an earlier release keeps the broken link: merge the returned duplicate again.
+- **`revert` says which merged facts leave with the text it takes back**: a fact merged into the changed text went out
+  of the present without a word. The answer names it in `merged_copies_left`; its history stays, and `add` of its text
+  makes it a fact again.
+- **`revert` brings back the person's own words**: "I updated my passport in March" is stored with `origin: said`, but a
+  revert to it was refused as the agent's report. The version's origin counts now, in the bridge's `revert` too; a
+  credential is refused as before.
+- **Counts stay with their text**: a `revert` to another text kept the helpful votes and recalls of the text it took
+  back (only the unhelpful votes started over), and recalls still in the buffer when a fact changed were written to the
+  new text.
+- **Tidying MEMORY.md does not erase what you told the agent** (`mirror_memory_writes`, off by default): removing an
+  entry, or replacing it by a text the screen refuses, forgot the fact with the same text for good, whoever had stored
+  it. Only a fact the mirror alone made is forgotten now; one a `fact_store` call stored or a person confirmed stays, also
+  when it was changed by, or merged into, the mirror's. An `add` with `origin: said` of a text the mirror stored in the
+  same session counts as the person's confirmation. What a person confirmed stays in the history when the entry was
+  reworded in between, too.
+- **The mirror does not bring a merged duplicate back**: an entry with the text of a fact merged into another one was
+  stored as a new fact.
+- **Saying a fact again confirms that fact, not what replaced it a moment later**: when another process changed the fact
+  between the `add` finding it and confirming it, the new text was marked as confirmed by the person, and the answer had
+  the new text's `version_id`.
+- **A fact forgotten while recall was being put together is not in the block**: it could be shown once more after the
+  `forget` had answered, and so could the old text of a fact just changed or ended.
+- **The memory map leaves out a forgotten fact whose row is still in the file** (a backup put back, a writer that kept
+  the row): it showed the text next to the tombstone, until a writer opened the store.
+- **The first open of such a file takes the nickname too**: the row was erased, but the "Y" of its "X aka Y" stayed among
+  the aliases.
+- **`list` and `search` agree about a date when a change in between has none**: Luma since 2020, then Vela (nobody knows
+  when), then Orin since 2023: a search for Luma as of 2024 answered that it held. Neither says so now, and for 2021,
+  when Vela may have begun, Luma is undetermined. Read from the stored dates: nothing is migrated.
+- **A merged fact's number is not "perhaps forgotten"**: `change`, `correct`, `end`, `revert`, `update` and
+  `fact_feedback` name the fact it was merged into; when that one says something else by now, they say so and do not
+  send the call there.
+- **`forget` says when another fact keeps the same text**, as what it says (but for case and end punctuation) or in its history: `same_text_in` has the
+  numbers, and the hint tells the agent to say so.
+- **The bridge refuses an end before the stored start**: a `correct` that ended a fact in 2024 when the receiver has it
+  from 2025, its own start being unknown, was written; it is `bad_request` now, as docs/bridge.md (8.8) says, with no
+  receipt.
+- **A fact with many names is stored faster**: for each name every pair of the fact was made again (160 names: about 64
+  times the work of 40; now 16). A store an earlier release made gets the new trigger on its first writer open.
+- **A write with `expect` looks through the facts once, not three times**, for what an older release or another process
+  left: with 12,000 facts 61 → 18 ms. What was written since is found as before.
+
 ## 0.55.0 — 2026-12-22
 
 Korean non-use decisions, search by meaning for models of a narrow similarity band, no rule lost by `auto_extract`,

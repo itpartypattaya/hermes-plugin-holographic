@@ -17,6 +17,7 @@ import sqlite3
 import unicodedata
 from datetime import date, datetime, timezone
 
+from .dates import undated_forms
 from .entity_names import entity_key
 from .text import merge_loss
 
@@ -205,6 +206,15 @@ class ChangedSince(ValueError):
         self.current = current
 
 
+class ForgottenText(ValueError):
+    """A write of a text the user asked to forget by a writer that may not bring it back (unless_forgotten). Nothing was
+    written; *gone*: the tombstone, as forgotten_match gives it."""
+
+    def __init__(self, gone: dict):
+        super().__init__(f"the user asked to forget this (fact #{gone['fact_id']})")
+        self.gone = gone
+
+
 class DetailsLost(ValueError):
     """A merge whose copy says what the fact that stays does not — a number, a version, a host, a path, an address —
     or differs from it in a negation (text.merge_loss): merged, it would leave the present. Checked inside the
@@ -361,8 +371,12 @@ class HistoryMixin:
 
     def _reconcile_history(self) -> None:
         """Bring the versions in line with ``facts`` after an older version of the plugin wrote the file (see
-        docs/history.md, Migration). Three indexed queries; nothing to do is the normal case. 0.19.0: a keep an older
-        release forgot (a tombstone, or neither a row nor versions) takes its merged copies with it (_reconcile_merges)."""
+        docs/history.md, Migration). Every fact is looked at; nothing to do is the normal case. 0.19.0: a keep an older
+        release forgot (a tombstone, or neither a row nor versions) takes its merged copies with it (_reconcile_merges).
+        Not looked at again while nothing was written since the last time, by this connection or any other and with no
+        rollback (facts_version): a conditional write asked three times (review 2026-12-22)."""
+        if self._entry.get("reconciled") == self.facts_version():
+            return
         missing = self._conn.execute(
             "SELECT f.fact_id, f.content, f.category, f.tags, COALESCE(f.updated_at, f.created_at) AS ts FROM facts f "
             "WHERE NOT EXISTS (SELECT 1 FROM fact_versions v WHERE v.fact_id = f.fact_id AND v.status = 'current')").fetchall()
@@ -371,48 +385,50 @@ class HistoryMixin:
                                  source={"via": "legacy"}, recorded_at=f["ts"])
         drifted = self._conn.execute(
             "SELECT f.fact_id, f.content, f.category, f.tags, COALESCE(f.updated_at, f.created_at) AS ts, f.trust_score, "
-            "v.version_id, v.recorded_on FROM facts f JOIN fact_versions v ON v.fact_id = f.fact_id AND v.status = 'current' "
-            "WHERE f.content != v.content").fetchall()
-        for f in drifted:  # an older `update content=`: the old text held until some point before the update
+            "v.version_id, v.recorded_on, f.content != v.content AS reworded FROM facts f JOIN fact_versions v "
+            "ON v.fact_id = f.fact_id AND v.status = 'current' WHERE f.content != v.content OR f.tags IS NOT v.tags "
+            "OR f.category IS NOT v.category").fetchall()
+        for f in drifted:
+            if not f["reworded"]:
+                self._write("UPDATE fact_versions SET tags = ?, category = ? WHERE version_id = ?",
+                            (f["tags"], f["category"], f["version_id"]))
+                continue
+            # an older `update content=`: the old text held until some point before the update
             bound = max(f["recorded_on"], self._local_day(f["ts"]))
             self._close_version(f["version_id"], "changed", valid_to=bound, exact=False, trust=f["trust_score"])
             new = self._insert_version(f["fact_id"], f["content"], f["category"], f["tags"], valid_from=None,
                                        source={"via": "legacy"}, recorded_at=f["ts"], supersedes=f["version_id"])
             self._write("UPDATE fact_versions SET superseded_by = ? WHERE version_id = ?", (new, f["version_id"]))
-        self._write("UPDATE fact_versions SET tags = (SELECT tags FROM facts WHERE fact_id = fact_versions.fact_id), "
-                    "category = (SELECT category FROM facts WHERE fact_id = fact_versions.fact_id) "
-                    "WHERE status = 'current' AND EXISTS (SELECT 1 FROM facts f WHERE f.fact_id = fact_versions.fact_id "
-                    "AND (f.tags IS NOT fact_versions.tags OR f.category IS NOT fact_versions.category))")
         gone = [r[0] for r in self._conn.execute(
             "SELECT fact_id FROM fact_versions v WHERE status = 'current' "
             "AND NOT EXISTS (SELECT 1 FROM facts f WHERE f.fact_id = v.fact_id)")]
         for fact_id in gone:  # an older `remove` or `supersedes`: the user wanted it gone, history included
             self._erase([fact_id, *self._merge_group(fact_id)])  # with the facts merged into it (0.19.0)
-        # A row beside the tombstone of its own text: a writer put the tombstone in and kept the row (hermes-dreaming
-        # #54: 99 rows on one store, and a cron session later wrote a new version to one of them). The user asked to
-        # forget it, so it goes as a forget would have taken it. Only when the tombstone knows the row's text: a row
-        # it does not know holds an id taken again after the file was rebuilt, and is somebody else's fact.
-        # The row's text or the text of any of its versions: a writer that kept the row may also have changed it, and
-        # the text the user asked to forget then lives on in a version (Fable's review). A forget erases every version,
-        # so an id taken again cannot carry the forgotten texts.
+        beside = self.beside_their_tombstone()
+        for fact_id in beside:  # the user asked to forget it, so it goes as a forget would have taken it
+            self._erase([fact_id, *self._merge_group(fact_id)])
+        # Always, not only when nothing above was gone: both kinds of deletion can wait for the same open (review 2)
+        cascaded = self._reconcile_merges()
+        if gone or beside or cascaded:
+            self._mark_scrub()
+        self._entry["reconciled"] = self.facts_version()
+
+    def beside_their_tombstone(self) -> list[int]:
+        """Facts with a row beside the tombstone of their own text: a writer put the tombstone in and kept the row
+        (hermes-dreaming#54: 99 rows on one store, and a cron session later wrote a new version to one of them), or a
+        backup was put back. Only when the tombstone knows the row's text: a row it does not know holds an id taken
+        again after the file was rebuilt, and is somebody else's fact. The row's text or the text of any of its
+        versions: a writer that kept the row may also have changed it, and the text the user asked to forget then lives
+        on in a version (Fable's review). A forget erases every version, so an id taken again cannot carry them."""
         beside = []
         for r in self._conn.execute(
                 "SELECT f.fact_id, f.content, t.digests FROM facts f JOIN forgotten t ON t.fact_id = f.fact_id").fetchall():
             known = set(json.loads(r["digests"] or "[]"))
             texts = [r["content"], *(v[0] for v in self._conn.execute(
                 "SELECT content FROM fact_versions WHERE fact_id = ?", (r["fact_id"],)))]
-            if any(self.digest(text) in known for text in texts):
+            if known and any(self.digest(text) in known for text in texts):
                 beside.append(r["fact_id"])
-        for fact_id in beside:
-            self._erase([fact_id, *self._merge_group(fact_id)])
-        if beside:  # the first writer's open runs this before it counts as migrated, when _erase leaves vectors to the
-            # orphan sweep, which already ran while the row was there; the table exists by now (_migrate created it)
-            marks = ",".join("?" * len(beside))
-            self._write(f"DELETE FROM fact_embeddings WHERE fact_id IN ({marks})", beside)
-        # Always, not only when nothing above was gone: both kinds of deletion can wait for the same open (review 2)
-        cascaded = self._reconcile_merges()
-        if gone or beside or cascaded:
-            self._mark_scrub()
+        return beside
 
     def _reconcile_merges(self) -> bool:
         """0.19.0, after the step above: a merged copy whose keep is gone for good — forgotten (a tombstone: by an
@@ -677,6 +693,18 @@ class HistoryMixin:
                     raise EndedSince(int(bring_back), head["valid_to"])
             yield
 
+    @contextlib.contextmanager
+    def unless_forgotten(self, *texts):
+        """The writes in the block apply only while no tombstone covers any of *texts* (None: not a text): checked in
+        the transaction the writes join, so a forget another process makes after the caller's own check wins over the
+        write (review 2026-12-22); ForgottenText otherwise."""
+        with self._tx():
+            for text in texts:
+                gone = self.forgotten_match(text) if (text or "").strip() else None
+                if gone is not None:
+                    raise ForgottenText(gone)
+            yield
+
     def end_fact(self, fact_id: int, *, valid_to=None) -> dict:
         """The fact stopped holding and nothing replaces it: the current version is closed as `ended` and the fact
         leaves the current store; its history stays."""
@@ -755,14 +783,23 @@ class HistoryMixin:
                                    old_category=fact["category"], reset_trust=True,
                                    trust=self.start_trust((source or {}).get("origin")))
                 self._drop_confirmations(fact_id)
-            elif new_tags != fact["tags"]:  # a new date alone, with keywords: the current fact and its index take them
-                self._write("UPDATE facts SET tags = ? WHERE fact_id = ?", (new_tags, fact_id))
+            else:  # a new date alone: the same claim, and the copies merged into it stay part of it
+                self._carry_merges(cur["version_id"], self._current_version(fact_id)["version_id"])
+                if new_tags != fact["tags"]:  # with keywords: the current fact and its index take them
+                    self._write("UPDATE facts SET tags = ? WHERE fact_id = ?", (new_tags, fact_id))
             return self._stamped({"fact_id": fact_id, "status": "corrected", "version": seq})
+
+    def _carry_merges(self, version_id: int, to: int) -> None:
+        """The copies merged into *version_id* follow its claim to version *to* of the same fact and text."""
+        if self._merges_ready():
+            self._write("UPDATE fact_merges SET into_version_id = ? WHERE into_version_id = ?", (to, version_id))
 
     def revert_fact(self, fact_id: int, screen=None) -> dict:
         """Undo the last change, correction or end: the last version is closed as `corrected` and the one before it
-        is current again (an ended fact is current again). *screen*: why a text must not be current again, or None
-        (the provider's write screen: an older version may hold what later rules refuse; Codex review, #66380)."""
+        is current again (an ended fact is current again). *screen*(text, person: its origin is the person): why a
+        text must not be current again, or None (the provider's write screen: an older version may hold what later
+        rules refuse; Codex review, #66380). `merged_copies_left`: the facts merged into the version taken back, whose
+        claim leaves the present with it (review 2026-12-22)."""
         self.require_history()
         with self._tx():
             self._reconcile_history()
@@ -778,7 +815,7 @@ class HistoryMixin:
                 if self._one("SELECT 1 FROM facts WHERE content = ?", (last["content"],)) \
                         or self._merged_head(last["content"], fact_id):
                     raise ValueError("another current fact already says this; forget one of them instead")
-                self._screened(last["content"], screen)
+                self._screened(last, screen)
                 names = self._take_version_names(last["version_id"], last["version_id"])  # before the trigger drops it
                 self._write("UPDATE fact_versions SET status = 'current', valid_to = NULL, valid_to_exact = 1, "
                             "closed_at = NULL, superseded_by = NULL WHERE version_id = ?", (last["version_id"],))
@@ -796,6 +833,12 @@ class HistoryMixin:
                                      "again instead)")
                 raise ValueError(f"fact #{fact_id} has a single version: nothing to revert (forget deletes it)")
             self._close_version(cur["version_id"], "corrected", trust=fact["trust_score"])
+            if prev["status"] == "corrected" and prev["content"] == cur["content"]:  # a date fix undone: the same claim
+                self._carry_merges(cur["version_id"], prev["version_id"])
+            copies = [r[0] for r in self._conn.execute(
+                "SELECT from_fact_id FROM fact_merges WHERE into_version_id = ? ORDER BY from_fact_id",
+                (cur["version_id"],))] if self._merges_ready() else []
+            left = {"merged_copies_left": copies} if copies else {}
             # The undone text's confirmations were of it, not of the text that comes back (review 2026-11-29); a resume
             # dropped the ended version's, so what it has were all the resumed one's, even with the same text (Codex)
             if prev["content"] != cur["content"] or prev["status"] == "ended":
@@ -803,13 +846,13 @@ class HistoryMixin:
             if prev["status"] == "ended":  # undo a resume: the fact is ended again, replaced by nothing
                 self._write("UPDATE fact_versions SET superseded_by = NULL WHERE version_id = ?", (prev["version_id"],))
                 self._delete_fact_row(fact_id, fact["category"])
-                return self._stamped({"fact_id": fact_id, "status": "reverted", "ended": prev["valid_to"]})
+                return self._stamped({"fact_id": fact_id, "status": "reverted", "ended": prev["valid_to"], **left})
             # a copy merged into another fact with that text: the other fact says it too (Codex review of PR #162: a
             # text corrected away may be added again, merged, and then reverted to)
             if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (prev["content"], fact_id)) \
                     or self._merged_head(prev["content"], fact_id):
                 raise ValueError("another current fact already says what the previous version said; forget one of them")
-            self._screened(prev["content"], screen)
+            self._screened(prev, screen)
             self._write("UPDATE fact_versions SET status = 'current', valid_to = NULL, valid_to_exact = 1, closed_at = NULL, "
                         "superseded_by = NULL WHERE version_id = ?", (prev["version_id"],))
             self._fix_predecessor(prev["version_id"])
@@ -818,14 +861,17 @@ class HistoryMixin:
             # the undone text gave go with it (_relink_fact)
             self._rewrite_fact(fact_id, prev["content"], prev["category"], prev["tags"], old_category=fact["category"],
                                trust=trust, restore=self._take_version_names(prev["version_id"], cur["version_id"]))
-            if prev["content"] != cur["content"]:  # the votes were against the text taken away (#159, 0.37.0)
-                self._write("UPDATE facts SET unhelpful_count = 0 WHERE fact_id = ?", (fact_id,))
-            return self._stamped({"fact_id": fact_id, "status": "reverted", "current_version": int(prev["seq"])})
+            if prev["content"] != cur["content"]:  # the votes and showings were the text's taken away (#159, 0.37.0)
+                self._write("UPDATE facts SET unhelpful_count = 0, helpful_count = 0, retrieval_count = 0 "
+                            "WHERE fact_id = ?", (fact_id,))
+            return self._stamped({"fact_id": fact_id, "status": "reverted", "current_version": int(prev["seq"]), **left})
 
     @staticmethod
-    def _screened(content: str, screen) -> None:
-        """Raise ValueError when *screen* refuses the text a revert would make current again."""
-        problem = screen(content) if screen is not None else None
+    def _screened(version, screen) -> None:
+        """Raise ValueError when *screen* refuses the text a revert would make current again. The person's own words are
+        screened as they were when stored: "I updated my passport" is a fact of theirs, not the agent's report."""
+        person = version["src_origin"] in ("said", "confirmed")
+        problem = screen(version["content"], person) if screen is not None else None
         if problem:
             raise ValueError(f"not reverted: the earlier version {problem}")
 
@@ -834,7 +880,8 @@ class HistoryMixin:
         Forget means gone) and a tombstone without text is kept. Forgetting it again retries a file rewrite that
         another process blocked last time. 0.19.0: forgetting a fact others were merged into forgets them too (a
         tombstone each: they are the same fact; `merged_copies` lists them); forgetting a merged copy erases its own
-        history only, and the fact it was merged into keeps saying the same (`merged_into`)."""
+        history only, and the fact it was merged into keeps saying the same (`merged_into`). `same_text_in`: other
+        facts, current or past, one of whose versions says what a version deleted here said (as a tombstone compares texts: normalize)."""
         self.require_history()
         with self._tx():
             self._reconcile_history()
@@ -843,11 +890,17 @@ class HistoryMixin:
             already = not known and self._one("SELECT 1 FROM forgotten WHERE fact_id = ?", (fact_id,)) is not None
             if not known and not already:
                 raise NotFound(f"fact_id {fact_id} not found")
-            versions, copies, into = 0, [], None
+            versions, copies, into, same = 0, [], None, []
             if not already:
                 copies = self._merge_group(fact_id)
                 target = self.merge_target(fact_id)
                 into = int(target["into_fact_id"]) if target is not None else None
+                marks = ",".join("?" * (1 + len(copies)))
+                said = {normalize(r[0]) for r in self._conn.execute(
+                    f"SELECT content FROM fact_versions WHERE fact_id IN ({marks})", [fact_id, *copies])}
+                same = sorted({r[0] for r in self._conn.execute(
+                    f"SELECT fact_id, content FROM fact_versions WHERE fact_id NOT IN ({marks})", [fact_id, *copies])
+                    if normalize(r[1]) in said})
                 versions = self._erase([fact_id, *copies])
                 self._mark_scrub()
         result = {"fact_id": fact_id, "forgotten": True, "versions": versions,
@@ -858,7 +911,36 @@ class HistoryMixin:
             result["merged_copies"] = copies
         if into is not None:
             result["merged_into"] = into
+        if same:
+            result["same_text_in"] = same
         return result
+
+    def change_mirrored(self, fact_id: int, content: str, *, source: dict | None = None) -> dict:
+        """change_fact, for a reworded memory entry. The confirmations are of the old text and go with it, so its closed
+        version says that a person confirmed it: removing the entry later must not erase that (forget_mirrored)."""
+        with self._tx():
+            self._reconcile_history()
+            if self._confirmations_ready():
+                self._write("UPDATE fact_versions SET src_origin = 'confirmed' WHERE fact_id = ? AND status = 'current' "
+                            "AND src_origin IS NOT 'said' AND EXISTS (SELECT 1 FROM fact_confirmations c "
+                            "WHERE c.fact_id = fact_versions.fact_id)", (fact_id,))
+            return self.change_fact(fact_id, content, source=source)
+
+    def forget_mirrored(self, fact_id: int) -> bool:
+        """forget_fact, for a fact only the memory mirror made: every version of it, and of the facts merged into it,
+        was written by the mirror and no person confirmed any (change_mirrored keeps the mark of an earlier text). Otherwise it holds what somebody told the agent, and
+        nothing is written (review 2026-12-22). Returns whether the fact was forgotten."""
+        with self._tx():
+            self._reconcile_history()
+            ids = [fact_id, *self._merge_group(fact_id)]
+            marks = ",".join("?" * len(ids))
+            if self._one(f"SELECT 1 FROM fact_versions WHERE fact_id IN ({marks}) AND "
+                         "(src_via IS NOT 'mirror' OR src_origin IN ('said', 'confirmed'))", ids) \
+                    or self._one(f"SELECT 1 FROM fact_confirmations WHERE fact_id IN ({marks})", ids):
+                return False
+            self.forget_fact(fact_id)
+        self.scrub()  # not inside the transaction above, where forget_fact cannot
+        return True
 
     def _erase(self, fact_ids) -> int:
         """Delete the fact(s), their versions and links, rebuild both indexes, write a tombstone for each id (in a
@@ -878,6 +960,12 @@ class HistoryMixin:
             f"SELECT DISTINCT entity_id FROM fact_entities WHERE fact_id IN ({marks})", ids)]
         for fact_id, row in rows.items():
             texts[fact_id].append(row["content"])
+        # A fact that ended, or was changed since, has no links to the names it gave: those still here (someone gave
+        # them an alias) are read from its texts and from what its versions kept (review 2026-12-22)
+        unlinked = {r[0] for r in self._conn.execute(
+            "SELECT entity_id FROM entities WHERE entity_id NOT IN (SELECT entity_id FROM fact_entities)")}
+        if unlinked:
+            named += sorted(self._given_only_by([t for ts in texts.values() for t in ts], unlinked, ids))
         # the "Y" of its "X aka Y", read while the text is still here (0.16.0)
         said = self._aka_alias_keys(t for ts in texts.values() for t in ts)
         for fact_id, row in rows.items():
@@ -902,7 +990,9 @@ class HistoryMixin:
                         [*ids, *ids])
         now = self._now()
         for fact_id in ids:
-            digests = {self.digest(t) for t in texts[fact_id]}
+            # also as they were said before absolute_dates put the day in: the same message read on another day gets
+            # another day, and only the words without one are the same (review 2026-12-22)
+            digests = {self.digest(form) for t in texts[fact_id] for form in undated_forms(t)}
             old = self._one("SELECT forgotten_at, digests FROM forgotten WHERE fact_id = ?", (fact_id,))
             known = set(json.loads(old["digests"] or "[]")) if old is not None else set()
             # A tombstone of this same fact keeps its time: it says when the user asked to forget, and a later erase
@@ -1091,8 +1181,8 @@ class HistoryMixin:
         merged into a current fact (the version with status 'merged'), else None. Only that version: a copy's
         earlier changed or ended text is a past version, a corrected one never held, and once the keep is gone
         nothing says the text. Only while the keep is still at the version it had when the copy was merged in
-        (into_version_id): after a change or an end of the keep the copy's text is the keep's past claim
-        (past_version), not its new one."""
+        (into_version_id, which a date fix and its undo move along: _carry_merges): after a change or an end of the
+        keep the copy's text is the keep's past claim (past_version), not its new one."""
         if not self.history_ready() or not self._merges_ready():
             return None
         row = self.read("SELECT m.into_fact_id, v.fact_id, m.merged_at FROM fact_versions v JOIN fact_merges m "
@@ -1230,13 +1320,27 @@ class HistoryMixin:
                          "m.from_fact_id = v.fact_id WHERE v.status = 'merged'")
         return [int(r[0]) for r in rows if self._local_day(r[1]) <= day]
 
-    def clip_merged(self, row) -> dict | None:
-        """A version row as a dict, a merged one with its effective end (0.19.0): from the local day of the merge the
+    # The day by which a later version of the same fact had begun, or was over: v had ended by then, also when nobody
+    # knows the day it did (its own valid_to is then the day the change was recorded, an upper bound). For the SELECT of
+    # an as_of read over fact_versions v (review 2026-12-22).
+    NEXT_BY = ("(SELECT MIN(COALESCE(w.valid_from, w.valid_to)) FROM fact_versions w WHERE w.fact_id = v.fact_id "
+               "AND w.seq > v.seq AND w.status != 'corrected')")
+    ENDS = "(CASE WHEN v.valid_to_exact THEN v.valid_to ELSE MIN(v.valid_to, COALESCE(" + NEXT_BY + ", v.valid_to)) END)"
+
+    def clip_version(self, row) -> dict | None:
+        """A version row as a dict with its effective end. One closed at an unknown date ends by `next_by` (NEXT_BY)
+        when that is earlier; all that is known then is that it held on the day it started.
+        A merged one (0.19.0): from the local day of the merge the
         truth about the claim is the keep's history, so a merged version holds on [valid_from, min(valid_to, that
         day)) — and `merged_into` names the keep. Rows with status 'merged' need the merge row to be read at all; a
         copy whose merge row is gone (its keep was forgotten by an older writer) is None (the next writer open erases
         it)."""
         out = dict(row)
+        by = out.pop("next_by", None)
+        if by and out["valid_to"] and not out["valid_to_exact"] and by < out["valid_to"]:
+            out["valid_to"] = by
+            if out["valid_from"] and by <= out["recorded_on"]:
+                out["recorded_on"] = out["valid_from"]  # not "known to hold when it was recorded": it was over by then
         if row["status"] != "merged":
             return out
         merged_at = out.get("merged_at")
@@ -1256,18 +1360,18 @@ class HistoryMixin:
         self.require_history()
         merges = self._merges_ready()
         rows = self.read(
-            "SELECT v.*, COALESCE(f.trust_score, v.trust_score, ?) AS trust"
+            f"SELECT v.*, {self.NEXT_BY} AS next_by, COALESCE(f.trust_score, v.trust_score, ?) AS trust"
             + (", m.merged_at, m.into_fact_id AS merged_into" if merges else "")
             + " FROM fact_versions v LEFT JOIN facts f ON f.fact_id = v.fact_id AND v.status = 'current' "
             + ("LEFT JOIN fact_merges m ON m.from_fact_id = v.fact_id AND v.status = 'merged' " if merges else "")
             + "WHERE v.status != 'corrected' AND (v.valid_from IS NULL OR v.valid_from <= ?) "
-            "AND (v.valid_to IS NULL OR v.valid_to > ?)" + (" AND v.category = ?" if category else "")
+            f"AND (v.valid_to IS NULL OR {self.ENDS} > ?)" + (" AND v.category = ?" if category else "")
             + " ORDER BY v.fact_id, v.seq", (self.default_trust, day, day, *([category] if category else [])))
         held, maybe = {}, {}
         for raw in rows:
             if raw["trust"] < min_trust:
                 continue
-            r = self.clip_merged(raw)
+            r = self.clip_version(raw)
             if r is None:
                 continue
             state, why = version_state(r, day)
@@ -1534,4 +1638,4 @@ class HistoryMixin:
 
 
 __all__ = ["HISTORY_SCHEMA", "VERSION_NAMES_TRIGGERS", "HistoryMixin", "HistoryUnavailable", "HistoryTooNew", "ChangedSince", "NotOwned",
-           "NotFound", "CLOSED", "ORIGINS", "SOURCE_FIELDS", "normalize", "parse_day", "version_state", "source_of"]
+           "ForgottenText", "NotFound", "CLOSED", "ORIGINS", "SOURCE_FIELDS", "normalize", "parse_day", "version_state", "source_of"]

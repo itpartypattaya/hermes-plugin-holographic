@@ -113,7 +113,7 @@ In `config.yaml` under `plugins.hermes-memory-store`:
 |-----|---------|-------------|
 | `db_path` | `$HERMES_HOME/memory_store.db` | SQLite database path |
 | `auto_extract` | `false` | Store user sentences that state a preference or decision (English, Russian, Ukrainian, Chinese, French, Spanish, Korean) after each completed turn, and also before context compression and at session end (not in `scope: user`, where a whole transcript cannot be attributed), at trust 0.4; questions, replies to the assistant ("I like that, sounds good") and restatements of a stored fact (the same words in the same order, whatever their form) are skipped. In a store several people write to (not `scope: user`) the fact opens with its author's display name ("Leon: I prefer green tea."), and a sentence nobody can be named for — an observed group message, a transcript without authors, an author without a plain name — is not stored (0.39.1) |
-| `mirror_memory_writes` | `false` | Also store every built-in memory `add` (MEMORY.md / USER.md) as a fact |
+| `mirror_memory_writes` | `false` | Also store every built-in memory `add` (MEMORY.md / USER.md) as a fact. A replaced entry changes its fact, a removed one is forgotten if only the entry made it: a fact somebody told the agent or confirmed stays, and so does one a `fact_store` call stored. The text of a fact merged into another is not stored again |
 | `default_trust` | `0.5` | Trust score of a new fact |
 | `min_trust_threshold` | `0.3` | Facts below this trust are not recalled |
 | `temporal_decay_half_life` | `0` | Days; `0` turns recency decay off. Age counts from when the fact's current version was recorded: feedback, keywords and tags do not make a fact younger |

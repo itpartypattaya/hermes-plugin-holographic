@@ -36,6 +36,36 @@
 - **Counts stay with their text**: a `revert` to another text kept the helpful votes and recalls of the text it took
   back (only the unhelpful votes started over), and recalls still in the buffer when a fact changed were written to the
   new text.
+- **Tidying MEMORY.md does not erase what you told the agent** (`mirror_memory_writes`, off by default): removing an
+  entry, or replacing it by a text the screen refuses, forgot the fact with the same text for good, whoever had stored
+  it. Only a fact the mirror alone made is forgotten now; one a `fact_store` call stored or a person confirmed stays, also
+  when it was changed by, or merged into, the mirror's. An `add` with `origin: said` of a text the mirror stored in the
+  same session counts as the person's confirmation.
+- **The mirror does not bring a merged duplicate back**: an entry with the text of a fact merged into another one was
+  stored as a new fact.
+- **Saying a fact again confirms that fact, not what replaced it a moment later**: when another process changed the fact
+  between the `add` finding it and confirming it, the new text was marked as confirmed by the person, and the answer had
+  the new text's `version_id`.
+- **A fact forgotten while recall was being put together is not in the block**: it could be shown once more after the
+  `forget` had answered, and so could the old text of a fact just changed or ended.
+- **The memory map leaves out a forgotten fact whose row is still in the file** (a backup put back, a writer that kept
+  the row): it showed the text next to the tombstone, until a writer opened the store.
+- **The first open of such a file takes the nickname too**: the row was erased, but the "Y" of its "X aka Y" stayed among
+  the aliases.
+- **`list` and `search` agree about a date when a change in between has none**: Luma since 2020, then Vela (nobody knows
+  when), then Orin since 2023: a search for Luma as of 2024 answered that it held. Neither says so now, and for 2021,
+  when Vela may have begun, Luma is undetermined. Read from the stored dates: nothing is migrated.
+- **A merged fact's number is not "perhaps forgotten"**: `change`, `correct`, `end`, `revert`, `update` and
+  `fact_feedback` name the fact it was merged into.
+- **`forget` says when another fact keeps the same text**, as what it says or in its history: `same_text_in` has the
+  numbers, and the hint tells the agent to say so.
+- **The bridge refuses an end before the stored start**: a `correct` that ended a fact in 2024 when the receiver has it
+  from 2025, its own start being unknown, was written; it is `bad_request` now, as docs/bridge.md (8.8) says, with no
+  receipt.
+- **A fact with many names is stored faster**: for each name every pair of the fact was made again (160 names: about 64
+  times the work of 40; now 16). A store an earlier release made gets the new trigger on its first writer open.
+- **A write with `expect` looks through the facts once, not three times**, for what an older release or another process
+  left: with 12,000 facts 61 → 18 ms. What was written since is found as before.
 
 ## 0.55.0 — 2026-12-22
 

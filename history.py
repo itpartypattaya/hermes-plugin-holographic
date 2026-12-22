@@ -426,7 +426,7 @@ class HistoryMixin:
             known = set(json.loads(r["digests"] or "[]"))
             texts = [r["content"], *(v[0] for v in self._conn.execute(
                 "SELECT content FROM fact_versions WHERE fact_id = ?", (r["fact_id"],)))]
-            if any(self.digest(text) in known for text in texts):
+            if known and any(self.digest(text) in known for text in texts):
                 beside.append(r["fact_id"])
         return beside
 
@@ -880,7 +880,8 @@ class HistoryMixin:
         Forget means gone) and a tombstone without text is kept. Forgetting it again retries a file rewrite that
         another process blocked last time. 0.19.0: forgetting a fact others were merged into forgets them too (a
         tombstone each: they are the same fact; `merged_copies` lists them); forgetting a merged copy erases its own
-        history only, and the fact it was merged into keeps saying the same (`merged_into`)."""
+        history only, and the fact it was merged into keeps saying the same (`merged_into`). `same_text_in`: other
+        facts, current or past, one of whose versions says exactly what a version deleted here said."""
         self.require_history()
         with self._tx():
             self._reconcile_history()
@@ -889,11 +890,16 @@ class HistoryMixin:
             already = not known and self._one("SELECT 1 FROM forgotten WHERE fact_id = ?", (fact_id,)) is not None
             if not known and not already:
                 raise NotFound(f"fact_id {fact_id} not found")
-            versions, copies, into = 0, [], None
+            versions, copies, into, same = 0, [], None, []
             if not already:
                 copies = self._merge_group(fact_id)
                 target = self.merge_target(fact_id)
                 into = int(target["into_fact_id"]) if target is not None else None
+                marks = ",".join("?" * (1 + len(copies)))
+                same = [r[0] for r in self._conn.execute(
+                    f"SELECT DISTINCT fact_id FROM fact_versions WHERE fact_id NOT IN ({marks}) AND content IN "
+                    f"(SELECT content FROM fact_versions WHERE fact_id IN ({marks})) ORDER BY fact_id",
+                    [fact_id, *copies] * 2)]
                 versions = self._erase([fact_id, *copies])
                 self._mark_scrub()
         result = {"fact_id": fact_id, "forgotten": True, "versions": versions,
@@ -904,7 +910,24 @@ class HistoryMixin:
             result["merged_copies"] = copies
         if into is not None:
             result["merged_into"] = into
+        if same:
+            result["same_text_in"] = same
         return result
+
+    def forget_mirrored(self, fact_id: int) -> bool:
+        """forget_fact, for a fact only the memory mirror made: every version of it, and of the facts merged into it,
+        was written by the mirror and no person confirmed any. Otherwise it holds what somebody told the agent, and
+        nothing is written (review 2026-12-22). Returns whether the fact was forgotten."""
+        with self._tx():
+            self._reconcile_history()
+            ids = [fact_id, *self._merge_group(fact_id)]
+            marks = ",".join("?" * len(ids))
+            if self._one(f"SELECT 1 FROM fact_versions WHERE fact_id IN ({marks}) AND src_via IS NOT 'mirror'", ids) \
+                    or self._one(f"SELECT 1 FROM fact_confirmations WHERE fact_id IN ({marks})", ids):
+                return False
+            self.forget_fact(fact_id)
+        self.scrub()  # not inside the transaction above, where forget_fact cannot
+        return True
 
     def _erase(self, fact_ids) -> int:
         """Delete the fact(s), their versions and links, rebuild both indexes, write a tombstone for each id (in a
@@ -1304,6 +1327,11 @@ class HistoryMixin:
         copy whose merge row is gone (its keep was forgotten by an older writer) is None (the next writer open erases
         it)."""
         out = dict(row)
+        by = out.pop("next_by", None)
+        if by and out["valid_to"] and not out["valid_to_exact"] and by < out["valid_to"]:
+            out["valid_to"] = by
+            if out["valid_from"]:
+                out["recorded_on"] = out["valid_from"]  # not "known to hold when it was recorded": it was over by then
         if row["status"] != "merged":
             return out
         merged_at = out.get("merged_at")
@@ -1327,11 +1355,6 @@ class HistoryMixin:
             + (", m.merged_at, m.into_fact_id AS merged_into" if merges else "")
             + " FROM fact_versions v LEFT JOIN facts f ON f.fact_id = v.fact_id AND v.status = 'current' "
             + ("LEFT JOIN fact_merges m ON m.from_fact_id = v.fact_id AND v.status = 'merged' " if merges else "")
-        by = out.pop("next_by", None)
-        if by and out["valid_to"] and not out["valid_to_exact"] and by < out["valid_to"]:
-            out["valid_to"] = by
-            if out["valid_from"]:
-                out["recorded_on"] = out["valid_from"]  # not "known to hold when it was recorded": it was over by then
             + "WHERE v.status != 'corrected' AND (v.valid_from IS NULL OR v.valid_from <= ?) "
             f"AND (v.valid_to IS NULL OR {self.ENDS} > ?)" + (" AND v.category = ?" if category else "")
             + " ORDER BY v.fact_id, v.seq", (self.default_trust, day, day, *([category] if category else [])))

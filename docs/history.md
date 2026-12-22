@@ -34,6 +34,9 @@ one up:
   recorded, `valid_to_exact = 0`. The old version held on the day it was recorded; between that day and the bound
   it is undetermined; from the bound on it does not hold.
 - A dated change closes it exactly: `valid_to = valid_from` of the new version.
+- A later version with a known date bounds every version before it. Luma since 2020, then Vela (nobody knows when), then
+  Orin since 2023: from 2023 on only Orin holds; on a day in 2021 Luma is undetermined, and so is Vela. This is read, not
+  stored (`valid_to` keeps the day the change was recorded), and `list` and `search` read it alike.
 
 So every `as_of` answer has two lists: `results` (known to hold on that date) and `undetermined` (may have held;
 the reason says why). When `results` is empty the answer says that the history for that date is unknown rather
@@ -119,7 +122,7 @@ alone. There is no unmerge.
 | `update {fact_id, keywords / tags / category / trust_delta}` | in place, no new version |
 | `remove {fact_id}` | `forget` |
 | built-in memory `replace` (with `mirror_memory_writes`) | `change`, no date |
-| built-in memory `remove` (with `mirror_memory_writes`) | `forget` |
+| built-in memory `remove` (with `mirror_memory_writes`) | `forget`, only of a fact whose every version (those of the facts merged into it too) the mirror wrote (`via: mirror`) and nobody confirmed; any other stays as it is |
 
 If a change would make the fact say exactly what another current fact already says, the fact is *ended* and the
 other fact is returned (the old `supersedes` did the same by deleting it).
@@ -171,6 +174,9 @@ session, the person's id, and through what (`feedback`, `tool`), never text. A c
 - `forget` deletes the source with the fact.
 
 ## Forget means gone
+
+The same text may also be what another fact says or said (a text corrected away, then added again as a fact of its own).
+That fact is not touched; the answer names it in `same_text_in`, so the person can have it forgotten too.
 
 `forget` runs in one transaction: the fact row, every version, both FTS entries, entity links, entities and aliases
 left without facts (those a past text of the fact gave too, when it has ended or was changed since), the category banks, and the fact's vector of search by meaning (0.14.0; an embeddings provider
@@ -294,7 +300,8 @@ keep working. Every write is one transaction.
   until a writer has.
 - A file whose `meta.history_schema` is higher than this version knows was written by a newer release: a writer
   refuses to open it ("update the plugin"), so its migration cannot stamp the schema back; readers still read.
-- An older version may write the file in between (a downgrade, a second profile). Each writer open reconciles:
+- An older version may write the file in between (a downgrade, a second profile). Each writer open and each write
+  reconciles, unless nothing was written to the file since the last time, by any process:
   - a fact without a current version → a `legacy` version;
   - a fact whose text differs from its current version (an older `update`) → the version is closed as `changed`
     with an upper-bound end, and the new text becomes a `legacy` version;

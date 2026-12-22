@@ -2807,6 +2807,12 @@ class HolographicMemoryProvider(MemoryProvider):
                     # "not_emitted_reason_not_recorded" (review).
                     self._observe("rejected_hint_cap", [f for f in fresh if id(f) not in stayed])
                 fresh = kept
+            if fresh:  # chosen a moment ago (seconds, with a rerank): a fact another process forgot, ended or reworded
+                # since is not shown (review 2026-12-22)
+                now = {r["fact_id"]: r["content"] for r in self._store.read(
+                    f"SELECT fact_id, content FROM facts WHERE fact_id IN ({','.join('?' * len(fresh))})",
+                    [f["fact_id"] for f in fresh])}
+                fresh = [f for f in fresh if now.get(f["fact_id"]) == f["content"]]
             lines = []
             if fresh:
                 sources = self._store.current_sources(
@@ -4048,7 +4054,9 @@ class HolographicMemoryProvider(MemoryProvider):
         knowledge, prefetch injected the same sentence a second time, and the copy outlived the entry when it was
         reworded or removed. When on, ``replace`` and ``remove`` follow the entry through
         ``metadata["previous_content"]`` (the exact old entry; ``old_text`` is only a search fragment): a replaced
-        entry is a change of its fact (history kept), a removed one is forgotten."""
+        entry is a change of its fact (history kept), a removed one is forgotten when only the mirror made the fact: one
+        somebody told the agent, or confirmed, stays (forget_mirrored). The text of a copy merged into a current fact
+        is not stored again, as by add."""
         if not (self._writable and self._store and is_truthy_value(self._config.get("mirror_memory_writes", False))):
             return
         refused = bool(content) and bool(_write_problem(content))
@@ -4059,18 +4067,13 @@ class HolographicMemoryProvider(MemoryProvider):
         source = self._source("mirror")
         try:
             old = self._store.read("SELECT fact_id FROM facts WHERE content = ?", (previous.strip(),)) if previous.strip() else []
-            if refused:  # the entry was replaced by a text the screen keeps out: its old copy no longer mirrors it (H14)
-                if old:
-                    self._store.forget_fact(old[0]["fact_id"])
-            elif action == "add" and content:
+            if refused or action == "remove":  # refused: the entry was replaced by a text the screen keeps out, and its
+                if old:  # old copy no longer mirrors it (H14)
+                    self._store.forget_mirrored(old[0]["fact_id"])
+            elif action == "replace" and content and old:  # the new text already being a fact ends the old one (change_fact)
+                self._store.change_fact(old[0]["fact_id"], content, source=source)
+            elif action in ("add", "replace") and content and self._store.merged_match(content) is None:
                 self._store.add_fact_status(content, category=category, source=source)
-            elif action == "replace" and content:
-                if old:  # the new text already being a fact ends the old one (change_fact)
-                    self._store.change_fact(old[0]["fact_id"], content, source=source)
-                else:
-                    self._store.add_fact_status(content, category=category, source=source)
-            elif action == "remove" and old:
-                self._store.forget_fact(old[0]["fact_id"])
         except Exception as exc:  # noqa: BLE001 - the core's own memory write went through; the mirror's failure is said
             _warn_once("memory mirror failed", exc)
 
@@ -4235,34 +4238,37 @@ class HolographicMemoryProvider(MemoryProvider):
         forgotten = self._cron_forgotten(content, written=written)
         if forgotten is not None:
             return forgotten
-        if not self._store.read("SELECT 1 FROM facts WHERE content = ?", (content,)):
-            merged = self._store.merged_match(content)
-            if merged is not None:  # the last text of a copy merged into a current fact: that fact says it (0.19.0)
-                return self._exists_merged(a, merged)
-            past = self._store.past_version(content)
-            if past is not None:  # X -> Y -> X: the same fact again, not a new one
-                until = past["valid_to"] if past["valid_to_exact"] else f"some point before {past['valid_to']}"
-                return _dumps({"fact_id": past["fact_id"], "status": "past_version", "stored": False,
-                               **self._version_of(int(past["fact_id"])),
-                                   "hint": f"Fact #{past['fact_id']} said exactly this until {until}"
-                                           + ("" if past["is_current"] else " and then ended")
-                                           + f". If it holds again, change {{fact_id: {past['fact_id']}, content}} "
-                                             "keeps one history. Nothing was stored."})
-        origin = a.get("origin") or None
-        trust, source = self._store.start_trust(origin), self._source("tool", origin=origin)
-        with self._unforgotten(content, written):
-            fact_id, created = self._store.add_fact_status(content, category=category, tags=tags, entities=entities,
-                                                           valid_from=a.get("valid_from"), trust=trust, source=source)
-        result: dict = {"fact_id": fact_id, "status": "added" if created else "exists",
-                        **self._version_of(fact_id)}
-        if created:
-            result.update(_keyword_report(a.get("keywords")))
-        else:  # the existing fact keeps its keywords
-            result = self._with_keyword_report(result, a)
-        # The person said it again in a later session: a confirmation (0.15.0). Not the session that stored it: the
-        # agent adding the same sentence twice in one conversation is not the person saying it twice.
-        if not created:
-            self._confirm_said_again(result, fact_id, origin)
+        # One transaction from finding the text to confirming it: a fact another process rewrites in between would be
+        # confirmed in words the person never said (review 2026-12-22)
+        with self._store._tx():
+            if not self._store.read("SELECT 1 FROM facts WHERE content = ?", (content,)):
+                merged = self._store.merged_match(content)
+                if merged is not None:  # the last text of a copy merged into a current fact: that fact says it (0.19.0)
+                    return self._exists_merged(a, merged)
+                past = self._store.past_version(content)
+                if past is not None:  # X -> Y -> X: the same fact again, not a new one
+                    until = past["valid_to"] if past["valid_to_exact"] else f"some point before {past['valid_to']}"
+                    return _dumps({"fact_id": past["fact_id"], "status": "past_version", "stored": False,
+                                   **self._version_of(int(past["fact_id"])),
+                                       "hint": f"Fact #{past['fact_id']} said exactly this until {until}"
+                                               + ("" if past["is_current"] else " and then ended")
+                                               + f". If it holds again, change {{fact_id: {past['fact_id']}, content}} "
+                                                 "keeps one history. Nothing was stored."})
+            origin = a.get("origin") or None
+            trust, source = self._store.start_trust(origin), self._source("tool", origin=origin)
+            with self._unforgotten(content, written):
+                fact_id, created = self._store.add_fact_status(content, category=category, tags=tags, entities=entities,
+                                                               valid_from=a.get("valid_from"), trust=trust, source=source)
+            result: dict = {"fact_id": fact_id, "status": "added" if created else "exists",
+                            **self._version_of(fact_id)}
+            if created:
+                result.update(_keyword_report(a.get("keywords")))
+            else:  # the existing fact keeps its keywords
+                result = self._with_keyword_report(result, a)
+            # The person said it again in a later session: a confirmation (0.15.0). Not the session that stored it: the
+            # agent adding the same sentence twice in one conversation is not the person saying it twice.
+            if not created:
+                self._confirm_said_again(result, fact_id, origin)
         if created:
             check = self._retriever.write_check(fact_id)
             result.update({k: v for k, v in check.items() if v})
@@ -4283,9 +4289,11 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _confirm_said_again(self, result: dict, fact_id: int, origin) -> None:
         """An add of a text a current fact already holds, said or confirmed by the person in a later session than
-        the one that stored it, confirms that fact (0.15.0)."""
+        the one that stored it, confirms that fact (0.15.0). In the same session too when the memory mirror stored it:
+        that was the agent's note, and this is the first time the person's word is recorded (review 2026-12-22)."""
+        stored = self._store.current_sources([fact_id]).get(fact_id) or {}
         if origin in ("said", "confirmed") \
-                and (self._store.current_sources([fact_id]).get(fact_id) or {}).get("session_id") != self._session_id:
+                and (stored.get("session_id") != self._session_id or stored.get("via") == "mirror"):
             confirmed = self._store.record_confirmation(fact_id, self._source("tool", origin=origin))
             result.update({"confirmations": confirmed["confirmations"], "origin": confirmed["origin"]})
 
@@ -4370,6 +4378,12 @@ class HolographicMemoryProvider(MemoryProvider):
             return call(fact_id)
         except NotFound as exc:  # the fact that is missing: in a merge it may be one of 'from' (H12)
             fact_id = getattr(exc, "fact_id", None) or fact_id
+            target = self._store.merge_target(fact_id)
+            if target is not None:
+                keep = target["into_fact_id"]
+                return tool_error(f"{'Not stored: ' if missing else ''}fact #{fact_id} was merged into #{keep}, which holds "
+                                  f"it now (history {{fact_id: {keep}}} shows its text); use that number. Nothing was "
+                                  "changed.")
             return tool_error(missing or f"fact #{fact_id} does not exist (it may have been forgotten); nothing was changed.")
 
     def _change(self, a: dict, missing: str = "") -> str:
@@ -4490,6 +4504,10 @@ class HolographicMemoryProvider(MemoryProvider):
                 self._drop_cached(gone)
             result["hint"] = ("Deleted from the fact store with its history. If a memory entry (MEMORY.md / USER.md) "
                               "says the same, remove it too.")
+            if result.get("same_text_in"):
+                result["hint"] += (f" The same text is still kept in {', '.join(f'#{f}' for f in result['same_text_in'])}, "
+                                   "as what it says now or in its history: tell the person, and forget that fact too if "
+                                   "they want no trace of it.")
             if result.get("merged_copies"):
                 result["hint"] += (f" The facts merged into it ({', '.join(f'#{c}' for c in result['merged_copies'])}) "
                                    "were the same fact: deleted with it, a tombstone each.")

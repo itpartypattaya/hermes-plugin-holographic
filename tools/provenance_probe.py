@@ -737,7 +737,7 @@ def run_budget(budgets, split="all", repeats=3) -> list[dict]:
     """prefetch_max_tokens (0.21.0) over tools/budget_set.py: one store per budget, the same facts in the same order
     (so the same ids), the changed facts stored first with their old text and then changed. Per question: hit (every
     label in the block) and hit_any, extra (facts that are not labels), confused (the namesake's fact), stale (the old
-    text of a changed label), cut (a line the 300-character line cap ended with "…"), approximate tokens of the
+    text of a changed label), cut (a line prefetch_line_chars ended with "…"), approximate tokens of the
     injected block, facts the budget left out, latency (the best of *repeats* runs, each in a fresh session). No
     rerank, no embeddings: nothing leaves the machine."""
     from hermes_plugin_holographic import approx_tokens

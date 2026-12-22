@@ -2,29 +2,7 @@
 
 ## Unreleased
 
-### Added
-- **Korean `auto_extract` (#252)**: a named tool or project as the topic subject of a non-use decision
-  (`hermes-mobile-app-connector는 사용 안 할 거야`, `Docker 플러그인은 안 써요`, `커넥터는 쓰지 않을 거예요`) is stored verbatim as a
-  project decision, and so is a collective `우리는 …를 쓰지 않을 거야`. Questions, requests, a past event, a temporary note
-  and 쓰다 in its other senses (`우리는 편지를 안 쓸 거야`, `돈을 안 써`) stay out, and so does a third party's plan told of
-  `그는` or a name in Hangul; one in Latin script is stored (`John은 사용 안 할 거야`), as nothing tells it from a tool's.
-
-### Changed
-- **Shorter tool descriptions (#251)**: `fact_store` and `fact_feedback` repeated rules between the action list and the
-  parameters; each rule is now said once. 9,495 → 9,077 bytes of schema on every model call, every action, parameter,
-  default and limit kept. Reviewed rule by rule against the old text.
-
 ### Fixed
-- **`auto_extract` keeps a rule that differs from a stored one by a step or a word.** A sentence that shared 70 % of its
-  words with a stored fact was taken for a restatement and dropped without a trace: "edit, stage, commit, push" after
-  "edit, commit, push", "commit after the push" after "commit before the push". Only the same words in the same order, in
-  whatever form, case and punctuation, are a restatement now. A looser restatement is stored as a second fact, which
-  `review` lists as a near-duplicate. Found in the review of #251.
-- **`fact_store search` by meaning with a model of a narrow similarity band (#249)**: when the words filled the limit, a
-  fact by meaning had to be closer than the best of them by 0.06, which a model like e5-large (every fact at
-  0.74–0.85) never leaves room for. With `embedding_floor_admits` on and `embedding_min_score` set, being at or above
-  the floor and closer than the words is now enough. The words' facts all stay, names are still checked, at most 3 facts
-  are added; without that setting nothing changes. Found and measured by @mirviktor.
 - **Deleting a name hundreds of facts have no longer holds the store**: for every link that went, the graph's trigger
   looked at every edge of the name, so `delete_entity` of a name on 800 facts kept the other processes out for half a
   minute, and past 10 seconds their writes fail with "database is locked". It now looks at the pairs of that fact only:
@@ -58,6 +36,36 @@
 - **Counts stay with their text**: a `revert` to another text kept the helpful votes and recalls of the text it took
   back (only the unhelpful votes started over), and recalls still in the buffer when a fact changed were written to the
   new text.
+
+## 0.55.0 — 2026-12-22
+
+Korean non-use decisions, search by meaning for models of a narrow similarity band, no rule lost by `auto_extract`,
+shorter tool descriptions. No new setting, no change of defaults, stored data or network. `screen.py` is unchanged:
+hermes-dreaming's copy stays valid.
+
+### Added
+- **Korean `auto_extract` (#252)**: a named tool or project as the topic subject of a non-use decision
+  (`hermes-mobile-app-connector는 사용 안 할 거야`, `Docker 플러그인은 안 써요`, `커넥터는 쓰지 않을 거예요`) is stored verbatim as a
+  project decision, and so is a collective `우리는 …를 쓰지 않을 거야`. Questions, requests, a past event, a temporary note
+  and 쓰다 in its other senses (`우리는 편지를 안 쓸 거야`, `돈을 안 써`) stay out, and so does a third party's plan told of
+  `그는` or a name in Hangul; one in Latin script is stored (`John은 사용 안 할 거야`), as nothing tells it from a tool's.
+
+### Changed
+- **Shorter tool descriptions (#251)**: `fact_store` and `fact_feedback` repeated rules between the action list and the
+  parameters; each rule is now said once. 9,495 → 9,077 bytes of schema on every model call, every action, parameter,
+  default and limit kept. Reviewed rule by rule against the old text.
+
+### Fixed
+- **`auto_extract` keeps a rule that differs from a stored one by a step or a word.** A sentence that shared 70 % of its
+  words with a stored fact was taken for a restatement and dropped without a trace: "edit, stage, commit, push" after
+  "edit, commit, push", "commit after the push" after "commit before the push". Only the same words in the same order, in
+  whatever form, case and punctuation, are a restatement now. A looser restatement is stored as a second fact, which
+  `review` lists as a near-duplicate. Found in the review of #251.
+- **`fact_store search` by meaning with a model of a narrow similarity band (#249)**: when the words filled the limit, a
+  fact by meaning had to be closer than the best of them by 0.06, which a model like e5-large (every fact at
+  0.74–0.85) never leaves room for. With `embedding_floor_admits` on and `embedding_min_score` set, being at or above
+  the floor and closer than the words is now enough. The words' facts all stay, names are still checked, at most 3 facts
+  are added; without that setting nothing changes. Found and measured by @mirviktor.
 
 ## 0.54.5 — 2026-12-21
 

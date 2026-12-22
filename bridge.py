@@ -1021,8 +1021,11 @@ class BridgeMixin:
     def _bridge_close(self, fact_id: int, revision: dict) -> None:
         """End *fact_id* as the revision ended (`add` or a change of an ended revision, 8.8)."""
         end = parse_day(revision.get("valid_to"), field="valid_to", today=self._today())
-        fact = self._one("SELECT * FROM facts WHERE fact_id = ?", (fact_id,))
-        self._end(fact, self._current_version(fact_id), end, bool(revision.get("valid_to_exact", True)))
+        cur = self._current_version(fact_id)
+        if cur["valid_from"] and end < cur["valid_from"]:  # the start kept here when the revision's is unknown
+            raise DateRefused("valid_to is before the target's start")
+        self._end(self._one("SELECT * FROM facts WHERE fact_id = ?", (fact_id,)), cur, end,
+                  bool(revision.get("valid_to_exact", True)))
 
     def _bridge_link(self, op: dict) -> tuple[str, int, int | None]:
         """`link` (8.3): names `target`, a fact here, as the copy; writes nothing but the receipt. The target must be

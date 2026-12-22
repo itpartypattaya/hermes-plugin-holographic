@@ -1288,8 +1288,17 @@ class HistoryMixin:
                          "m.from_fact_id = v.fact_id WHERE v.status = 'merged'")
         return [int(r[0]) for r in rows if self._local_day(r[1]) <= day]
 
-    def clip_merged(self, row) -> dict | None:
-        """A version row as a dict, a merged one with its effective end (0.19.0): from the local day of the merge the
+    # The day by which a later version of the same fact had begun, or was over: v had ended by then, also when nobody
+    # knows the day it did (its own valid_to is then the day the change was recorded, an upper bound). For the SELECT of
+    # an as_of read over fact_versions v (review 2026-12-22).
+    NEXT_BY = ("(SELECT MIN(COALESCE(w.valid_from, w.valid_to)) FROM fact_versions w WHERE w.fact_id = v.fact_id "
+               "AND w.seq > v.seq AND w.status != 'corrected')")
+    ENDS = "(CASE WHEN v.valid_to_exact THEN v.valid_to ELSE MIN(v.valid_to, COALESCE(" + NEXT_BY + ", v.valid_to)) END)"
+
+    def clip_version(self, row) -> dict | None:
+        """A version row as a dict with its effective end. One closed at an unknown date ends by `next_by` (NEXT_BY)
+        when that is earlier; all that is known then is that it held on the day it started.
+        A merged one (0.19.0): from the local day of the merge the
         truth about the claim is the keep's history, so a merged version holds on [valid_from, min(valid_to, that
         day)) — and `merged_into` names the keep. Rows with status 'merged' need the merge row to be read at all; a
         copy whose merge row is gone (its keep was forgotten by an older writer) is None (the next writer open erases
@@ -1314,18 +1323,23 @@ class HistoryMixin:
         self.require_history()
         merges = self._merges_ready()
         rows = self.read(
-            "SELECT v.*, COALESCE(f.trust_score, v.trust_score, ?) AS trust"
+            f"SELECT v.*, {self.NEXT_BY} AS next_by, COALESCE(f.trust_score, v.trust_score, ?) AS trust"
             + (", m.merged_at, m.into_fact_id AS merged_into" if merges else "")
             + " FROM fact_versions v LEFT JOIN facts f ON f.fact_id = v.fact_id AND v.status = 'current' "
             + ("LEFT JOIN fact_merges m ON m.from_fact_id = v.fact_id AND v.status = 'merged' " if merges else "")
+        by = out.pop("next_by", None)
+        if by and out["valid_to"] and not out["valid_to_exact"] and by < out["valid_to"]:
+            out["valid_to"] = by
+            if out["valid_from"]:
+                out["recorded_on"] = out["valid_from"]  # not "known to hold when it was recorded": it was over by then
             + "WHERE v.status != 'corrected' AND (v.valid_from IS NULL OR v.valid_from <= ?) "
-            "AND (v.valid_to IS NULL OR v.valid_to > ?)" + (" AND v.category = ?" if category else "")
+            f"AND (v.valid_to IS NULL OR {self.ENDS} > ?)" + (" AND v.category = ?" if category else "")
             + " ORDER BY v.fact_id, v.seq", (self.default_trust, day, day, *([category] if category else [])))
         held, maybe = {}, {}
         for raw in rows:
             if raw["trust"] < min_trust:
                 continue
-            r = self.clip_merged(raw)
+            r = self.clip_version(raw)
             if r is None:
                 continue
             state, why = version_state(r, day)

@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 # Forget has to reach derived data: when a link goes away, so does the edge it implied, unless another current fact
 # still links the same pair. Removing the link (fact, E) can only destroy pairs of E with the other names of that
-# fact, so only those edges are looked at: until 0.54.5 every edge of E was, for each link that went, and deleting a
+# fact, so only those edges are looked at: until 0.55.0 every edge of E was, for each link that went, and deleting a
 # name 800 facts have held the file for 27 seconds (review 2026-12-22). A fact losing several links loses each pair
 # with the first of the two that goes. An update is a DELETE plus an INSERT, so it is covered.
 UNEDGE_TRIGGER = """

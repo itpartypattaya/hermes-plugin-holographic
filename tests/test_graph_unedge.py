@@ -15,7 +15,7 @@ pytest.importorskip("numpy")
 from hermes_plugin_holographic.store import MemoryStore
 
 HUB = "Orla Pike"
-# the trigger as 0.27.0-0.54.5 made it: every edge of the name looked at for each link that goes
+# the trigger as 0.27.0-0.55.0 made it: every edge of the name looked at for each link that goes
 OLD_TRIGGER = """CREATE TRIGGER trg_fact_entities_unedge
 AFTER DELETE ON fact_entities
 BEGIN

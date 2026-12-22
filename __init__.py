@@ -4630,7 +4630,8 @@ class HolographicMemoryProvider(MemoryProvider):
                     results, words = reordered, list(reordered)
             except Exception as exc:  # noqa: BLE001 - as in _unified_stream: the results stay, the failure is counted
                 self._rescorer.note_failure(f"search: {error_kind(exc)}")
-        if meaning is not None and len(results) < limit:  # by meaning: after every fact that holds the words
+        full = len(results) >= limit
+        if meaning is not None and not full:  # by meaning: after every fact that holds the words
             for fact in self._retriever.by_meaning(meaning, exclude={f["fact_id"] for f in results},
                                                    category=a.get("category"), min_trust=self._trust_floor(a),
                                                    limit=limit - len(results), margin=embeddings.SEARCH_MARGIN,
@@ -4638,9 +4639,14 @@ class HolographicMemoryProvider(MemoryProvider):
                 fact["match"] = "meaning"
                 results.append(fact)
         if meaning is not None and words:  # closer in meaning than anything the words found: shown too (0.14.4)
+            # Words that fill the limit leave by_meaning unasked, and a model whose similarities all sit in a narrow band
+            # (e5-large: 0.74-0.85) leaves SEARCH_BEAT_WORDS no room. With the operator's floor as the whole test of
+            # "close" (embedding_floor_admits), closer than the words is enough (PR #249).
+            floor_alone = full and meaning.floor_admits and self._floor(meaning) is not None
             for fact in self._retriever.beyond_words(meaning, a["query"], words, exclude={f["fact_id"] for f in results},
                                                      category=a.get("category"), min_trust=self._trust_floor(a),
-                                                     k=embeddings.SEARCH_TOP_K, beat=embeddings.SEARCH_BEAT_WORDS,
+                                                     k=embeddings.SEARCH_TOP_K,
+                                                     beat=0.0 if floor_alone else embeddings.SEARCH_BEAT_WORDS,
                                                      z_min=embeddings.SEARCH_Z_FLOOR, min_score=self._floor(meaning)):
                 fact["match"] = "meaning"
                 results.append(fact)

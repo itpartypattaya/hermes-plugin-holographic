@@ -14,6 +14,13 @@
   parameters; each rule is now said once. 9,495 → 9,077 bytes of schema on every model call, every action, parameter,
   default and limit kept. Reviewed rule by rule against the old text.
 
+### Fixed
+- **`fact_store search` by meaning with a model of a narrow similarity band (#249)**: when the words filled the limit, a
+  fact by meaning had to be closer than the best of them by 0.06, which a model like e5-large (every fact at
+  0.74–0.85) never leaves room for. With `embedding_floor_admits` on and `embedding_min_score` set, being at or above
+  the floor and closer than the words is now enough. The words' facts all stay, names are still checked, at most 3 facts
+  are added; without that setting nothing changes. Found and measured by @mirviktor.
+
 ## 0.54.5 — 2026-12-21
 
 One fix. No default, schema or network change. `screen.py` is unchanged: hermes-dreaming's copy stays valid.

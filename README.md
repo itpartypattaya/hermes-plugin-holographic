@@ -1542,7 +1542,10 @@ it — unless an index or trigger of the old deployment uses the column: drop th
   even when the words fill the limit (0.14.4), it shows those of the 3 facts closest in meaning that are closer than
   the best fact the words found by more than 0.06 of cosine, stand at least 1 standard deviation above the store's
   mean for the query, and mention whoever the query names (the name check recall uses): words can fill the list
-  while the fact asked for is the store's closest in meaning.
+  while the fact asked for is the store's closest in meaning. With `embedding_floor_admits` on and a floor set, a full
+  list asks for no 0.06: at or above the floor and closer than the best of the words is enough, as a model whose
+  similarities sit in a narrow band never leaves that much room. Up to 3 facts come after the words' and none of those
+  is dropped; a floor under the band of unrelated facts lets one of them in here too.
   Measured on a family store (58 facts): questions sharing no word with their fact but a name, 13 → 18 of 27; no
   word at all, 3 → 6 of 12; questions that must find nothing still got a fact by meaning in 1 of 30. Taking the 3
   closest by rank alone found as many but answered 20 of those 30 with one. Recall before a turn does not do this.

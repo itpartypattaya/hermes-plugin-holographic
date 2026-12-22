@@ -555,7 +555,9 @@ plugins:
   fact for it (its words pass the coverage gate in that store); other sentences go where they always went — a
   retelling of a received fact in other words is the owner's own sentence and goes to the profile store. A write or
   rating by number without `store`, of a number this session showed only from the received store, is refused with a
-  hint: the same number in the profile store is another fact.
+  hint: the same number in the profile store is another fact. The numbers in a merge's `from` count too. A call that
+  names a store is refused, reads included, when that store is not there: its pair was taken out of the configuration,
+  say.
 - **Only its own file takes facts from the computer.** The endpoint writes a fact (`add`, `link`, `change`, …) only
   into a store that has the receiving role (`not_a_receiver` otherwise, nothing written: a source takes `begin_run` and
   carried-back forgets only), and gives that role only to `holographic-bridge/<pair>.db` of the profile, while it holds

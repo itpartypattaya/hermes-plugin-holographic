@@ -30,6 +30,11 @@
   minute, and past 10 seconds their writes fail with "database is locked". It now looks at the pairs of that fact only:
   35 s → 0.2 s. A store an earlier release made gets the new trigger on its first writer open; the edges are the same,
   and an older release goes on working with it. Found in the review of 2026-12-22, as are the eight below.
+- **A number of the received store never reaches the agent's own facts**: with the pair gone from the configuration a
+  call with `store: "received:pc"` ran on the profile store, so a `forget` of a received fact erased another one with
+  its history; such a call is refused now, nothing read or changed. And `merge {from: [...]}` takes a number this
+  session showed only from the received store as `change` does: refused with the hint, not merged, as there is no
+  unmerge.
 
 ## 0.54.5 — 2026-12-21
 

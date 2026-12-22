@@ -3586,7 +3586,7 @@ class HolographicMemoryProvider(MemoryProvider):
         while a pair sends from here (docs/bridge.md 5)."""
         if tool_name == "fact_bridge" and any(p.send_from for p in self._pairs):
             return self._fact_bridge(args if isinstance(args, dict) else {})
-        if self._pairs and isinstance(args, dict) and "store" in args:
+        if isinstance(args, dict) and "store" in args:  # also with no pair left: the number is still that store's
             wanted, args = args.get("store"), {k: v for k, v in args.items() if k != "store"}
             if wanted not in (None, ""):
                 handle = next((h for h in self._received_here() if h[0].label == wanted), None)
@@ -3634,12 +3634,15 @@ class HolographicMemoryProvider(MemoryProvider):
         the usual store showed too, or never shown from a received store, goes through as always."""
         if tool_name == "fact_store" and args.get("action") in _ID_READS:
             return None
-        for key in _FACT_ID_ARGUMENTS.get(tool_name, ()):
-            if not _is_fact_id(args.get(key)) or int(args[key]) in self._shown_usual:
+        named = [args.get(key) for key in _FACT_ID_ARGUMENTS.get(tool_name, ())]
+        if args.get("action") == "merge":  # the copies too: a merge has no undo (review 2026-12-22)
+            named += args["from"] if isinstance(args.get("from"), list) else [args.get("from")]
+        for number in named:
+            if not _is_fact_id(number) or int(number) in self._shown_usual:
                 continue
             for pair, _, _ in handles:
-                if int(args[key]) in self._shown_received.get(pair.label, ()):
-                    return tool_error(f"#{int(args[key])} was shown from {pair.label}, the store received from the "
+                if int(number) in self._shown_received.get(pair.label, ()):
+                    return tool_error(f"#{int(number)} was shown from {pair.label}, the store received from the "
                                       f"owner's PC: pass store: \"{pair.label}\" to {args.get('action') or 'rate'} it "
                                       "there. The same number in the usual store is another fact; search it first if "
                                       "you mean that one. Nothing was changed.")

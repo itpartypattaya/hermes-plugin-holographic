@@ -10,7 +10,7 @@ _TOOL = Path(__file__).resolve().parent.parent / "tools" / "duplicate_count.py"
 _SUFFIX = " (recorded 2026-10-01 \u00b7 sample \u00b7 this chat)"
 
 
-def _run(tmp_path, rows):
+def _run(tmp_path, rows, *args):
     db = tmp_path / "state.db"
     con = sqlite3.connect(db)
     con.execute("""CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, active INTEGER,
@@ -19,7 +19,7 @@ def _run(tmp_path, rows):
         con.execute("INSERT INTO messages VALUES (?, ?, ?, ?, 0)", (rid, sess, active, api))
     con.commit()
     con.close()
-    out = subprocess.run([sys.executable, str(_TOOL), "--db", str(db)],
+    out = subprocess.run([sys.executable, str(_TOOL), "--db", str(db), *args],
                          capture_output=True, text=True, check=True).stdout
     dup_keys = int(re.search(r"duplicate keys [^:\n]*: (\d+)", out).group(1))
     multi = int(re.search(r"wording changed, NOT a duplicate\): (\d+)", out).group(1))
@@ -30,7 +30,7 @@ def _cut(ending):
     """A long fact as prefetch renders it: cut to the line cap by the plugin's own _one_line."""
     from hermes_plugin_holographic import _one_line
 
-    return _one_line("The nightly backup of the family photo archive runs from the attic server " * 5 + ending)
+    return _one_line("The nightly backup of the family photo archive runs from the attic server " * 10 + ending)
 
 
 def test_suffix_change_is_one_revision_and_cut_never_merges(tmp_path):
@@ -58,14 +58,14 @@ def test_suffix_change_is_one_revision_and_cut_never_merges(tmp_path):
 
 def test_real_cut_renderings_of_two_revisions_never_merge(tmp_path):
     """Prefetch cuts a long fact with `_one_line` - an ellipsis at the line cap and no other marker. Two revisions
-    that share their first 299 characters render the same line; the counter must not call that one revision shown
+    that share all the text up to the cap render the same line; the counter must not call that one revision shown
     twice (it did, waiting for a "(cut)" marker the plugin never writes)."""
     from hermes_plugin_holographic import _one_line
 
     def block(lines):
         return "<memory-context>\n" + "\n".join(lines) + "\n</memory-context>"
 
-    stem = "The nightly backup of the family photo archive runs from the attic server " * 5
+    stem = "The nightly backup of the family photo archive runs from the attic server " * 10
     first, second = stem + "to the blue disk", stem + "to the cloud bucket"
     assert _one_line(first) == _one_line(second) and _one_line(first).endswith("…")
     rows = [

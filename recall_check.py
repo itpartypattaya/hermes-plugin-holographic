@@ -34,8 +34,8 @@ def cross_encoder(rescorer: rerank.Rescorer, message: str, fact: str) -> tuple[s
 
 
 def ask(check, message: str, content: str, shown: str) -> tuple[str, float | None]:
-    """*check*'s verdict and raw score on one fact: its whole *content* is screened, *shown* (the fact as recall
-    shows it) is what is sent. A check that raises, or answers anything but yes or no, is not_answered."""
+    """*check*'s verdict and raw score on one fact: its whole *content* is screened, *shown* (its start, on one
+    line) is what is sent. A check that raises, or answers anything but yes or no, is not_answered."""
     if _secret_in(message) or not _sendable(content):
         return SKIPPED_SECRET, None
     if len(message) > rerank.RERANK_MAX_QUERY_CHARS or len(message) + len(shown) > rerank.RERANK_PAIR_CHARS:

@@ -145,7 +145,7 @@ def copy_store(src: Path, dst: Path) -> None:
         source.close()
 
 
-def _blocks(block: str | None, contents: dict[int, str]) -> tuple[list[int], list[int]]:
+def _blocks(block: str | None, contents: dict[int, str], line_chars: int) -> tuple[list[int], list[int]]:
     """(fact ids offered, in order; those offered by meaning) of a prefetch block ("- #<id> [trust] text (by meaning)
     ..."). The mark is looked for after the fact's own text (*contents*: the copy's), which may say "(by meaning)"."""
     ids, meaning = [], []
@@ -158,7 +158,7 @@ def _blocks(block: str | None, contents: dict[int, str]) -> tuple[list[int], lis
             continue
         ids.append(fact_id)
         _, _, rest = line.partition("] ")
-        text = _one_line(contents.get(fact_id, ""))
+        text = _one_line(contents.get(fact_id, ""), line_chars)
         if " (by meaning)" in (rest[len(text):] if text and rest.startswith(text) else rest):
             meaning.append(fact_id)
     return ids, meaning
@@ -214,7 +214,7 @@ def ask(config: dict, questions: list[dict], name: str, contents: dict[int, str]
             started = time.perf_counter()
             block = p.prefetch(q["q"])
             out["ms"].append((time.perf_counter() - started) * 1000)
-            offered, meaning = _blocks(block, contents)
+            offered, meaning = _blocks(block, contents, p._line_chars)
             top, expect = offered[:TOP], set(q.get("expect") or [])
             if expect:
                 out["expected"] += 1

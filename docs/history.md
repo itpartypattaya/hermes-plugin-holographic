@@ -82,6 +82,12 @@ answer). A version closed before this release, by an older one, or closed again 
 no record of that closing: its revert links the restored text from itself and keeps a declared name unless the
 undone text named it and the restored one does not.
 
+The text a revert brings back is screened as a write of it would be, by the origin its version has: the person's own
+words ("I updated my passport in March", `said` or `confirmed`) come back as they were taken, a credential does not
+whoever said it. When the text differs from the one undone, `helpful_count`, `unhelpful_count` and `retrieval_count`
+start over: they were of the text taken back. The facts merged into that text leave the present with it; the answer
+names them in `merged_copies_left`, their history stays, and their text can be added again.
+
 ### Merge (0.19.0)
 
 `merge {fact_id: <keep>, from: [ids], keywords?, expect?}` is for duplicates, where `forget` was the only tool and
@@ -90,7 +96,8 @@ origin, category and user tags stay; its keywords are joined with the copies' (o
 the group's `retrieval_count` / `helpful_count` / `unhelpful_count` are added once. Each copy keeps its versions, sources and
 confirmations under its own id; `history {keep}` lists them under `merged_from`, `history {copy}` answers
 `merged_into`. A copy's last text answers `exists` with the keep when it is added, changed into or resumed again
-and auto-extraction skips it — only while the keep is still at the version it had at the merge (`into_version_id`);
+and auto-extraction skips it — only while the keep is still at the version it had at the merge (`into_version_id`; a
+`correct` of the date alone, and the revert of one, move it along: the text is the same claim);
 once the keep is changed or ended, the copy's text is the keep's past claim (`past_version`), not its new one, and
 auto-extraction skips it after a change, end or correction of the keep, as it skips the keep's own closed
 versions. Its earlier `changed` versions stay past versions as before, a `corrected` one is nothing. Chains do not

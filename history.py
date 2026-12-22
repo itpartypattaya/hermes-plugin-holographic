@@ -777,14 +777,23 @@ class HistoryMixin:
                                    old_category=fact["category"], reset_trust=True,
                                    trust=self.start_trust((source or {}).get("origin")))
                 self._drop_confirmations(fact_id)
-            elif new_tags != fact["tags"]:  # a new date alone, with keywords: the current fact and its index take them
-                self._write("UPDATE facts SET tags = ? WHERE fact_id = ?", (new_tags, fact_id))
+            else:  # a new date alone: the same claim, and the copies merged into it stay part of it
+                self._carry_merges(cur["version_id"], self._current_version(fact_id)["version_id"])
+                if new_tags != fact["tags"]:  # with keywords: the current fact and its index take them
+                    self._write("UPDATE facts SET tags = ? WHERE fact_id = ?", (new_tags, fact_id))
             return self._stamped({"fact_id": fact_id, "status": "corrected", "version": seq})
+
+    def _carry_merges(self, version_id: int, to: int) -> None:
+        """The copies merged into *version_id* follow its claim to version *to* of the same fact and text."""
+        if self._merges_ready():
+            self._write("UPDATE fact_merges SET into_version_id = ? WHERE into_version_id = ?", (to, version_id))
 
     def revert_fact(self, fact_id: int, screen=None) -> dict:
         """Undo the last change, correction or end: the last version is closed as `corrected` and the one before it
-        is current again (an ended fact is current again). *screen*: why a text must not be current again, or None
-        (the provider's write screen: an older version may hold what later rules refuse; Codex review, #66380)."""
+        is current again (an ended fact is current again). *screen*(text, person: its origin is the person): why a
+        text must not be current again, or None (the provider's write screen: an older version may hold what later
+        rules refuse; Codex review, #66380). `merged_copies_left`: the facts merged into the version taken back, whose
+        claim leaves the present with it (review 2026-12-22)."""
         self.require_history()
         with self._tx():
             self._reconcile_history()
@@ -800,7 +809,7 @@ class HistoryMixin:
                 if self._one("SELECT 1 FROM facts WHERE content = ?", (last["content"],)) \
                         or self._merged_head(last["content"], fact_id):
                     raise ValueError("another current fact already says this; forget one of them instead")
-                self._screened(last["content"], screen)
+                self._screened(last, screen)
                 names = self._take_version_names(last["version_id"], last["version_id"])  # before the trigger drops it
                 self._write("UPDATE fact_versions SET status = 'current', valid_to = NULL, valid_to_exact = 1, "
                             "closed_at = NULL, superseded_by = NULL WHERE version_id = ?", (last["version_id"],))
@@ -818,6 +827,12 @@ class HistoryMixin:
                                      "again instead)")
                 raise ValueError(f"fact #{fact_id} has a single version: nothing to revert (forget deletes it)")
             self._close_version(cur["version_id"], "corrected", trust=fact["trust_score"])
+            if prev["status"] == "corrected" and prev["content"] == cur["content"]:  # a date fix undone: the same claim
+                self._carry_merges(cur["version_id"], prev["version_id"])
+            copies = [r[0] for r in self._conn.execute(
+                "SELECT from_fact_id FROM fact_merges WHERE into_version_id = ? ORDER BY from_fact_id",
+                (cur["version_id"],))] if self._merges_ready() else []
+            left = {"merged_copies_left": copies} if copies else {}
             # The undone text's confirmations were of it, not of the text that comes back (review 2026-11-29); a resume
             # dropped the ended version's, so what it has were all the resumed one's, even with the same text (Codex)
             if prev["content"] != cur["content"] or prev["status"] == "ended":
@@ -825,13 +840,13 @@ class HistoryMixin:
             if prev["status"] == "ended":  # undo a resume: the fact is ended again, replaced by nothing
                 self._write("UPDATE fact_versions SET superseded_by = NULL WHERE version_id = ?", (prev["version_id"],))
                 self._delete_fact_row(fact_id, fact["category"])
-                return self._stamped({"fact_id": fact_id, "status": "reverted", "ended": prev["valid_to"]})
+                return self._stamped({"fact_id": fact_id, "status": "reverted", "ended": prev["valid_to"], **left})
             # a copy merged into another fact with that text: the other fact says it too (Codex review of PR #162: a
             # text corrected away may be added again, merged, and then reverted to)
             if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (prev["content"], fact_id)) \
                     or self._merged_head(prev["content"], fact_id):
                 raise ValueError("another current fact already says what the previous version said; forget one of them")
-            self._screened(prev["content"], screen)
+            self._screened(prev, screen)
             self._write("UPDATE fact_versions SET status = 'current', valid_to = NULL, valid_to_exact = 1, closed_at = NULL, "
                         "superseded_by = NULL WHERE version_id = ?", (prev["version_id"],))
             self._fix_predecessor(prev["version_id"])
@@ -840,14 +855,17 @@ class HistoryMixin:
             # the undone text gave go with it (_relink_fact)
             self._rewrite_fact(fact_id, prev["content"], prev["category"], prev["tags"], old_category=fact["category"],
                                trust=trust, restore=self._take_version_names(prev["version_id"], cur["version_id"]))
-            if prev["content"] != cur["content"]:  # the votes were against the text taken away (#159, 0.37.0)
-                self._write("UPDATE facts SET unhelpful_count = 0 WHERE fact_id = ?", (fact_id,))
-            return self._stamped({"fact_id": fact_id, "status": "reverted", "current_version": int(prev["seq"])})
+            if prev["content"] != cur["content"]:  # the votes and showings were the text's taken away (#159, 0.37.0)
+                self._write("UPDATE facts SET unhelpful_count = 0, helpful_count = 0, retrieval_count = 0 "
+                            "WHERE fact_id = ?", (fact_id,))
+            return self._stamped({"fact_id": fact_id, "status": "reverted", "current_version": int(prev["seq"]), **left})
 
     @staticmethod
-    def _screened(content: str, screen) -> None:
-        """Raise ValueError when *screen* refuses the text a revert would make current again."""
-        problem = screen(content) if screen is not None else None
+    def _screened(version, screen) -> None:
+        """Raise ValueError when *screen* refuses the text a revert would make current again. The person's own words are
+        screened as they were when stored: "I updated my passport" is a fact of theirs, not the agent's report."""
+        person = version["src_origin"] in ("said", "confirmed")
+        problem = screen(version["content"], person) if screen is not None else None
         if problem:
             raise ValueError(f"not reverted: the earlier version {problem}")
 
@@ -1125,8 +1143,8 @@ class HistoryMixin:
         merged into a current fact (the version with status 'merged'), else None. Only that version: a copy's
         earlier changed or ended text is a past version, a corrected one never held, and once the keep is gone
         nothing says the text. Only while the keep is still at the version it had when the copy was merged in
-        (into_version_id): after a change or an end of the keep the copy's text is the keep's past claim
-        (past_version), not its new one."""
+        (into_version_id, which a date fix and its undo move along: _carry_merges): after a change or an end of the
+        keep the copy's text is the keep's past claim (past_version), not its new one."""
         if not self.history_ready() or not self._merges_ready():
             return None
         row = self.read("SELECT m.into_fact_id, v.fact_id, m.merged_at FROM fact_versions v JOIN fact_merges m "

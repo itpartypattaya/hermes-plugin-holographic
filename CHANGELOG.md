@@ -29,7 +29,7 @@
   looked at every edge of the name, so `delete_entity` of a name on 800 facts kept the other processes out for half a
   minute, and past 10 seconds their writes fail with "database is locked". It now looks at the pairs of that fact only:
   35 s → 0.2 s. A store an earlier release made gets the new trigger on its first writer open; the edges are the same,
-  and an older release goes on working with it. Found in the review of 2026-12-22, as are the eight below.
+  and an older release goes on working with it. Found in the review of 2026-12-22, as are the fixes below.
 - **A number of the received store never reaches the agent's own facts**: with the pair gone from the configuration a
   call with `store: "received:pc"` ran on the profile store, so a `forget` of a received fact erased another one with
   its history; such a call is refused now, nothing read or changed. And `merge {from: [...]}` takes a number this
@@ -45,6 +45,19 @@
 - **A forgotten "tomorrow" does not come back the next day**: with `absolute_dates` the same message read a day later got
   another day, and its text matched no tombstone. A tombstone now also holds the keyed hash of the words without the
   day (no schema change; facts forgotten before this release have the hash with the day only).
+- **A date fix keeps the merged copies**: after `correct {fact_id, valid_from}` of a fact others were merged into, a
+  copy's text was stored as a new fact again, and a person who had confirmed the copy raised the trust a second time.
+  The copies follow the fact through a correction of the date alone and through its `revert`. A fact whose date was
+  corrected after a merge by an earlier release keeps the broken link: merge the returned duplicate again.
+- **`revert` says which merged facts leave with the text it takes back**: a fact merged into the changed text went out
+  of the present without a word. The answer names it in `merged_copies_left`; its history stays, and `add` of its text
+  makes it a fact again.
+- **`revert` brings back the person's own words**: "I updated my passport in March" is stored with `origin: said`, but a
+  revert to it was refused as the agent's report. The version's origin counts now, in the bridge's `revert` too; a
+  credential is refused as before.
+- **Counts stay with their text**: a `revert` to another text kept the helpful votes and recalls of the text it took
+  back (only the unhelpful votes started over), and recalls still in the buffer when a fact changed were written to the
+  new text.
 
 ## 0.54.5 — 2026-12-21
 

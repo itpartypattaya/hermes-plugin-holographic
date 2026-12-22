@@ -717,9 +717,11 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin, Bridge
             return max(cur.rowcount, 0)
 
     def add_retrieval_counts(self, counts: dict) -> bool:
-        """Add buffered recall counts ({fact_id: n}) in one transaction without waiting on another process's write
-        lock (busy timeout 0 for this write only). False when the database was busy: the caller keeps the counts."""
-        rows = [(int(n), int(i)) for i, n in counts.items()
+        """Add buffered recall counts ({fact_id: n}, or {fact_id: (n, the text shown)}: counted only while the fact
+        still says it) in one transaction without waiting on another process's write lock (busy timeout 0 for this
+        write only). False when the database was busy: the caller keeps the counts."""
+        given = {i: n if isinstance(n, tuple) else (n, None) for i, n in counts.items()}
+        rows = [(int(n), int(i), text) for i, (n, text) in given.items()
                 if isinstance(i, int) and not isinstance(i, bool) and isinstance(n, int) and n > 0]
         if not rows:
             return True
@@ -730,7 +732,8 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin, Bridge
             try:
                 before = self._conn.total_changes
                 with self._tx():
-                    self._conn.executemany("UPDATE facts SET retrieval_count = retrieval_count + ? WHERE fact_id = ?", rows)
+                    self._conn.executemany("UPDATE facts SET retrieval_count = retrieval_count + ? WHERE fact_id = ? "
+                                           "AND content = COALESCE(?, content)", rows)
                 self._entry["counted"] = self._entry.get("counted", 0) + self._conn.total_changes - before
                 return True
             except sqlite3.OperationalError as exc:

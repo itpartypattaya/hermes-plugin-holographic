@@ -1114,7 +1114,7 @@ class BridgeMixin:
             if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (text, target)) \
                     or self._merged_head(text, target):
                 return "exists", target, before
-            if self._bridge_screen(text, None):
+            if self._bridge_screen(text, {"origin": back["src_origin"]}):  # the person's own words as when they came
                 return "screened", target, before
         from . import _write_problem
         self.revert_fact(target, screen=_write_problem)

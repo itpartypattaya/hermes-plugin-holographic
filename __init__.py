@@ -1908,6 +1908,7 @@ class HolographicMemoryProvider(MemoryProvider):
         self._session_id = ""
         self._op_lock = threading.RLock()
         self._pending: dict[str, Counter] = {}  # store key -> buffered recall counts for THAT database
+        self._pending_texts: dict[str, dict] = {}  # store key -> {fact_id: the text those counts are of}
         # session|store -> {(fact_id, content hash): prefetch turn it was last injected}; bounded LRU of sessions.
         self._injected: OrderedDict[str, OrderedDict] = OrderedDict()
         # session|store -> revisions an injection recorded a memory attempt for: only those can be refreshed without
@@ -2411,6 +2412,7 @@ class HolographicMemoryProvider(MemoryProvider):
             old_key = next(k for k in self._stores if k not in (key, self._scope_key))
             self._flush_counts(old_key)
             self._pending.pop(old_key, None)
+            self._pending_texts.pop(old_key, None)
             self._stores.pop(old_key)[0].close()
         return self._stores[key]
 
@@ -4077,6 +4079,7 @@ class HolographicMemoryProvider(MemoryProvider):
         # Close on the caller's thread: leaving the shared connection (+ write lock) to GC keeps it alive on a gateway.
         self._flush_counts()
         self._pending.clear()  # counts the database refused now are dropped, never applied to another store
+        self._pending_texts.clear()
         for store, _ in self._stores.values():
             try:
                 store.close()
@@ -4091,14 +4094,17 @@ class HolographicMemoryProvider(MemoryProvider):
     def _counted(self, results: list) -> list:
         """Count the facts handed to the model as recall (prefetch, search/probe/related/reason; never list or
         contradict). Buffered and written in one statement every few recalls and at session boundaries, without
-        waiting on another process's write lock, so recall never stalls on bookkeeping. Read-only contexts do not
-        count."""
+        waiting on another process's write lock, so recall never stalls on bookkeeping. A count is of the text shown:
+        one still buffered when the fact gets another text goes with the old one. Read-only contexts do not count."""
         if not self._writable or self._scope_key is None or self._store is None:
             return results
         pending = self._pending.setdefault(self._scope_key, Counter())
+        texts = self._pending_texts.setdefault(self._scope_key, {})
         for r in results:
             fact_id = r.get("fact_id")
             if isinstance(fact_id, int) and not isinstance(fact_id, bool):
+                if texts.get(fact_id) != r.get("content"):
+                    pending[fact_id], texts[fact_id] = 0, r.get("content")
                 pending[fact_id] += 1
         if sum(pending.values()) >= _COUNT_FLUSH_AT:
             self._flush_counts(self._scope_key)
@@ -4111,13 +4117,16 @@ class HolographicMemoryProvider(MemoryProvider):
             opened = self._stores.get(store_key)
             if not pending or not opened:
                 continue
+            texts = self._pending_texts.setdefault(store_key, {})
             try:
-                if opened[0].add_retrieval_counts(dict(pending)):
+                if opened[0].add_retrieval_counts({i: (n, texts.get(i)) for i, n in pending.items()}):
                     pending.clear()
+                    texts.clear()
             except Exception as e:  # noqa: BLE001 - counts are advisory and stay pending for the next turn
                 logger.debug("Holographic retrieval count failed: %s", error_kind(e))
             if len(pending) > _MAX_TRACKED_FACTS:  # the database stays busy: keep memory bounded
-                self._pending[store_key] = Counter(dict(pending.most_common(_MAX_TRACKED_FACTS)))
+                self._pending[store_key] = kept = Counter(dict(pending.most_common(_MAX_TRACKED_FACTS)))
+                self._pending_texts[store_key] = {i: texts[i] for i in kept if i in texts}
 
     # -- tool handlers -------------------------------------------------------------------------------------------
     # (self, args) -> str. KeyError from args[...] / Exception -> tool_error in handle_tool_call.
@@ -4452,11 +4461,20 @@ class HolographicMemoryProvider(MemoryProvider):
     def _revert(self, a: dict) -> str:
         expect = _expected(a)
 
-        def screen(content: str) -> str | None:  # called in the revert's transaction, with the text that comes back
+        def screen(content: str, person: bool) -> str | None:  # called in the revert's transaction, with what comes back
             with self._unforgotten(content):
-                return _write_problem(content)
+                return _write_problem(content, person)
+
+        def run(fact_id: int) -> str:
+            result = self._store.revert_fact(fact_id, screen=screen)
+            if result.get("merged_copies_left"):
+                result["hint"] = (f"{', '.join(f'#{c}' for c in result['merged_copies_left'])} had been merged into the "
+                                  f"text taken back, so what they said is only in history now (history {{fact_id: {fact_id}}} "
+                                  "shows it under merged_from). Tell the person; if one of them still holds, add its text "
+                                  "again.")
+            return _dumps(result)
         with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True):
-            return self._fact_call(a, lambda fact_id: _dumps(self._store.revert_fact(fact_id, screen=screen)))
+            return self._fact_call(a, run)
 
     def _forget(self, a: dict) -> str:
         expect = _expected(a)
@@ -4590,7 +4608,7 @@ class HolographicMemoryProvider(MemoryProvider):
         for snap in self._snapshots.values():
             snap["pairs"] = {pair for pair in snap["pairs"] if pair[0] != fact_id}
             snap["lines"] = {line for line in snap["lines"] if not line.startswith(f"- #{fact_id} ")}
-        for pending in self._pending.values():
+        for pending in (*self._pending.values(), *self._pending_texts.values()):
             pending.pop(fact_id, None)
         # A view parsed before the forget would still carry the forgotten text: move the epoch so any in-flight
         # publish is rejected (and drops its held view) - forgetting invalidates every snapshot (review r2).

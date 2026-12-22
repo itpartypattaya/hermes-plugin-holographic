@@ -335,7 +335,7 @@ A fact that stops being current is not overwritten. The agent says what happened
   version as `merged`: the copy leaves search, recall and `list`; its versions, sources and confirmations stay under
   its own id (`history {keep}` shows them under `merged_from`, `history {copy}` says `merged_into`), and its last text
   answers `exists` with the keep when added again, also from auto-extraction — while the keep is still at the
-  version it had at the merge (`into_version_id`); once the keep is changed or ended, the copy's text is its past
+  version it had at the merge (`into_version_id`; a correction of its date alone moves the mark along); once the keep is changed or ended, the copy's text is its past
   claim (`past_version`); after a change, end or correction of the keep auto-extraction still skips it. The keep
   keeps its own text, trust and origin; keywords are joined (or given), the counts added once.
   `expect: {"<id>": <version_id>}` merges only if every named fact is still at that version (`version_id` is in

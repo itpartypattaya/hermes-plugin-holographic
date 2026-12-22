@@ -175,8 +175,8 @@ session, the person's id, and through what (`feedback`, `tool`), never text. A c
 
 ## Forget means gone
 
-The same text may also be what another fact says or said (a text corrected away, then added again as a fact of its own).
-That fact is not touched; the answer names it in `same_text_in`, so the person can have it forgotten too.
+The same text may also be what another fact says or said (a text corrected away, then added again as a fact of its own), or
+says now but for case, spaces and end punctuation. That fact is not touched; the answer names it in `same_text_in`, so the person can have it forgotten too.
 
 `forget` runs in one transaction: the fact row, every version, both FTS entries, entity links, entities and aliases
 left without facts (those a past text of the fact gave too, when it has ended or was changed since), the category banks, and the fact's vector of search by meaning (0.14.0; an embeddings provider
@@ -214,9 +214,11 @@ format is stable:
   `normalize` = Unicode NFKC → `casefold()` → whitespace collapsed to single spaces → leading and trailing
   `" .!?;,"` stripped (`history.normalize`).
 
-A text `absolute_dates` put a day into is covered in two forms, with the day ("tomorrow (2026-11-28)") and as it was
-said ("tomorrow"): the same message read on another day would get another day. A fact forgotten by an earlier release
-has the first form only.
+A text `absolute_dates` put a day into is covered with the day ("tomorrow (2026-11-28)") and as it was said ("tomorrow"):
+the same message read on another day would get another day. A person may write a day in that form too, so with several
+of them every choice is covered. A fact forgotten by an earlier release has the form with the days only. The price:
+after "I have a dentist appointment tomorrow" was forgotten, a cron job and `auto_extract` do not store the same words
+about a later appointment either; said to the agent in a chat, they are stored.
 
 A paraphrase does not match: only the texts the fact's versions actually had are covered. Tombstones are used for
 two things:

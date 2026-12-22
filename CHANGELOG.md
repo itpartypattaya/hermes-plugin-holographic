@@ -19,10 +19,13 @@
 - **A `forget` wins over a job that is writing the same text**: a cron job (and `auto_extract`) read the tombstones
   before its write, and a `forget` made in between was undone by it. They are read in the write's transaction now.
 - **`forget` of a fact that has ended, or was changed since, takes the name and the nickname it gave**: it looked only at
-  the names the fact was still linked to, so a person's name with an alias stayed in `entities`.
+  the names the fact was still linked to, so a person's name with an alias stayed in `entities`. A name another fact
+  gave too, now or in its history, stays.
 - **A forgotten "tomorrow" does not come back the next day**: with `absolute_dates` the same message read a day later got
   another day, and its text matched no tombstone. A tombstone now also holds the keyed hashes of the words without
-  such a day, whichever of the days in the text were added (no schema change; facts forgotten before this release have the hash with the day only).
+  such a day, whichever of the days in the text were added (no schema change; facts forgotten before this release have
+  the hash with the day only). So after "a dentist appointment tomorrow" was forgotten, a cron job and `auto_extract` do
+  not store the same words about a later one; said in a chat, they are stored.
 - **A date fix keeps the merged copies**: after `correct {fact_id, valid_from}` of a fact others were merged into, a
   copy's text was stored as a new fact again, and a person who had confirmed the copy raised the trust a second time.
   The copies follow the fact through a correction of the date alone and through its `revert`. A fact whose date was
@@ -59,7 +62,7 @@
 - **A merged fact's number is not "perhaps forgotten"**: `change`, `correct`, `end`, `revert`, `update` and
   `fact_feedback` name the fact it was merged into; when that one says something else by now, they say so and do not
   send the call there.
-- **`forget` says when another fact keeps the same text**, as what it says or in its history: `same_text_in` has the
+- **`forget` says when another fact keeps the same text**, as what it says (but for case and end punctuation) or in its history: `same_text_in` has the
   numbers, and the hint tells the agent to say so.
 - **The bridge refuses an end before the stored start**: a `correct` that ended a fact in 2024 when the receiver has it
   from 2025, its own start being unknown, was written; it is `bad_request` now, as docs/bridge.md (8.8) says, with no

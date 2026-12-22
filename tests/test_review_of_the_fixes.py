@@ -90,3 +90,58 @@ def test_a_merged_number_does_not_send_to_a_fact_that_says_something_else(p, the
     error = _call(p, action="end", fact_id=copy)["error"]
     assert f"#{keep}" in error and "use that number" not in error and "holds it now" not in error
     assert "Nothing was changed" in error and "history" in error
+
+
+# -- the second reviewer ----------------------------------------------------------------------------------------------
+
+def _names(p) -> tuple[list, list]:
+    return ([r[0] for r in p._store.read("SELECT name FROM entities ORDER BY name")],
+            [r[0] for r in p._store.read("SELECT alias FROM entity_aliases ORDER BY alias")])
+
+
+def test_forget_leaves_a_name_whose_nickname_is_a_common_word_of_the_text(p):
+    _call(p, action="alias", entity="Vela Design", content="studio")
+    fact = _call(p, action="add", content="We rented a studio in May")["fact_id"]
+    _call(p, action="end", fact_id=fact)
+    _call(p, action="forget", fact_id=fact)
+    assert _names(p) == (["Vela Design"], ["studio"])
+
+
+def test_forget_leaves_a_name_another_ended_fact_gave_too(p):
+    office = _call(p, action="add", content="Bram rents the office of Zorvan Quilby")["fact_id"]
+    bills = _call(p, action="add", content="Zorvan Quilby pays invoices on Fridays")["fact_id"]
+    _call(p, action="alias", entity="Zorvan Quilby", content="ZQ-man")
+    _call(p, action="end", fact_id=office)
+    _call(p, action="end", fact_id=bills)
+    _call(p, action="forget", fact_id=office)
+    assert "Zorvan Quilby" in _names(p)[0] and _names(p)[1] == ["ZQ-man"]
+    _call(p, action="forget", fact_id=bills)  # the last one that said it
+    assert "Zorvan Quilby" not in _names(p)[0] and _names(p)[1] == []
+
+
+def test_the_day_a_fact_was_recorded_stays_certain(p):
+    """docs/history.md: the old version held on the day it was recorded, whatever nobody knows of the change after it."""
+    fact = p._store.add_fact("Nora works at Luma")
+    write = p._store._conn.execute
+    p._store.change_fact(fact, "Nora works at Vela")
+    p._store.change_fact(fact, "Nora works at Orin")
+    write("UPDATE fact_versions SET valid_from = '2025-01-01', recorded_on = '2025-02-10', recorded_at = "
+          "'2025-02-10 08:00:00' WHERE seq = 1")
+    write("UPDATE fact_versions SET valid_from = NULL WHERE seq = 2")
+    write("UPDATE fact_versions SET valid_from = '2025-11-01' WHERE seq = 3")
+
+    def held(day):
+        got = _call(p, action="list", as_of=day)
+        return [f["content"] for f in got["facts"]]
+
+    assert held("2025-02-05") == ["Nora works at Luma"]
+    assert held("2025-02-10") == ["Nora works at Luma"]
+    assert held("2025-06-01") == [], "undetermined: the change to Vela has no day"
+    assert held("2025-11-02") == ["Nora works at Orin"]
+
+
+def test_forget_names_a_current_fact_that_says_the_same_but_for_case_and_a_full_stop(p):
+    first = _call(p, action="add", content="Bram likes green tea")["fact_id"]
+    twin = p._store.add_fact("bram likes  green tea.")
+    assert twin != first
+    assert _call(p, action="forget", fact_id=first)["same_text_in"] == [twin]

@@ -881,7 +881,7 @@ class HistoryMixin:
         another process blocked last time. 0.19.0: forgetting a fact others were merged into forgets them too (a
         tombstone each: they are the same fact; `merged_copies` lists them); forgetting a merged copy erases its own
         history only, and the fact it was merged into keeps saying the same (`merged_into`). `same_text_in`: other
-        facts, current or past, one of whose versions says exactly what a version deleted here said."""
+        facts, current or past, one of whose versions says what a version deleted here said (as a tombstone compares texts: normalize)."""
         self.require_history()
         with self._tx():
             self._reconcile_history()
@@ -896,10 +896,11 @@ class HistoryMixin:
                 target = self.merge_target(fact_id)
                 into = int(target["into_fact_id"]) if target is not None else None
                 marks = ",".join("?" * (1 + len(copies)))
-                same = [r[0] for r in self._conn.execute(
-                    f"SELECT DISTINCT fact_id FROM fact_versions WHERE fact_id NOT IN ({marks}) AND content IN "
-                    f"(SELECT content FROM fact_versions WHERE fact_id IN ({marks})) ORDER BY fact_id",
-                    [fact_id, *copies] * 2)]
+                said = {normalize(r[0]) for r in self._conn.execute(
+                    f"SELECT content FROM fact_versions WHERE fact_id IN ({marks})", [fact_id, *copies])}
+                same = sorted({r[0] for r in self._conn.execute(
+                    f"SELECT fact_id, content FROM fact_versions WHERE fact_id NOT IN ({marks})", [fact_id, *copies])
+                    if normalize(r[1]) in said})
                 versions = self._erase([fact_id, *copies])
                 self._mark_scrub()
         result = {"fact_id": fact_id, "forgotten": True, "versions": versions,
@@ -964,11 +965,7 @@ class HistoryMixin:
         unlinked = {r[0] for r in self._conn.execute(
             "SELECT entity_id FROM entities WHERE entity_id NOT IN (SELECT entity_id FROM fact_entities)")}
         if unlinked:
-            past = {i for ts in texts.values() for t in ts for i in self._named_in(t, unlinked)}
-            for r in self._conn.execute("SELECT DISTINCT n.name FROM version_names n JOIN fact_versions v ON v.version_id "
-                                        f"= n.version_id WHERE v.fact_id IN ({marks})", ids).fetchall():
-                past |= unlinked & set(self.entity_ids(r[0]))
-            named += sorted(past)
+            named += sorted(self._given_only_by([t for ts in texts.values() for t in ts], unlinked, ids))
         # the "Y" of its "X aka Y", read while the text is still here (0.16.0)
         said = self._aka_alias_keys(t for ts in texts.values() for t in ts)
         for fact_id, row in rows.items():
@@ -1342,7 +1339,7 @@ class HistoryMixin:
         by = out.pop("next_by", None)
         if by and out["valid_to"] and not out["valid_to_exact"] and by < out["valid_to"]:
             out["valid_to"] = by
-            if out["valid_from"]:
+            if out["valid_from"] and by <= out["recorded_on"]:
                 out["recorded_on"] = out["valid_from"]  # not "known to hold when it was recorded": it was over by then
         if row["status"] != "merged":
             return out

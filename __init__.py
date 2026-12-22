@@ -490,6 +490,22 @@ _KO_WE = (r'(?:우리는|우리가|우린|저희는|저희가|저흰'
 # not after «안 / 못» ("not decided yet"); «정했다» says what it was set to («Foo로 정했어요»; «메뉴를 정했어요» does not)
 _KO_DECIDED = (r'(?:(?<=[가-힣])(?<![여거저])기로\s?(?:(?:결정|정|합의|약속)\s?)?' + _KO_DID +
                r'|(?<![가-힣])(?<!안\s)(?<!못\s)(?:(?<=로\s)(?:정|확정)|결정|합의|채택|선택|선정|도입)' + _KO_DID + r')')
+# A decision not to use something is also said with the thing as the topic subject and no «우리는»
+# («hermes-mobile-app-connector는 사용 안 할 거야», field report of 0.54.4): a named subject — an ASCII identifier or a
+# Korean tool noun — before 은 / 는, and a future or present non-use form at the end. A person's name or a pronoun
+# does not match the named subject, and «오늘은» is not a lasting decision.
+_KO_NAMED_THING = (r'(?:[A-Za-z][A-Za-z0-9._-]{0,40}'
+                   r'|[가-힣]{0,20}(?:플러그인|앱|도구|서비스|모듈|라이브러리|기능|커넥터|패키지|봇|서버|시스템))')
+_KO_TOPIC_SUBJECT = r'(?<![가-힣A-Za-z0-9._-])' + _KO_NAMED_THING + r'(?:은|는)\s+'
+_KO_NO_USE = (r'(?:'
+              r'(?:사용|이용)\s?을?\s?안\s?(?:할|해|하)(?:\s?(?:거야|거예요|겁니다|것이다|거다|게|래|지|다|음))?'
+              r'|안\s?(?:쓸|써|쓰|사용할|사용해|사용하|이용할|이용해|이용하)'
+              r'(?:\s?(?:거야|거예요|겁니다|것이다|거다|게|래|지|다|음))?'
+              r'|(?:사용|이용)하지\s?(?:않을(?:\s?(?:거야|거예요|겁니다|것이다|거다|게|래|지|다|음))?'
+              r'|않(?:아요|아|는다|음|습니다|겠습니다|겠어요))'
+              r'|쓰지\s?(?:않을(?:\s?(?:거야|거예요|겁니다|것이다|거다|게|래|지|다|음))?'
+              r'|않(?:아요|아|는다|음|습니다|겠습니다|겠어요))'
+              r')')
 # A plan for one day is no decision of the project («내일 회의를 하기로 했어요»), as «мы решили завтра …» is none in
 # Russian; switching to something, a day that recurs and «not on Friday» are. «오늘만» is one day whatever is done.
 _KO_NOT_ONE_DAY = (r'(?![^\n]*?(?<![가-힣])(?:오늘|내일|이번(?:에)?)만\s)'
@@ -517,6 +533,10 @@ _KO_DECISIONS = (
                r'(?![^\n]*?(?:(?<![가-힣])아직|\s편(?:이|입)|[' + _KO_PAST + r']\s?거))\S[^\n]{0,120}?'
                r'(?:' + _KO_IS + r'|거에요|거야|겁니다|[가-힣]야\s?(?:해요|합니다|한다|함|돼요|됩니다|된다)'
                r'|안\s?(?:돼요|되요|됩니다|된다|됨)|금지|필수)' + _KO_END),
+    # «hermes-mobile-app-connector는 사용 안 할 거야»: a named tool or project is the topic subject of a non-use decision.
+    # «우리는 …를 쓰지 않을 거야» says the same with «we»; a bare demonstrative or a question stays out through _KO_STATED.
+    re.compile(r'^' + _KO_LEAD + _KO_WE + _KO_STATED + r'\S[^\n]{0,80}?' + _KO_NO_USE + _KO_END),
+    re.compile(r'^' + _KO_LEAD + _KO_TOPIC_SUBJECT + _KO_STATED + _KO_NO_USE + _KO_END),
 )
 _KO_EXTRACT = _KO_PREFERENCES + _KO_DECISIONS
 

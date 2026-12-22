@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Korean `auto_extract` (#252)**: a named tool or project as the topic subject of a non-use decision
+  (`hermes-mobile-app-connector는 사용 안 할 거야`, `커넥터는 쓰지 않을 거예요`) is stored verbatim as a project decision,
+  and so is a collective `우리는 …를 쓰지 않을 거야`. Questions, requests, a third party's plan, a past event and a
+  temporary note stay out.
+
 ## 0.54.5 — 2026-12-21
 
 One fix. No default, schema or network change. `screen.py` is unchanged: hermes-dreaming's copy stays valid.

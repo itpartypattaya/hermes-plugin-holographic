@@ -84,3 +84,77 @@ def test_named_subject_nonuse_decision_is_stored(stored, sentence):
 ])
 def test_not_a_named_nonuse_decision(stored, sentence):
     assert stored(sentence) == []
+
+
+@pytest.mark.parametrize("sentence", [
+    # Polite, formal and note endings; a tool noun after its name; «글» and «돈» inside other words and phrases.
+    "Docker는 안 써요",
+    "Docker는 사용 안 해요",
+    "Docker는 사용 안 합니다",
+    "Docker는 안 씁니다",
+    "Docker는 안 쓴다",
+    "Docker는 사용 안 함",
+    "Docker는 사용하지 않습니다",
+    "Docker는 사용하지 않음",
+    "Docker는 사용 안 하겠습니다",
+    "Docker는 안 쓰겠어요",
+    "Docker 플러그인은 사용 안 할 거야",
+    "카카오톡 앱은 안 쓸 거예요",
+    "우리는 Docker를 안 쓸 거야.",
+    "우리는 앞으로 Docker를 쓰지 않을 거야",
+    "우리는 Docker를 더 이상 안 써요",
+    "우리는 돈 관리 앱을 안 쓸 거야",
+    "우리는 구글을 안 쓸 거야",
+    "우리는 이메일을 사용하지 않을 거야",
+    "저희는 Redis를 사용 안 합니다",
+    "앱은 사용 안 할 거야",
+])
+def test_every_ending_and_a_named_tool_noun(stored, sentence):
+    assert stored(sentence) == [(sentence, "project")]
+
+
+@pytest.mark.parametrize("sentence", ["John은 사용 안 할 거야.", "Google은 사용하지 않아요."])
+def test_a_name_in_latin_script_is_taken_for_a_tool(stored, sentence):
+    """A known limit (README): 은 / 는 marks a person and a tool alike."""
+    assert stored(sentence) == [(sentence, "project")]
+
+
+@pytest.mark.parametrize("sentence", [
+    # 쓰다 to write, to spend, to wear, to mind; the «안» of «초안»; 애쓰다; fragments, half a question, reported words;
+    # nothing named; reuse is not use.
+    "우리는 초안 쓸 거야.",
+    "우리는 초안을 쓸 거야",
+    "우리는 초안을 안 쓸 거야",
+    "우리는 신경 안 써.",
+    "우리는 돈을 안 써.",
+    "우리는 편지를 안 쓸 거야.",
+    "우리는 마스크 안 써.",
+    "우리는 돈을 앞으로 안 쓸 거야",
+    "우리는 돈을 쓰지 않을 거야",
+    "우리는 애쓰지 않을 거야",
+    "우리는 너무 애쓰지 않아요",
+    "Docker는 안 쓸",
+    "Docker는 사용 안 하",
+    "Docker는 안 쓸지",
+    "Docker는 안 쓰래",
+    "Docker는 안 쓰지",
+    "Docker는 사용 안 할지",
+    "Docker는 안 쓰다",
+    "Docker는 사용 안 하음",
+    "Docker는 사용하지 않을",
+    "우리는 안 쓸 거야",
+    "우리는 더 이상 안 쓸 거야",
+    "우리는 앞으로 사용 안 할 거야",
+    "우리는 이제 안 써",
+    "이런 앱은 안 써",
+    "다른 앱은 안 써",
+    "오늘 앱은 사용 안 할 거야",
+    "이 앱은 안 써",
+    "철수는 안 써",
+    "우리는 Docker를 재사용하지 않을 거야",
+    "Docker는 재사용하지 않아요",
+    "Docker는 안 쓸 거야?",
+    "Docker는 안 썼어",
+])
+def test_other_senses_fragments_and_nothing_named_stay_out(stored, sentence):
+    assert stored(sentence) == []

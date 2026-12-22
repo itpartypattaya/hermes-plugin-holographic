@@ -1324,12 +1324,14 @@ Korean covers a sentence that opens with the person (`저는 / 저도 / 제가 /
 dislike (`…선호해요`, `좋아해요`, `좋아요`, `싫어해요`, `좋아하지 않아요`), a thing used (`사용해요`, `써요`), a tendency (`…는 편이에요`) or, with a
 word of habit or a negation, with what the person eats, drinks, reads or wears (`매일 커피를 마셔요`, `고기를 안 먹어요`; `점심을 먹어요`
 is told of now), in polite or plain endings; `제가 좋아하는 … 은 …이에요` and `제 취향은 …이에요`; or, for a decision, with `우리는 /
-저희는` (`…기로 했어요`, `…로 결정했어요`, `정했어요`), the project (`이 프로젝트는 … 사용해요`) or its rule (`프로젝트 규칙은 …하는 거예요 / …해야
+저희는` (`…기로 했어요`, `…로 결정했어요`, `정했어요`, `…를 쓰지 않을 거야`), a named tool or project as the topic subject
+(`hermes-mobile-app-connector는 사용 안 할 거야`, `Docker 플러그인은 안 써요`), the project (`이 프로젝트는 … 사용해요`) or its rule (`프로젝트 규칙은 …하는 거예요 / …해야
 합니다 / …하면 안 돼요`). Not stored: a question without `?`, a request after the preference, the past (`좋아했어요`), one moment
 (`지금`, `오늘`, `내일 회의를 하기로 했어요`), what is not decided yet (`아직 안 정했어요`), a state (`기분이 좋아요`, `몸이 안 좋아요`) and a reply to
 the assistant (`저는 이게 좋아요`, `두 번째가 좋아요`, `다 좋아요`, `우리는 그렇게 하기로 했어요`), somebody else's habit (`남편이 커피를 안 마셔요`) and a private plan
 (`우리는 결혼하기로 했어요`, `3시에 만나기로 했어요`). Known limits: a preference without its
-subject (`탭 들여쓰기를 선호해요.`) is not extracted, nor one followed by another clause; `전` before a thing one has a
+subject (`탭 들여쓰기를 선호해요.`) is not extracted, nor one followed by another clause; a person named in Latin script
+is taken for a tool in a non-use decision (`John은 사용 안 할 거야` is stored, `철수는 사용 안 할 거야` is not); `전` before a thing one has a
 previous one of (`전 버전이 …`) is told by a closed list, and so are the words that point at the assistant's options.
 
 ## Search by meaning (optional, online)

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Added
+- **Korean `auto_extract` (#252)**: a named tool or project as the topic subject of a non-use decision
+  (`hermes-mobile-app-connector는 사용 안 할 거야`, `Docker 플러그인은 안 써요`, `커넥터는 쓰지 않을 거예요`) is stored verbatim as a
+  project decision, and so is a collective `우리는 …를 쓰지 않을 거야`. Questions, requests, a past event, a temporary note
+  and 쓰다 in its other senses (`우리는 편지를 안 쓸 거야`, `돈을 안 써`) stay out, and so does a third party's plan told of
+  `그는` or a name in Hangul; one in Latin script is stored (`John은 사용 안 할 거야`), as nothing tells it from a tool's.
+
 ### Changed
 - **Shorter tool descriptions (#251)**: `fact_store` and `fact_feedback` repeated rules between the action list and the
   parameters; each rule is now said once. 9,495 → 9,077 bytes of schema on every model call, every action, parameter,

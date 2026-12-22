@@ -5,7 +5,7 @@ auto_extract (false), default_trust (0.5), min_trust_threshold (0.3), temporal_d
 hrr_dim (1024), hrr_weight (0.3), mirror_memory_writes (false), prefetch_min_coverage (0.3),
 prefetch_repeat_turns (6), prefetch_presence_gate (false), prefetch_line_chars (600; 0 = whole facts),
 prefetch_max_hints (0 = off), prefetch_skip_phrases (none), graph_expansion (false), recall_indicator (true),
-recall_source (off | short), cron_writes (true), scope (profile |
+recall_source (off | short), cron_writes (true), compact_tools (false), scope (profile |
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
 embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score, embedding_floor_admits,
 embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds, embedding_fallback_url,
@@ -208,6 +208,53 @@ FACT_FEEDBACK_SCHEMA = {
                                                  "fact_store search, list or history showed: the rating counts only "
                                                  "while each named fact is still at that version (otherwise nothing "
                                                  "is written: changed_since)."}},
+        "required": ["action", "fact_id"],
+    },
+}
+# compact_tools (issue #251): the same two tools in under 2,500 bytes of the tool list, which goes with every request.
+# The everyday actions are described; action "help" brings the full text above, and `more` carries a field this schema
+# leaves out (some providers let a model fill only the fields a schema names).
+_SHORT_TEXT, _SHORT_TEXTS, _SHORT_ID = {"type": "string"}, {"type": "array", "items": {"type": "string"}}, {"type": "integer"}
+COMPACT_STORE_SCHEMA = {
+    "name": "fact_store",
+    "description": (
+        "Long-term facts (local store), recalled on demand. For anything not listed here (update, merge, revert, "
+        "history, list, review, reason, entities, alias, rename, stats, …) call {action: 'help'} first.\n"
+        "• search {query} — by words; nothing fits? try a synonym or a translation · probe {entity} — all about a person "
+        "or thing\n"
+        "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence; keep a condition the "
+        "person stated ('X as long as Y')\n"
+        "• change {fact_id, content, valid_from?, keywords?} — it changed (resend keywords to keep them) · end {fact_id, valid_to?} — no longer true · correct "
+        "{fact_id, content} — it was wrong\n"
+        "• forget {fact_id} — the user asks to forget it: deleted for good, history too\n"
+        "Dates only when the message gives them. Recalled facts show their id as #N; '(inferred)' = unconfirmed."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "action": {**_SHORT_TEXT, "description": "One of the above, or one 'help' lists."},
+            "content": _SHORT_TEXT, "query": _SHORT_TEXT, "entity": _SHORT_TEXT, "fact_id": _SHORT_ID,
+            "entities": {**_SHORT_TEXTS, "description": "Who or what it is about; needed for one-word names."},
+            "keywords": {**_SHORT_TEXTS, "description": "3-8 words someone might ask with that are NOT in the text: "
+                                                        "synonyms, the user's other languages. Never shown."},
+            "origin": {**_SHORT_TEXT, "enum": ["said", "confirmed", "inferred"],
+                       "description": "said: the person said it; confirmed: your conclusion, they agreed; inferred: "
+                                      "yours alone. Pass it whenever you know."},
+            "valid_from": {**_SHORT_TEXT, "description": "YYYY-MM-DD"},
+            "valid_to": {**_SHORT_TEXT, "description": "YYYY-MM-DD"},
+            "category": {**_SHORT_TEXT, "enum": list(CATEGORIES)},
+            "more": {"type": "object", "description": "Other fields 'help' names."},
+        },
+        "required": ["action"],
+    },
+}
+COMPACT_FEEDBACK_SCHEMA = {
+    "name": "fact_feedback",
+    "description": "Rate a recalled fact: 'helpful' (accurate), 'unhelpful' (outdated), 'confirmed' (the person said "
+                   "again, or agreed, that it is so).",
+    "parameters": {
+        "type": "object",
+        "properties": {"action": FACT_FEEDBACK_SCHEMA["parameters"]["properties"]["action"], "fact_id": _SHORT_ID},
         "required": ["action", "fact_id"],
     },
 }
@@ -1886,6 +1933,9 @@ class HolographicMemoryProvider(MemoryProvider):
         self._recall_history = is_truthy_value(self._config.get("recall_history", "on"))
         # The feedback ask in the recall block: off by default, it costs about 55 tokens in every recall block.
         self._feedback_hint = is_truthy_value(self._config.get("feedback_hint", False))
+        # The short descriptions of fact_store and fact_feedback (issue #251): off by default, whether a model stores
+        # facts as well with them is not measured.
+        self._compact_tools = is_truthy_value(self._config.get("compact_tools", False))
         # "tomorrow" in a text the agent stores gets its day: "tomorrow (2026-11-28)" (0.32.0, fact_store writes only)
         self._absolute_dates = is_truthy_value(self._config.get("absolute_dates", "on"))
         # Search by meaning (online, off by default): settings and the endpoint, shared by every store opened here.
@@ -2145,6 +2195,10 @@ class HolographicMemoryProvider(MemoryProvider):
             {"key": "prefetch_line_chars", "description": "How many characters of a fact recall shows before a turn; a "
              "longer one is cut and ends in an ellipsis (0 = whole facts). fact_store search always returns the whole text",
              "default": current("prefetch_line_chars", str(_PREFETCH_LINE_CHARS))},
+            {"key": "compact_tools", "description": "Short descriptions of fact_store and fact_feedback: about 2.4 KB of "
+             "the tool list sent with every request instead of 9 KB. The agent reads the rest with action 'help' when it "
+             "needs it; it may store facts less well (not measured)",
+             "default": current("compact_tools", "false"), "choices": ["true", "false"]},
             {"key": "prefetch_max_hints", "description": "How many wiki pointers ([WIKI HINT] page stubs) one recall "
              "block may hold (0 = no cap). Past the cap, available slots go to other eligible facts",
              "default": current("prefetch_max_hints", "0")},
@@ -3590,7 +3644,10 @@ class HolographicMemoryProvider(MemoryProvider):
         return RecallStatus(provider_label="Holographic", count=self._last_recall)
 
     def get_tool_schemas(self) -> List[Dict[str, Any]]:
-        schemas = [FACT_STORE_SCHEMA, FACT_FEEDBACK_SCHEMA] + ([FACT_EXPERIENCE_SCHEMA] if self._experience else [])
+        schemas = [COMPACT_STORE_SCHEMA, COMPACT_FEEDBACK_SCHEMA] if self._compact_tools else \
+            [FACT_STORE_SCHEMA, FACT_FEEDBACK_SCHEMA]
+        if self._experience:
+            schemas.append(FACT_EXPERIENCE_SCHEMA)
         if self._pairs:  # a configured received store: its facts are named by the store they are in
             schemas[:2] = [_with_store_argument(schema, [p.label for p in self._pairs]) for schema in schemas[:2]]
         if any(p.send_from for p in self._pairs):  # a pair sends from here: the owner's approvals (docs/bridge.md 5)
@@ -3606,6 +3663,15 @@ class HolographicMemoryProvider(MemoryProvider):
         while a pair sends from here (docs/bridge.md 5)."""
         if tool_name == "fact_bridge" and any(p.send_from for p in self._pairs):
             return self._fact_bridge(args if isinstance(args, dict) else {})
+        if self._compact_tools and tool_name == "fact_store" and isinstance(args, dict):
+            more, args = args.get("more"), {k: v for k, v in args.items() if k != "more"}
+            if more is not None and not isinstance(more, dict):
+                return tool_error(f"more must be an object of fields (got {type(more).__name__}); nothing was changed.")
+            args = {**(more or {}), **args}  # before every check below, so a field in `more` passes them all
+            if args.get("action") == "help":
+                full = _with_store_argument(FACT_STORE_SCHEMA, [p.label for p in self._pairs]) if self._pairs \
+                    else FACT_STORE_SCHEMA
+                return _dumps({"help": full["description"], "fields": full["parameters"]["properties"]})
         if isinstance(args, dict) and "store" in args:  # also with no pair left: the number is still that store's
             wanted, args = args.get("store"), {k: v for k, v in args.items() if k != "store"}
             if wanted not in (None, ""):

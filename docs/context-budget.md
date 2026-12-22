@@ -93,3 +93,27 @@ What it shows:
   (`x01`), and "bank card PIN" shares "bank" with a fact (`x03`).
 
 The set is small and English only; it shows the trade-off, not a recommendation for every store.
+
+## The tools themselves: `compact_tools`
+
+The budget above is about facts. The descriptions of the two tools cost more on most turns: they go with every request,
+whether the agent uses them or not (issue #251). Measured on Hermes v1.0.8 as the growth of the tool list:
+
+| | `fact_store` + `fact_feedback` | Later, if the agent asks |
+|---|---|---|
+| default | about 9,150 bytes | nothing: it is all there |
+| `compact_tools: true` | about 2,450 bytes | `help`: about 8,200 bytes, once, kept in the conversation |
+
+```yaml
+plugins:
+  hermes-memory-store:
+    compact_tools: true   # default: false
+```
+
+- Described right away: search, probe, add, change, end, correct, forget, and the three ratings. The other actions
+  (update, merge, history, list, entities and so on) and their fields come with `{action: "help"}`.
+- A field the short text does not name still works, beside the others or inside `more`: some providers let a model fill
+  only the fields a schema names. It passes the same checks; a field given in both places counts as given beside `more`.
+- With a prompt cache the saving in money is small. It matters for a small context window and for models without one.
+- Not measured: whether a model stores facts as often, and with the right `origin` and `keywords`, as with the full text.
+- If the agent does not need to write at all, leave the `memory` toolset out: recall before a turn works without the tools.

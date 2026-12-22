@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **`compact_tools`: short descriptions of the memory tools (#251)**, off by default. `fact_store` and `fact_feedback` add
+  about 9.1 KB to the tool list, which goes with every request; with `compact_tools: true` they add 2.4 KB, under the
+  2,500 bytes the report asked for (a test holds it there). Search, probe, add, change, end, correct, forget and the
+  ratings stay described; the new action `help` brings the full text once (8.2 KB, only when the agent asks), and every
+  other action and field still works, a field also inside `more`. Off, the tools are byte for byte what they were.
+  Whether a model stores facts as often and as well with the short text is not measured. Loading the tools through Hermes
+  Tool Search was tried and left out: in some sessions (an editor over ACP) the tools would be missing without a word.
+
 ## 0.56.0 — 2026-12-22
 
 A full review of the plugin and of its own fixes: what a person asked to forget stays forgotten, a number of the received

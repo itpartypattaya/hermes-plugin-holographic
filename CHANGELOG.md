@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.57.0 — 2026-12-22
+
+One new setting, `compact_tools`, off by default: the memory tools can take 2.4 KB of every request instead of 9.1 KB.
+Nothing else changes: no new default, no change of network or tables, and `screen.py` is unchanged: hermes-dreaming's
+copy stays valid.
 
 ### Added
 - **`compact_tools`: short descriptions of the memory tools (#251)**, off by default. `fact_store` and `fact_feedback` add

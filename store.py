@@ -228,8 +228,11 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin, Bridge
                     self._init_db()
                     entry["ready"] = True
                 if migrate and not entry["migrated"]:
-                    self._migrate()
-                    entry["migrated"] = True
+                    try:
+                        self._migrate()
+                    except BaseException:
+                        entry["migrated"] = False
+                        raise
                     self._maybe_rebuild_entities()
                     self.scrub()  # a forget whose file rewrite was blocked last time
                 elif migrate:
@@ -318,6 +321,9 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin, Bridge
             self._rekey_entities()
             self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_entities_key ON entities(name_key) WHERE name_key IS NOT NULL")
             self._sync_hrr_dim()
+            # Every table is here: a fact erased below (forgotten, its row left in the file) takes its aliases and
+            # vectors with it as in a migrated store (review 2026-12-22). __init__ takes the mark back on a failure.
+            self._entry["migrated"] = True
             self._migrate_history()
             self._migrate_graph()  # 0.27.0: edges for a store written before entity_relations existed
             self._bump()

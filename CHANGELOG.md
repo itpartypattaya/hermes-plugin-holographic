@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.56.0 — 2026-12-22
+
+A full review of the plugin and of its own fixes: what a person asked to forget stays forgotten, a number of the received
+store never reaches the agent's own facts, merges and confirmations survive a date fix and tidied notes. No new setting,
+no change of defaults or network, no change of tables; two graph triggers are replaced on the first writer open.
+Bridge: `revert` can answer `forgotten_here` (holographic-memory 0.18.4 does too). `screen.py` is unchanged:
+hermes-dreaming's copy stays valid.
 
 ### Fixed
 - **Deleting a name hundreds of facts have no longer holds the store**: for every link that went, the graph's trigger

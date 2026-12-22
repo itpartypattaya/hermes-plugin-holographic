@@ -1392,15 +1392,28 @@ class FactRetriever:
         return {"similar": by_overlap(similar), "possible_conflicts": by_overlap(conflicts),
                 "past_versions": self._past_versions(fact_id, content, own_keys, limit)}
 
+    @staticmethod
+    def _said_words(text: str) -> list[frozenset]:
+        """Every word of *text* in its order, function words included, by its keys (word and stems); unsegmented text
+        by its characters, without the Chinese particles that say nothing (的, 都, 了)."""
+        out = []
+        for word in analyze(text).words:
+            if UNSEGMENTED.search(word.text):
+                out += [frozenset({ch}) for ch in word.text if ch.isalnum() and ch not in "的都了"]
+            else:
+                out.append(word.keys - word.forms if word.forms else word.keys)
+        return out
+
     def near_duplicate(self, content: str) -> int | None:
-        """A current fact that says nearly what *content* says — write_check's "similar" (word overlap of 0.7 or
-        more, the same polarity), checked before anything is stored — or None. A possible conflict is not a duplicate:
-        "the budget is 500" / "the budget is 600" is a change."""
-        own_keys, own_claim = content_keys(content), self._claim(content, set())
+        """A current fact that says what *content* says: the same words in the same order, whatever their form, case and
+        punctuation — or None. auto_extract stores nothing then and tells nobody, so anything else is a fact of its own:
+        a step more or less, "before" / "after", another number. Kept twice is what `review` shows and `merge` mends;
+        not kept is lost (write_check's "similar", word overlap of 0.7, is only advice)."""
+        own, signs = self._said_words(content), sorted(re.findall(r"[+#%$€£<>=]", content))
         for other in self.search(content, min_trust=0.0, limit=10, roots=False):
-            other_claim = self._claim(other["content"], set())
-            if soft_jaccard(own_keys, content_keys(other["content"])) >= 0.7 and own_claim[1] == other_claim[1] \
-                    and self._conflicting(own_claim, other_claim) < 0.3:
+            said = self._said_words(other["content"])
+            if len(said) == len(own) and not any(a.isdisjoint(b) for a, b in zip(own, said)) \
+                    and sorted(re.findall(r"[+#%$€£<>=]", other["content"])) == signs:
                 return other["fact_id"]
         return None
 

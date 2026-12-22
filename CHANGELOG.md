@@ -25,6 +25,11 @@
   0.74–0.85) never leaves room for. With `embedding_floor_admits` on and `embedding_min_score` set, being at or above
   the floor and closer than the words is now enough. The words' facts all stay, names are still checked, at most 3 facts
   are added; without that setting nothing changes. Found and measured by @mirviktor.
+- **Deleting a name hundreds of facts have no longer holds the store**: for every link that went, the graph's trigger
+  looked at every edge of the name, so `delete_entity` of a name on 800 facts kept the other processes out for half a
+  minute, and past 10 seconds their writes fail with "database is locked". It now looks at the pairs of that fact only:
+  35 s → 0.2 s. A store an earlier release made gets the new trigger on its first writer open; the edges are the same,
+  and an older release goes on working with it. Found in the review of 2026-12-22, as are the eight below.
 
 ## 0.54.5 — 2026-12-21
 

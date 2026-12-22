@@ -18,7 +18,7 @@ from .entity_names import (  # noqa: F401 - re-exported: they lived here, and th
     _without_code, unusable_names)
 from .history import HISTORY_SCHEMA, VERSION_NAMES_TRIGGERS, HistoryMixin, NotFound, error_kind, parse_day
 from .experience import ExperienceMixin
-from .graph import GRAPH_SCHEMA, GraphMixin
+from .graph import GRAPH_SCHEMA, UNEDGE_TRIGGER, GraphMixin
 
 logger = logging.getLogger(__name__)
 
@@ -279,6 +279,11 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin, Bridge
         self._conn.executescript(HISTORY_SCHEMA + _EMBEDDINGS_SCHEMA + _RESERVE_SCHEMA + _ENTITY_SCHEMA + GRAPH_SCHEMA
                                  + VERSION_NAMES_TRIGGERS)
         with self._tx():
+            # 0.27.0-0.54.5 looked at every edge of a name for each link that went; IF NOT EXISTS leaves theirs in place
+            if "OLD.fact_id" not in self._one("SELECT sql FROM sqlite_master WHERE type = 'trigger' "
+                                              "AND name = 'trg_fact_entities_unedge'")["sql"]:
+                self._conn.execute("DROP TRIGGER trg_fact_entities_unedge")
+                self._conn.execute(UNEDGE_TRIGGER)
             if "source" not in {r[1] for r in self._conn.execute("PRAGMA table_info(entity_aliases)")}:
                 # 0.16.0. 'legacy': written before, or by an older release since; nothing says whether someone gave it
                 self._conn.execute("ALTER TABLE entity_aliases ADD COLUMN source TEXT DEFAULT 'legacy'")

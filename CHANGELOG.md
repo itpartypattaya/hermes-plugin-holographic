@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **Shorter tool descriptions (#251)**: `fact_store` and `fact_feedback` repeated rules between the action list and the
+  parameters; each rule is now said once. 9,495 → 9,077 bytes of schema on every model call, every action, parameter,
+  default and limit kept. Reviewed rule by rule against the old text.
+
 ## 0.54.5 — 2026-12-21
 
 One fix. No default, schema or network change. `screen.py` is unchanged: hermes-dreaming's copy stays valid.

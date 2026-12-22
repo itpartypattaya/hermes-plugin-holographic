@@ -1109,6 +1109,8 @@ class BridgeMixin:
             return "changed_since", target, before
         if back["status"] != "ended" or self._one("SELECT 1 FROM facts WHERE fact_id = ?", (target,)) is None:
             text = back["content"]  # what becomes current again (undoing a resume ends the fact: no text comes back)
+            if self.forgotten_match(text) is not None:  # said again here as another fact, and forgotten
+                return "forgotten_here", target, before
             if self._one("SELECT 1 FROM facts WHERE content = ? AND fact_id != ?", (text, target)) \
                     or self._merged_head(text, target):
                 return "exists", target, before

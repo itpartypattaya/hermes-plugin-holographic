@@ -32,6 +32,8 @@ _RE_DAY = re.compile(
     # spaces, tabs and no-break spaces inside a phrase, not a line break: "the day after\n\nTomorrow we return"
     r"(?<![\w-])(" + "|".join(w.replace(" ", "[ \t\u00a0]+") for w, _ in _WORDS) + r")(?![\w-])(?!['’]s\b)(?!\s*\(?" + _ISO + ")",
     re.IGNORECASE)
+_RE_DATED = re.compile(r"(?<![\w-])(" + "|".join(w.replace(" ", "[ \t\u00a0]+") for w, _ in _WORDS) + r") \(" + _ISO + r"\)",
+                       re.IGNORECASE)
 _OFFSETS = {w.lower(): d for w, d in _WORDS}
 # Spans the text quotes rather than says: «…», "…", “…”, „…“, `…`, and URLs
 _RE_KEEP = re.compile(r"«[^»]*»|\"[^\"]*\"|“[^”]*”|„[^“”]*[“”]|`[^`]*`|https?://\S+|www\.\S+", re.IGNORECASE)
@@ -64,4 +66,10 @@ def absolutize(text: str, today: date | None) -> tuple[str, list[str]]:
     return _RE_DAY.sub(day, text), added
 
 
-__all__ = ["absolutize"]
+def undated(text: str) -> str:
+    """*text* without the days absolutize put after its day words: what was said. Only a day in its own form,
+    "tomorrow (2026-11-28)", goes."""
+    return _RE_DATED.sub(r"\1", text or "")
+
+
+__all__ = ["absolutize", "undated"]

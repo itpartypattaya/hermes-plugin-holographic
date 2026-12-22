@@ -166,7 +166,7 @@ session, the person's id, and through what (`feedback`, `tool`), never text. A c
 ## Forget means gone
 
 `forget` runs in one transaction: the fact row, every version, both FTS entries, entity links, entities and aliases
-left without facts, the category banks, and the fact's vector of search by meaning (0.14.0; an embeddings provider
+left without facts (those a past text of the fact gave too, when it has ended or was changed since), the category banks, and the fact's vector of search by meaning (0.14.0; an embeddings provider
 that made it has seen the text, which no forget reaches). Then, to remove copies the database itself keeps:
 
 1. both FTS indexes are rebuilt from their content tables (an FTS5 delete only adds a marker; the words stay in old
@@ -201,12 +201,18 @@ format is stable:
   `normalize` = Unicode NFKC → `casefold()` → whitespace collapsed to single spaces → leading and trailing
   `" .!?;,"` stripped (`history.normalize`).
 
+A text `absolute_dates` put a day into is covered in two forms, with the day ("tomorrow (2026-11-28)") and as it was
+said ("tomorrow"): the same message read on another day would get another day. A fact forgotten by an earlier release
+has the first form only.
+
 A paraphrase does not match: only the texts the fact's versions actually had are covered. Tombstones are used for
 two things:
 
 - auto-extraction silently skips a sentence that matches a tombstone, so a forgotten fact does not come back from
-  old messages; an `add` from a cron job (a nightly extraction re-reading old messages) is refused with
-  `status: "forgotten"`; a manual `add` by the main agent is stored, with a hint that it was forgotten earlier;
+  old messages; a cron job's `add`, `change`, `correct` or `update` to such a text (a nightly extraction re-reading old
+  messages), and its `revert` to one, is refused with `status: "forgotten"`; a manual `add` by the main agent is stored,
+  with a hint that it was forgotten earlier, and a manual `revert` works. The tombstones are read in the transaction of
+  the write, so a `forget` another process makes a moment before it wins;
 - consumers that copied a fact elsewhere clean their copies: `SELECT fact_id, forgotten_at FROM forgotten`.
 
 What the plugin cannot reach is said plainly. The copies other software makes (a dreaming skill's caches and diary,

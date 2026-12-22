@@ -35,6 +35,16 @@
   its history; such a call is refused now, nothing read or changed. And `merge {from: [...]}` takes a number this
   session showed only from the received store as `change` does: refused with the hint, not merged, as there is no
   unmerge.
+- **A forgotten text does not come back by `revert`**: a cron job's `add`, `change`, `correct` and `update` were checked
+  against the tombstones, its `revert` was not, so undoing a correction could bring a forgotten text back. It answers
+  `status: "forgotten"` now, the bridge's `revert` answers `forgotten_here`; a person's revert in a chat works as before.
+- **A `forget` wins over a job that is writing the same text**: a cron job (and `auto_extract`) read the tombstones
+  before its write, and a `forget` made in between was undone by it. They are read in the write's transaction now.
+- **`forget` of a fact that has ended, or was changed since, takes the name and the nickname it gave**: it looked only at
+  the names the fact was still linked to, so a person's name with an alias stayed in `entities`.
+- **A forgotten "tomorrow" does not come back the next day**: with `absolute_dates` the same message read a day later got
+  another day, and its text matched no tombstone. A tombstone now also holds the keyed hash of the words without the
+  day (no schema change; facts forgotten before this release have the hash with the day only).
 
 ## 0.54.5 — 2026-12-21
 

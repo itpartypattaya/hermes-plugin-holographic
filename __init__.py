@@ -47,7 +47,8 @@ from .text import (  # they lived here, and tests import _split_tags from the pa
     _KW_MARK, _MAX_KEYWORD_CHARS, _MAX_KEYWORDS, _join_tags, _keywords, _split_tags)
 from .entities import is_wiki_pointer
 from .entity_names import entity_key
-from .history import ORIGINS, ChangedSince, DetailsLost, EndedSince, HistoryTooNew, NotFound, NotOwned, parse_day
+from .history import (ORIGINS, ChangedSince, DetailsLost, EndedSince, ForgottenText, HistoryTooNew, NotFound, NotOwned,
+                      parse_day)
 from .store import DuplicateContentError, MemoryStore, unusable_names
 from .retrieval import FactRetriever, _warn_once, error_kind
 from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_floor, _fact_problem, _labels_problem,
@@ -3730,6 +3731,9 @@ class HolographicMemoryProvider(MemoryProvider):
                               "held, another window ended it: read history again and decide anew. If you read it "
                               "as ended and the person said it holds again, repeat the call with resume: true. "
                               "Nothing was changed.", ended={str(exc.fact_id): exc.valid_to})
+        except ForgottenText as exc:  # a scheduled job (_unforgotten)
+            left = args.get("supersedes" if args["action"] == "add" else "fact_id")  # the fact it would have become
+            return self._forgotten_answer(exc.gone, None if left is None else int(left))
         except UnicodeError as exc:  # a ValueError, but its text may hold a piece of a fact
             return self._failed(tool_name, args, exc)
         except (ValueError, RuntimeError) as exc:  # the plugin's own refusals, HistoryUnavailable, HistoryTooNew
@@ -4177,6 +4181,12 @@ class HolographicMemoryProvider(MemoryProvider):
         words = [w for w in (given if isinstance(given, list) else str(given or "").split(",")) if isinstance(w, str)]
         return _labels_problem(words, tags or "") or ""
 
+    def _unforgotten(self, *texts):
+        """Around a write of *texts*: a scheduled job's is refused when the user has asked to forget one of them
+        (ForgottenText, answered by _run_tool as _cron_forgotten answers), checked in the write's own transaction. The
+        person in a chat may say a forgotten thing again."""
+        return contextlib.nullcontext() if self._writable else self._store.unless_forgotten(*texts)
+
     def _cron_forgotten(self, content: str | None, fact_id: int | None = None, written: str | None = None) -> str | None:
         """A scheduled job writing a text the user asked to forget: the answer of a plain add, whichever write it is
         (review 2026-11-17, H3: change, add with supersedes, update and correct brought the text back). *fact_id*:
@@ -4188,8 +4198,10 @@ class HolographicMemoryProvider(MemoryProvider):
         for text in (content, written):
             if gone is None and (text or "").strip():
                 gone = self._store.forgotten_match(text.strip())
-        if gone is None:
-            return None
+        return None if gone is None else self._forgotten_answer(gone, fact_id)
+
+    @staticmethod
+    def _forgotten_answer(gone: dict, fact_id: int | None) -> str:
         return _dumps({"fact_id": gone["fact_id"] if fact_id is None else fact_id, "status": "forgotten",
                        "stored": False, **({} if fact_id is None else {"forgotten_fact_id": gone["fact_id"]}),
                        "hint": "The user asked to forget this; a scheduled job does not store it again."
@@ -4228,10 +4240,10 @@ class HolographicMemoryProvider(MemoryProvider):
                                            + f". If it holds again, change {{fact_id: {past['fact_id']}, content}} "
                                              "keeps one history. Nothing was stored."})
         origin = a.get("origin") or None
-        fact_id, created = self._store.add_fact_status(content, category=category, tags=tags, entities=entities,
-                                                       valid_from=a.get("valid_from"),
-                                                       trust=self._store.start_trust(origin),
-                                                       source=self._source("tool", origin=origin))
+        trust, source = self._store.start_trust(origin), self._source("tool", origin=origin)
+        with self._unforgotten(content, written):
+            fact_id, created = self._store.add_fact_status(content, category=category, tags=tags, entities=entities,
+                                                           valid_from=a.get("valid_from"), trust=trust, source=source)
         result: dict = {"fact_id": fact_id, "status": "added" if created else "exists",
                         **self._version_of(fact_id)}
         if created:
@@ -4369,7 +4381,8 @@ class HolographicMemoryProvider(MemoryProvider):
         if stored is None and a.get("tags") is None and a.get("keywords") is None:
             tags = None  # an ended fact resumes with its last version's tags
         dropped = _split_tags(stored)[1] if a.get("keywords") is None else []
-        with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True):
+        with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True), \
+                self._unforgotten(a["content"], a.get("_as_written")):
             return self._fact_call(a, lambda fact_id: _dumps(self._with_keyword_report(self._store.change_fact(
                 fact_id, a["content"], valid_from=a.get("valid_from"), category=a.get("category"), tags=tags,
                 entities=self._entities(a), source=self._source("tool", origin=a.get("origin") or None)), a, dropped)),
@@ -4421,7 +4434,7 @@ class HolographicMemoryProvider(MemoryProvider):
                     result = {**result, "keywords_not_set": "nothing was corrected, so the keywords were not written; "
                                                             f"update {{fact_id: {fact_id}, keywords}} replaces them"}
             return _dumps(result)
-        with self._store.expecting(expect):
+        with self._store.expecting(expect), self._unforgotten(a.get("content"), a.get("_as_written")):
             return self._fact_call(a, run)
 
     def _end(self, a: dict) -> str:
@@ -4438,8 +4451,12 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _revert(self, a: dict) -> str:
         expect = _expected(a)
+
+        def screen(content: str) -> str | None:  # called in the revert's transaction, with the text that comes back
+            with self._unforgotten(content):
+                return _write_problem(content)
         with self._store.expecting(expect, bring_back=int(a["fact_id"]), resume=a.get("resume") is True):
-            return self._fact_call(a, lambda fact_id: _dumps(self._store.revert_fact(fact_id, screen=_write_problem)))
+            return self._fact_call(a, lambda fact_id: _dumps(self._store.revert_fact(fact_id, screen=screen)))
 
     def _forget(self, a: dict) -> str:
         expect = _expected(a)
@@ -4748,7 +4765,8 @@ class HolographicMemoryProvider(MemoryProvider):
         # Keywords alone are a search aid, not a change of the fact: its age (temporal decay, "recently changed") stays.
         only_keywords = a.get("keywords") is not None and all(
             a.get(k) is None for k in ("content", "tags", "category", "trust_delta", "entities"))
-        with self._store.expecting(expect):  # the tags read below and the write: one transaction under expect
+        # the tags read below and the write: one transaction under expect
+        with self._store.expecting(expect), self._unforgotten(a.get("content"), a.get("_as_written")):
             tags = a.get("tags")
             if tags is not None or a.get("keywords") is not None:  # the other half of the tags column is kept
                 user_tags, keywords = _split_tags(self._store.fact_tags(int(a["fact_id"])))
@@ -5007,8 +5025,11 @@ class HolographicMemoryProvider(MemoryProvider):
                                 break
                             if retriever is not None and retriever.near_duplicate(text) is not None:
                                 break
-                            if store.add_fact_status(text, category=category, trust=extract_trust, source=source)[1]:
-                                extracted += 1
+                            with store.unless_forgotten(text, sentence):  # forgotten since the check above
+                                if store.add_fact_status(text, category=category, trust=extract_trust, source=source)[1]:
+                                    extracted += 1
+                        except ForgottenText:
+                            pass
                         except Exception as exc:  # noqa: BLE001 - the next sentence may still go in; how many did not is said below
                             failed, why = failed + 1, error_kind(exc)
                         break

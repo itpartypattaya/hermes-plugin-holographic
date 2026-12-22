@@ -17,6 +17,7 @@ import sqlite3
 import unicodedata
 from datetime import date, datetime, timezone
 
+from .dates import undated
 from .entity_names import entity_key
 from .text import merge_loss
 
@@ -203,6 +204,15 @@ class ChangedSince(ValueError):
     def __init__(self, current: dict):
         super().__init__("changed_since: " + ", ".join(f"#{f} is at version id {v}" for f, v in current.items()))
         self.current = current
+
+
+class ForgottenText(ValueError):
+    """A write of a text the user asked to forget by a writer that may not bring it back (unless_forgotten). Nothing was
+    written; *gone*: the tombstone, as forgotten_match gives it."""
+
+    def __init__(self, gone: dict):
+        super().__init__(f"the user asked to forget this (fact #{gone['fact_id']})")
+        self.gone = gone
 
 
 class DetailsLost(ValueError):
@@ -677,6 +687,18 @@ class HistoryMixin:
                     raise EndedSince(int(bring_back), head["valid_to"])
             yield
 
+    @contextlib.contextmanager
+    def unless_forgotten(self, *texts):
+        """The writes in the block apply only while no tombstone covers any of *texts* (None: not a text): checked in
+        the transaction the writes join, so a forget another process makes after the caller's own check wins over the
+        write (review 2026-12-22); ForgottenText otherwise."""
+        with self._tx():
+            for text in texts:
+                gone = self.forgotten_match(text) if (text or "").strip() else None
+                if gone is not None:
+                    raise ForgottenText(gone)
+            yield
+
     def end_fact(self, fact_id: int, *, valid_to=None) -> dict:
         """The fact stopped holding and nothing replaces it: the current version is closed as `ended` and the fact
         leaves the current store; its history stays."""
@@ -878,6 +900,16 @@ class HistoryMixin:
             f"SELECT DISTINCT entity_id FROM fact_entities WHERE fact_id IN ({marks})", ids)]
         for fact_id, row in rows.items():
             texts[fact_id].append(row["content"])
+        # A fact that ended, or was changed since, has no links to the names it gave: those still here (someone gave
+        # them an alias) are read from its texts and from what its versions kept (review 2026-12-22)
+        unlinked = {r[0] for r in self._conn.execute(
+            "SELECT entity_id FROM entities WHERE entity_id NOT IN (SELECT entity_id FROM fact_entities)")}
+        if unlinked:
+            past = {i for ts in texts.values() for t in ts for i in self._named_in(t, unlinked)}
+            for r in self._conn.execute("SELECT DISTINCT n.name FROM version_names n JOIN fact_versions v ON v.version_id "
+                                        f"= n.version_id WHERE v.fact_id IN ({marks})", ids).fetchall():
+                past |= unlinked & set(self.entity_ids(r[0]))
+            named += sorted(past)
         # the "Y" of its "X aka Y", read while the text is still here (0.16.0)
         said = self._aka_alias_keys(t for ts in texts.values() for t in ts)
         for fact_id, row in rows.items():
@@ -902,7 +934,9 @@ class HistoryMixin:
                         [*ids, *ids])
         now = self._now()
         for fact_id in ids:
-            digests = {self.digest(t) for t in texts[fact_id]}
+            # also as they were said before absolute_dates put the day in: the same message read on another day gets
+            # another day, and only the words without one are the same (review 2026-12-22)
+            digests = {self.digest(form) for t in texts[fact_id] for form in (t, undated(t))}
             old = self._one("SELECT forgotten_at, digests FROM forgotten WHERE fact_id = ?", (fact_id,))
             known = set(json.loads(old["digests"] or "[]")) if old is not None else set()
             # A tombstone of this same fact keeps its time: it says when the user asked to forget, and a later erase
@@ -1534,4 +1568,4 @@ class HistoryMixin:
 
 
 __all__ = ["HISTORY_SCHEMA", "VERSION_NAMES_TRIGGERS", "HistoryMixin", "HistoryUnavailable", "HistoryTooNew", "ChangedSince", "NotOwned",
-           "NotFound", "CLOSED", "ORIGINS", "SOURCE_FIELDS", "normalize", "parse_day", "version_state", "source_of"]
+           "ForgottenText", "NotFound", "CLOSED", "ORIGINS", "SOURCE_FIELDS", "normalize", "parse_day", "version_state", "source_of"]

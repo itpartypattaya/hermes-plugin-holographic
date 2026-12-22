@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
+from itertools import combinations
 
 # (phrase, offset in days); the longer phrases first, so "the day after tomorrow" is not read as "tomorrow"
 _WORDS = (
@@ -66,10 +67,24 @@ def absolutize(text: str, today: date | None) -> tuple[str, list[str]]:
     return _RE_DAY.sub(day, text), added
 
 
-def undated(text: str) -> str:
-    """*text* without the days absolutize put after its day words: what was said. Only a day in its own form,
-    "tomorrow (2026-11-28)", goes."""
-    return _RE_DATED.sub(r"\1", text or "")
+def undated_forms(text: str) -> set[str]:
+    """What may have been said before absolutize put its days in: *text* with every choice of the days in its form,
+    "tomorrow (2026-11-28)", taken out, itself included. A person may write a day in that form too, and nothing tells
+    theirs from an added one (review 2026-12-22). Past _MAX_DATED of them only all or none are taken out."""
+    text = text or ""
+    dated = [m.span() for m in _RE_DATED.finditer(text)]
+    sizes = range(len(dated) + 1) if len(dated) <= _MAX_DATED else (0, len(dated))
+    forms = set()
+    for size in sizes:
+        for gone in combinations(dated, size):
+            form = text
+            for start, end in reversed(gone):
+                form = form[:start] + form[start:end].rpartition(" (")[0] + form[end:]
+            forms.add(form)
+    return forms
 
 
-__all__ = ["absolutize", "undated"]
+_MAX_DATED = 6  # 64 forms
+
+
+__all__ = ["absolutize", "undated_forms"]

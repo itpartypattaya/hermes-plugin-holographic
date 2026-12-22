@@ -4071,7 +4071,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 if old:  # old copy no longer mirrors it (H14)
                     self._store.forget_mirrored(old[0]["fact_id"])
             elif action == "replace" and content and old:  # the new text already being a fact ends the old one (change_fact)
-                self._store.change_fact(old[0]["fact_id"], content, source=source)
+                self._store.change_mirrored(old[0]["fact_id"], content, source=source)
             elif action in ("add", "replace") and content and self._store.merged_match(content) is None:
                 self._store.add_fact_status(content, category=category, source=source)
         except Exception as exc:  # noqa: BLE001 - the core's own memory write went through; the mirror's failure is said
@@ -4381,6 +4381,12 @@ class HolographicMemoryProvider(MemoryProvider):
             target = self._store.merge_target(fact_id)
             if target is not None:
                 keep = target["into_fact_id"]
+                now = self._store.read("SELECT 1 FROM fact_versions WHERE version_id = ? AND status = 'current'",
+                                       (target["into_version_id"],))
+                if not now:  # that fact changed or ended since: its number is no other name of this one any more
+                    return tool_error(f"{'Not stored: ' if missing else ''}fact #{fact_id} was merged into #{keep}, which "
+                                      f"has changed or ended since: history {{fact_id: {keep}}} shows what it says now "
+                                      "and what it said then. Do not repeat the call on it unread. Nothing was changed.")
                 return tool_error(f"{'Not stored: ' if missing else ''}fact #{fact_id} was merged into #{keep}, which holds "
                                   f"it now (history {{fact_id: {keep}}} shows its text); use that number. Nothing was "
                                   "changed.")

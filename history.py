@@ -17,7 +17,7 @@ import sqlite3
 import unicodedata
 from datetime import date, datetime, timezone
 
-from .dates import undated
+from .dates import undated_forms
 from .entity_names import entity_key
 from .text import merge_loss
 
@@ -914,15 +914,27 @@ class HistoryMixin:
             result["same_text_in"] = same
         return result
 
+    def change_mirrored(self, fact_id: int, content: str, *, source: dict | None = None) -> dict:
+        """change_fact, for a reworded memory entry. The confirmations are of the old text and go with it, so its closed
+        version says that a person confirmed it: removing the entry later must not erase that (forget_mirrored)."""
+        with self._tx():
+            self._reconcile_history()
+            if self._confirmations_ready():
+                self._write("UPDATE fact_versions SET src_origin = 'confirmed' WHERE fact_id = ? AND status = 'current' "
+                            "AND src_origin IS NOT 'said' AND EXISTS (SELECT 1 FROM fact_confirmations c "
+                            "WHERE c.fact_id = fact_versions.fact_id)", (fact_id,))
+            return self.change_fact(fact_id, content, source=source)
+
     def forget_mirrored(self, fact_id: int) -> bool:
         """forget_fact, for a fact only the memory mirror made: every version of it, and of the facts merged into it,
-        was written by the mirror and no person confirmed any. Otherwise it holds what somebody told the agent, and
+        was written by the mirror and no person confirmed any (change_mirrored keeps the mark of an earlier text). Otherwise it holds what somebody told the agent, and
         nothing is written (review 2026-12-22). Returns whether the fact was forgotten."""
         with self._tx():
             self._reconcile_history()
             ids = [fact_id, *self._merge_group(fact_id)]
             marks = ",".join("?" * len(ids))
-            if self._one(f"SELECT 1 FROM fact_versions WHERE fact_id IN ({marks}) AND src_via IS NOT 'mirror'", ids) \
+            if self._one(f"SELECT 1 FROM fact_versions WHERE fact_id IN ({marks}) AND "
+                         "(src_via IS NOT 'mirror' OR src_origin IN ('said', 'confirmed'))", ids) \
                     or self._one(f"SELECT 1 FROM fact_confirmations WHERE fact_id IN ({marks})", ids):
                 return False
             self.forget_fact(fact_id)
@@ -983,7 +995,7 @@ class HistoryMixin:
         for fact_id in ids:
             # also as they were said before absolute_dates put the day in: the same message read on another day gets
             # another day, and only the words without one are the same (review 2026-12-22)
-            digests = {self.digest(form) for t in texts[fact_id] for form in (t, undated(t))}
+            digests = {self.digest(form) for t in texts[fact_id] for form in undated_forms(t)}
             old = self._one("SELECT forgotten_at, digests FROM forgotten WHERE fact_id = ?", (fact_id,))
             known = set(json.loads(old["digests"] or "[]")) if old is not None else set()
             # A tombstone of this same fact keeps its time: it says when the user asked to forget, and a later erase

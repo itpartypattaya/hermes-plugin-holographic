@@ -21,8 +21,8 @@
 - **`forget` of a fact that has ended, or was changed since, takes the name and the nickname it gave**: it looked only at
   the names the fact was still linked to, so a person's name with an alias stayed in `entities`.
 - **A forgotten "tomorrow" does not come back the next day**: with `absolute_dates` the same message read a day later got
-  another day, and its text matched no tombstone. A tombstone now also holds the keyed hash of the words without the
-  day (no schema change; facts forgotten before this release have the hash with the day only).
+  another day, and its text matched no tombstone. A tombstone now also holds the keyed hashes of the words without
+  such a day, whichever of the days in the text were added (no schema change; facts forgotten before this release have the hash with the day only).
 - **A date fix keeps the merged copies**: after `correct {fact_id, valid_from}` of a fact others were merged into, a
   copy's text was stored as a new fact again, and a person who had confirmed the copy raised the trust a second time.
   The copies follow the fact through a correction of the date alone and through its `revert`. A fact whose date was
@@ -40,7 +40,8 @@
   entry, or replacing it by a text the screen refuses, forgot the fact with the same text for good, whoever had stored
   it. Only a fact the mirror alone made is forgotten now; one a `fact_store` call stored or a person confirmed stays, also
   when it was changed by, or merged into, the mirror's. An `add` with `origin: said` of a text the mirror stored in the
-  same session counts as the person's confirmation.
+  same session counts as the person's confirmation. What a person confirmed stays in the history when the entry was
+  reworded in between, too.
 - **The mirror does not bring a merged duplicate back**: an entry with the text of a fact merged into another one was
   stored as a new fact.
 - **Saying a fact again confirms that fact, not what replaced it a moment later**: when another process changed the fact
@@ -56,7 +57,8 @@
   when), then Orin since 2023: a search for Luma as of 2024 answered that it held. Neither says so now, and for 2021,
   when Vela may have begun, Luma is undetermined. Read from the stored dates: nothing is migrated.
 - **A merged fact's number is not "perhaps forgotten"**: `change`, `correct`, `end`, `revert`, `update` and
-  `fact_feedback` name the fact it was merged into.
+  `fact_feedback` name the fact it was merged into; when that one says something else by now, they say so and do not
+  send the call there.
 - **`forget` says when another fact keeps the same text**, as what it says or in its history: `same_text_in` has the
   numbers, and the hint tells the agent to say so.
 - **The bridge refuses an end before the stored start**: a `correct` that ended a fact in 2024 when the receiver has it

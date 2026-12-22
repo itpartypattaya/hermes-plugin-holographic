@@ -15,6 +15,11 @@
   default and limit kept. Reviewed rule by rule against the old text.
 
 ### Fixed
+- **`auto_extract` keeps a rule that differs from a stored one by a step or a word.** A sentence that shared 70 % of its
+  words with a stored fact was taken for a restatement and dropped without a trace: "edit, stage, commit, push" after
+  "edit, commit, push", "commit after the push" after "commit before the push". Only the same words in the same order, in
+  whatever form, case and punctuation, are a restatement now. A looser restatement is stored as a second fact, which
+  `review` lists as a near-duplicate. Found in the review of #251.
 - **`fact_store search` by meaning with a model of a narrow similarity band (#249)**: when the words filled the limit, a
   fact by meaning had to be closer than the best of them by 0.06, which a model like e5-large (every fact at
   0.74–0.85) never leaves room for. With `embedding_floor_admits` on and `embedding_min_score` set, being at or above

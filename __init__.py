@@ -12,8 +12,7 @@ embedding_fallback_model, embedding_fallback_key_env (a spare endpoint of the sa
 embedding_reserve_model, embedding_reserve_key_env (a reserve model with vectors of its own) (embeddings.py, README).
 Rescoring by a cross-encoder (rerank.py, off by default; one mode — the pool is reordered, admission stays
 with coverage): rerank (off | on), rerank_url, rerank_model, rerank_top_k, rerank_weight, rerank_window,
-rerank_scale, rerank_timeout (README). fact_store search reserves meaning slots when the words fill the whole
-limit: search_meaning_reserve (0 = the words-first splice, unchanged).
+rerank_scale, rerank_timeout (README).
 Fact history, provenance and forgetting: docs/history.md. The fact bridge's received stores, read only for their owner
 in the owner's private chats: bridge_received (received.py, docs/bridge.md 14)."""
 
@@ -77,39 +76,37 @@ FACT_STORE_SCHEMA = {
     "description": (
         "Long-term facts (local store). Use with the memory tool: memory = always-on notes, fact_store = recall on "
         "demand.\n"
-        "• search {query, as_of?} — find facts by words (any word form). Nothing fits? Search again with a synonym or a "
+        "• search {query, as_of?} — by words, any word form. Nothing fits? Search again with a synonym or a "
         "translation. as_of=YYYY-MM-DD: what held on that date.\n"
-        "• probe {entity} — every fact about a person or thing.\n"
-        "• reason {entities} — facts that involve ALL of them.\n"
-        "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence. origin: 'said' "
-        "(the person said it), 'confirmed' (your conclusion, the person agreed) or 'inferred' (your own conclusion). "
-        "The result lists similar facts, possible conflicts and past versions.\n"
-        "  Keep a condition the person stated with a preference ('prefers X for as long as Y'); if they report a change "
-        "that may affect a stored preference, check whether it still holds.\n"
-        "• When a stored fact stops being true, say how — the history is kept:\n"
-        "  change {fact_id, content, valid_from?, keywords?} — it changed (moved, new job, new price); e.g. #12 'Alice "
-        "lives in Paris' → change {fact_id: 12, content: 'Alice lives in Berlin', valid_from: '2026-09-01'}; the old "
-        "text's keywords go unless given again.\n"
-        "  end {fact_id, valid_to?} — no longer true and nothing replaces it · correct {fact_id, content?, valid_from?, "
+        "• probe {entity} — every fact about a person or thing · reason {entities} — facts that involve ALL of "
+        "them.\n"
+        "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence; the result lists "
+        "similar facts, possible conflicts and past versions. Keep a condition the person stated with a preference "
+        "('prefers X as long as Y'); when they report a change that may affect a stored preference, check whether it "
+        "still holds.\n"
+        "• When a stored fact stops being true, say how; the history is kept:\n"
+        "  change {fact_id, content, valid_from?, keywords?} — it changed (moved, new job, new price): #12 'Alice "
+        "lives in Paris' → change {fact_id: 12, content: 'Alice lives in Berlin', valid_from: '2026-09-01'}; resend "
+        "keywords to keep them.\n"
+        "  end {fact_id, valid_to?} — no longer true, nothing replaces it · correct {fact_id, content?, valid_from?, "
         "keywords?} — it was wrong · revert {fact_id} — undo the last change/correct/end.\n"
         "  forget {fact_id} — the user asks to forget it: deleted for good, history included (remove it from memory "
         "too).\n"
-        "  merge {fact_id: <keep>, from: [<id>, …]} — two facts say the same thing (a duplicate, a retelling): the "
-        "others become part of fact_id; their history and sources are kept under it, search shows one fact. Not for "
-        "something the user wants gone: that is forget.\n"
+        "  merge {fact_id: <keep>, from: [<id>, …]} — facts that say the same thing (a duplicate, a retelling) become "
+        "part of fact_id, their history and sources kept under it; search shows one fact. Not for what the user "
+        "wants gone: that is forget.\n"
         "  Dates (YYYY-MM-DD) only when the message gives them; never guess.\n"
         "• history {fact_id} · update {fact_id, keywords/tags/category} · list {as_of?} · stats · export · review "
-        "(clean-up candidates) · related · contradict.\n"
-        "• enrich — facts stored without keywords: give each some with update {fact_id, keywords}.\n"
-        "• entities {status?} — known names with aliases; 'provisional' = guessed from one fact (or, without "
-        "capitals, only ever in quotes), nobody confirmed · alias {entity, content=<other name>} — one entity, two "
-        "names; entity stays the name (merges them if both exist) · rename {entity, content=<new name>} · "
-        "delete_entity {entity} or {entities: [...]} — names that are not names (a phrase, a command, a label): drops "
-        "them from the index, keeps every fact, and text never creates them again · split {entity: <an alias>} — two "
-        "people under one entity: the alias becomes an entity of its own. 'text_aliases': names a fact's 'X aka Y' "
-        "gave, nobody confirmed; alias {entity: X, content: Y} confirms one.\n"
-        "Recalled facts show their id as #N: pass it to fact_feedback; '(inferred)' marks a conclusion nobody "
-        "confirmed."
+        "(clean-up candidates) · related · contradict · enrich — facts stored without keywords: give each some with "
+        "update {fact_id, keywords}.\n"
+        "• entities {status?} — known names with aliases; 'provisional' = guessed from one fact (or, without capitals, "
+        "only ever in quotes), unconfirmed · alias {entity, content=<other name>} — one entity, two names; entity "
+        "stays the name (merges them if both exist) · rename {entity, content=<new name>} · delete_entity {entity} or "
+        "{entities: [...]} — names that are not names (a phrase, a command, a label): out of the index, every fact "
+        "kept, text never creates them again · split {entity: <an alias>} — two people under one entity: the alias "
+        "becomes a separate entity. 'text_aliases': names a fact's 'X aka Y' gave, unconfirmed; alias {entity: X, "
+        "content: Y} confirms one.\n"
+        "Recalled facts show their id as #N: pass it to fact_feedback; '(inferred)' marks an unconfirmed conclusion."
     ),
     "parameters": {
         "type": "object",
@@ -118,81 +115,78 @@ FACT_STORE_SCHEMA = {
                                                   "change", "end", "correct", "revert", "forget", "merge", "history",
                                                   "remove", "list", "stats", "export", "review", "entities", "alias",
                                                   "rename", "delete_entity", "split", "rebuild_entities", "enrich"]},
-            "content": {"type": "string", "description": "Fact text for 'add' / 'change' / 'correct': one short "
-                                                         "standalone sentence. 'alias': the other name; 'rename': the "
-                                                         "new name."},
+            "content": {"type": "string", "description": "Fact text for 'add'/'change'/'correct': one short standalone "
+                                                         "sentence. 'alias': the other name; 'rename': the new name."},
             "query": {"type": "string", "description": "Search query (required for 'search')."},
-            "valid_from": {"type": "string", "description": "'add' / 'change' / 'correct': the date (YYYY-MM-DD) it "
-                                                            "started to hold, only when the message says so."},
-            "valid_to": {"type": "string", "description": "'end': the date (YYYY-MM-DD) from which it no longer held, "
-                                                          "only when the message says so."},
-            "as_of": {"type": "string", "description": "'search' / 'list': a date (YYYY-MM-DD); what held then."},
+            "valid_from": {"type": "string", "description": "'add'/'change'/'correct': the date (YYYY-MM-DD) it "
+                                                            "started to hold."},
+            "valid_to": {"type": "string", "description": "'end': the first date (YYYY-MM-DD) it no longer held."},
+            "as_of": {"type": "string", "description": "'search'/'list': a date (YYYY-MM-DD); what held then."},
             "dates": {"type": "string", "enum": ["keep"],
-                      "description": "'add' / 'change' / 'correct' / 'update': 'keep' stores the text as written; by "
-                                     "default a relative day word (today, tomorrow, вчера...) gets its day, "
-                                     "'tomorrow (2026-11-28)', and the result lists it in dates_added."},
+                      "description": "'add'/'change'/'correct'/'update': 'keep' stores the text as written; by default "
+                                     "a relative day word (today, tomorrow, вчера...) gets its day, 'tomorrow "
+                                     "(2026-11-28)', and the result lists it in dates_added."},
             "explain": {"type": "boolean", "description": "'search': add to each result why it was found (the "
                                                           "message's words it holds, by meaning, through the memory "
                                                           "graph, the reranker's rank)."},
-            "entity": {"type": "string", "description": "Entity name (or an alias) for 'probe' / 'related' / 'alias' / "
-                                                        "'rename' / 'delete_entity' / 'split'."},
+            "entity": {"type": "string", "description": "Entity name or alias for 'probe'/'related'/'alias'/'rename'/"
+                                                        "'delete_entity'/'split'."},
             "status": {"type": "string", "enum": ["all", "established", "provisional"],
                        "description": "'entities': which names to list (default all)."},
             "entities": {"type": "array", "items": {"type": "string"},
-                         "description": "'reason': the entities to join. 'add'/'update'/'change'/'correct': who or what the "
-                                        "fact is about; needed for one-word names (e.g. a first name), so later facts "
-                                        "link to them; with a new text they replace the names given before. "
-                                        "'delete_entity': several names at once (up to 100)."},
+                         "description": "'reason': the entities to join. 'add'/'update'/'change'/'correct': who or what "
+                                        "the fact is about, needed for one-word names (e.g. a first name) so later "
+                                        "facts link to them; with a new text they replace the names given before. "
+                                        "'delete_entity': up to 100 names at once."},
             "supersedes": {"type": "integer", "description": "'add': the same as change on that id (older prompts)."},
             "origin": {"type": "string", "enum": ["said", "confirmed", "inferred"],
-                       "description": "'add' / 'change' / 'correct': who stands behind it. 'said': the person said it; "
-                                      "'confirmed': your conclusion, and the person agreed; 'inferred': your own "
-                                      "conclusion that nobody has confirmed yet. Pass it whenever you know: a new fact "
-                                      "or a changed version stored without it has no origin ('unknown' in stats) and "
-                                      "starts at the default trust, and the same text added again in a later session "
-                                      "counts as the person confirming it only with 'said' or 'confirmed'. A "
-                                      "'correct' without it keeps the version's."},
+                       "description": "'add'/'change'/'correct': who stands behind it. 'said': the person said it; "
+                                      "'confirmed': your conclusion, the person agreed; 'inferred': your own "
+                                      "conclusion, unconfirmed. Pass it whenever you know: a new fact or a changed "
+                                      "version stored without it has no origin ('unknown' in stats) and starts at the "
+                                      "default trust, and the same text added again in a later session counts as the "
+                                      "person confirming it only with 'said' or 'confirmed'. A 'correct' without it "
+                                      "keeps the version's."},
             "keywords": {"type": "array", "items": {"type": "string"},
-                         "description": "'add'/'change'/'update'/'correct': 3-8 words or short phrases someone might use to ask for this fact "
-                                        "that are NOT in its text: synonyms, words of another root, broader terms, and "
-                                        "the same in the other languages the user writes in (fact 'Mom's birthday is "
-                                        "May 3' -> birth date, anniversary, день рождения, cumpleaños). Used only to "
-                                        "find the fact; never shown as part of it. At most 12, each up to 40 "
-                                        "characters; the result lists those kept. 'update' and 'correct' replace the "
-                                        "fact's keywords; 'change' drops the old text's keywords unless given again "
-                                        "(the result names those dropped)."},
-            "fact_id": {"type": "integer", "description": "Fact ID for update / change / end / correct / revert / forget / "
-                                                          "history; 'merge': the fact that stays."},
+                         "description": "'add'/'change'/'update'/'correct': 3-8 words or short phrases someone might "
+                                        "use to ask for this fact that are NOT in its text: synonyms, words of another "
+                                        "root, broader terms, and the same in the other languages the user writes in "
+                                        "('Mom's birthday is May 3' -> birth date, anniversary, день рождения, "
+                                        "cumpleaños). Only for finding the fact; never shown as part of it. At most "
+                                        "12, up to 40 characters each; the result lists those kept. 'update'/'correct' "
+                                        "replace the fact's keywords; 'change' drops the old text's keywords unless "
+                                        "given again (the result names those dropped)."},
+            "fact_id": {"type": "integer", "description": "Fact ID for update/change/end/correct/revert/forget/history; "
+                                                          "'merge': the fact that stays."},
             "from": {"type": "array", "items": {"type": "integer"},
                      "description": "'merge': the facts (1-20 ids) that become part of fact_id. 'keywords' with it: "
                                     "the keywords fact_id keeps (without: its own and theirs, its own first)."},
             "accept_loss": {"type": "boolean",
                             "description": "'merge', optional: true merges although a copy says a number, version, "
                                            "host, path or address the kept fact does not, or differs in a negation "
-                                           "(refused without it). Only when the person said to merge anyway, or "
-                                           "the kept fact already says it in other words; the answer lists what "
-                                           "was dropped."},
+                                           "(refused without it). Only when the person said to merge anyway, or the "
+                                           "kept fact already says it in other words; the answer lists what was "
+                                           "dropped."},
             "expect": {"type": "object", "additionalProperties": {"type": "integer"},
-                       "description": "'merge', 'change', 'correct', 'end', 'revert', 'forget' / 'remove', 'update', optional: "
-                                      "{\"<fact_id>\": <version_id>} with the version_id search, list, history or "
-                                      "the last write showed; the write happens only "
-                                      "while each named fact is still at that version (otherwise nothing is written: "
-                                      "changed_since)."},
+                       "description": "'merge'/'change'/'correct'/'end'/'revert'/'forget'/'remove'/'update', optional: "
+                                      "{\"<fact_id>\": <version_id>} with the version_id search, list, history or the "
+                                      "last write showed; the write happens only while each named fact is still at "
+                                      "that version (otherwise nothing is written: changed_since)."},
             "resume": {"type": "boolean",
-                       "description": "'change' / 'revert' with expect, optional: true only when you read the fact as "
-                                      "ended and the person said it holds again. Without it such a write of a fact "
-                                      "that has ended is refused (ended), since another window may have ended it."},
+                       "description": "'change'/'revert' with expect, optional: true only when you read the fact as "
+                                      "ended and the person said it holds again. Without it such a write of an ended "
+                                      "fact is refused (ended), since another window may have ended it."},
             "category": {"type": "string", "enum": list(CATEGORIES),
                          "description": "What the fact is about. A write takes only these; search and list also "
                                         "filter by a category an older release stored."},
             "tags": {"type": "string", "description": "Comma-separated tags."},
-            "trust_delta": {"type": "number", "description": "Trust adjustment for 'update'."},
-            "min_trust": {"type": "number", "description": "Minimum trust filter; for review the other way round: "
-                                                          "facts below it are listed as low trust. Default: the "
+            "trust_delta": {"type": "number", "description": "'update': trust adjustment."},
+            "min_trust": {"type": "number", "description": "Minimum trust filter; for review the other way round: facts "
+                                                          "below it are listed as low trust. Default: the "
                                                           "min_trust_threshold setting (0.3) for search, probe, related, "
                                                           "reason and review; 0 (every fact) for list, export and "
                                                           "contradict."},
-            "limit": {"type": "integer", "description": "Max results (default: 10, at most 100)."},
+            "limit": {"type": "integer", "description": "Max results (default 10, at most 100)."},
         },
         "required": ["action"],
     },
@@ -200,9 +194,9 @@ FACT_STORE_SCHEMA = {
 
 FACT_FEEDBACK_SCHEMA = {
     "name": "fact_feedback",
-    "description": ("Rate a fact after using it. Mark 'helpful' if accurate, 'unhelpful' if outdated. "
-                    "This trains the memory — good facts rise, bad facts sink. 'confirmed': the person said again, "
-                    "or agreed, that it is so (a conclusion of yours becomes confirmed)."),
+    "description": ("Rate a fact after using it: 'helpful' if accurate, 'unhelpful' if outdated. This trains the "
+                    "memory: good facts rise, bad ones sink. 'confirmed': the person said again, or agreed, that it is "
+                    "so (your conclusion becomes confirmed)."),
     "parameters": {
         "type": "object",
         "properties": {"action": {"type": "string", "enum": ["helpful", "unhelpful", "confirmed"]},
@@ -210,8 +204,8 @@ FACT_FEEDBACK_SCHEMA = {
                        "expect": {"type": "object", "additionalProperties": {"type": "integer"},
                                   "description": "Optional {\"<fact_id>\": <version_id>} with the version_id "
                                                  "fact_store search, list or history showed: the rating counts only "
-                                                 "while each named fact is still "
-                                                 "at that version (otherwise nothing is written: changed_since)."}},
+                                                 "while each named fact is still at that version (otherwise nothing "
+                                                 "is written: changed_since)."}},
         "required": ["action", "fact_id"],
     },
 }
@@ -1868,12 +1862,6 @@ class HolographicMemoryProvider(MemoryProvider):
         # the blend. Shared by every store; one synchronous call at recall time, backoff on failure (rerank.py).
         self._rerank = rerank.settings_from(self._config)
         self._rescorer = (rerank.Rescorer(self._rerank, secret_check=_secret_in) if self._rerank else None)
-        # fact_store search: when the words fill the whole limit, up to this many tail slots go to the closest
-        # meaning facts instead, words-first kept (0.55.0). 0 = the reviewed splice, unchanged.
-        try:
-            self._search_meaning_reserve = max(0, min(int(self._config.get("search_meaning_reserve", 0) or 0), 10))
-        except (TypeError, ValueError):
-            self._search_meaning_reserve = 0
         self._recall_check = None  # embeddings.RECALL_CHECK_MARGIN's default check (recall_check.py), made on first use
         if self._rescorer and self._rescorer.unavailable():
             logger.warning("holographic: rerank is on but cannot run (%s); the current order is kept",
@@ -2194,10 +2182,6 @@ class HolographicMemoryProvider(MemoryProvider):
              "a slow local endpoint is the normal case). Capped so embedding_timeout (counted only when "
              "embeddings are on) + rerank_timeout fit the prefetch budget, like README and CHANGELOG say",
              "default": current("rerank_timeout", "3.0")},
-            {"key": "search_meaning_reserve", "description": "fact_store search: when the words fill the whole "
-             "limit, up to this many tail slots go to the store's closest meaning facts instead (words-first "
-             "kept; needs search by meaning on and a floor they reach)",
-             "default": current("search_meaning_reserve", "0")},
         ]
         # The wizard takes the first choice when the default is none of them, and Enter saves it: `recall_history: off`,
         # which YAML reads as the bool False, came back "on". A switch is offered in its own pair of words, another
@@ -4101,18 +4085,22 @@ class HolographicMemoryProvider(MemoryProvider):
 
     def _with_versions(self, items: list) -> list:
         """Each fact found with `version_id`, the version expect takes for it, so a conditional write needs no history
-        call first (0.44.0). Not in recall's injected hints: those are paid on every turn."""
+        call first (0.44.0). Not in recall's injected hints: those are paid on every turn. The text was read before:
+        when another process changed the fact since, its new version is not this text's, and the text goes without one
+        (review of #206) — with that id a write would pass expect over a change the caller never saw."""
         heads = self._store.head_versions([i["fact_id"] for i in items if isinstance(i, dict)
                                            and isinstance(i.get("fact_id"), int) and not isinstance(i["fact_id"], bool)])
         for i in items:
             if isinstance(i, dict) and i.get("fact_id") in heads:
-                i["version_id"] = heads[i["fact_id"]]
+                version_id, text = heads[i["fact_id"]]
+                if text == i.get("content"):
+                    i["version_id"] = version_id
         return items
 
     def _version_of(self, fact_id: int) -> dict:
         """{"version_id": ...} of a fact just written (0.44.0); {} without history."""
         head = self._store.head_versions([fact_id]).get(fact_id)
-        return {} if head is None else {"version_id": head}
+        return {} if head is None else {"version_id": head[0]}
 
     def _entity_query(self, method: str, a: dict) -> str:
         """'probe' / 'related': single-entity retriever queries."""
@@ -4618,24 +4606,15 @@ class HolographicMemoryProvider(MemoryProvider):
                                                    min_score=self._floor(meaning)):
                 fact["match"] = "meaning"
                 results.append(fact)
-        if meaning is not None and full and self._search_meaning_reserve > 0:
-            # search_meaning_reserve (0.55.0): the words fill the whole limit, yet the store's closest meaning
-            # facts deserve their slots — the words' own tail yields, words-first kept. beyond_words cannot serve
-            # here: its bar is the best word fact's cosine + beat, and in a compressed similarity band (every
-            # fact close to every message, the 2026-12-04 measurement) that bar sits above the semantic top, so
-            # nothing ever beats it and the fact asked for stays hidden behind facts that only hold the words.
-            spare = self._retriever.by_meaning(meaning, exclude={f["fact_id"] for f in results},
-                                               category=a.get("category"), min_trust=self._trust_floor(a),
-                                               limit=min(self._search_meaning_reserve, limit),
-                                               margin=embeddings.SEARCH_MARGIN, min_score=self._floor(meaning))
-            if spare:
-                for fact in spare:
-                    fact["match"] = "meaning"
-                results = results[:limit - len(spare)] + spare
         if meaning is not None and words:  # closer in meaning than anything the words found: shown too (0.14.4)
+            # Words that fill the limit leave by_meaning unasked, and a model whose similarities all sit in a narrow band
+            # (e5-large: 0.74-0.85) leaves SEARCH_BEAT_WORDS no room. With the operator's floor as the whole test of
+            # "close" (embedding_floor_admits), closer than the words is enough (PR #249).
+            floor_alone = full and meaning.floor_admits and self._floor(meaning) is not None
             for fact in self._retriever.beyond_words(meaning, a["query"], words, exclude={f["fact_id"] for f in results},
                                                      category=a.get("category"), min_trust=self._trust_floor(a),
-                                                     k=embeddings.SEARCH_TOP_K, beat=embeddings.SEARCH_BEAT_WORDS,
+                                                     k=embeddings.SEARCH_TOP_K,
+                                                     beat=0.0 if floor_alone else embeddings.SEARCH_BEAT_WORDS,
                                                      z_min=embeddings.SEARCH_Z_FLOOR, min_score=self._floor(meaning)):
                 fact["match"] = "meaning"
                 results.append(fact)

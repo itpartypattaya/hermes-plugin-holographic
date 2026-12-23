@@ -17,8 +17,12 @@ The screen reads on after the place a password is kept in. No new setting and no
 
 ### Known limits
 - "The password is stored with KittyCat2019" is stored now: nothing tells it from the name of a manager. A password without
-  a digit, or one shaped like a date or a year, is still not seen after a place.
-- "The PIN is for gate B, 1204" and "The API key was switched to project2026alpha" are refused, though neither is a secret.
+  a digit, or one shaped like a date or a year, is still not seen after a place; nor are four digits after "the password …:"
+  (after a PIN they are), a name with digits in brackets, "(KittyCat2019)", and "id: kotik2019".
+- "The PIN is for gate B, 1204" and "The API key was switched to project2026alpha" are refused, though neither is a secret. So is
+  a number after a label of two words, "The password was reset by Vera, ticket number: INC0045321" ("ticket: …" is stored), and so are
+  "You are now working in Vila Nova", "… at Google" and "You are now married to Vera": only listed places are known, and an
+  order may look the same. Put it as "Vera works in Vila Nova", or store it with origin `said`.
 - A long text about nothing but passwords takes up to twice as long to screen; ordinary prose takes as long as before.
 
 ## 0.59.4 — 2026-12-24

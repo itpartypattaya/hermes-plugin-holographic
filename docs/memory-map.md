@@ -29,8 +29,9 @@ python -m <package>.memory_map --store PATH ...       # the same; needs Hermes c
 - `--store`: the store file — `memory_store.db` of the profile, or a scope's `.db`. One per run.
 - `--hermes-home`: also read the nightly review's files under this directory (see [Dreaming](#dreaming-files)).
   Without it, none are read.
-- `--tz`: the zone of the dates, an IANA name or `+HH:MM` (UTC by default; a Windows Python without the `tzdata`
-  package knows only the offsets).
+- `--tz`: the zone of the dates, an IANA name or `+HH:MM` (the machine's own by default, as the
+  store takes its days without a `timezone` in Hermes's settings; with one set, give it here. A Windows Python without
+  the `tzdata` package knows only the offsets).
 - `--config`: Hermes `config.yaml`, so that "which side search leans on" uses the search settings in force (trust
   floor, decay half-life, reranker) and the `low_trust` mark uses the trust floor in force. Without it the plugin's
   defaults are assumed and `SNAP.ranking.source` says so.

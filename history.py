@@ -328,7 +328,7 @@ class HistoryMixin:
         ts = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
         try:
             return ts.astimezone(self.tz).date().isoformat()
-        except (OSError, OverflowError):  # no local clock holds it (Windows: before 1970; past the year 9999): its UTC day
+        except (OSError, OverflowError):  # no local clock holds it (Windows: before 1970; past the year 9999): its day as written, UTC
             return ts.date().isoformat()
 
     # -- set-up and reconciliation ---------------------------------------------------------------------------------
@@ -388,7 +388,7 @@ class HistoryMixin:
                                  source={"via": "legacy"}, recorded_at=f["ts"])
         drifted = self._conn.execute(
             "SELECT f.fact_id, f.content, f.category, f.tags, COALESCE(f.updated_at, f.created_at) AS ts, f.trust_score, "
-            "v.version_id, v.recorded_on, f.content != v.content AS reworded FROM facts f JOIN fact_versions v "
+            "v.version_id, v.recorded_on, v.valid_from, f.content != v.content AS reworded FROM facts f JOIN fact_versions v "
             "ON v.fact_id = f.fact_id AND v.status = 'current' WHERE f.content != v.content OR f.tags IS NOT v.tags "
             "OR f.category IS NOT v.category").fetchall()
         for f in drifted:
@@ -397,7 +397,7 @@ class HistoryMixin:
                             (f["tags"], f["category"], f["version_id"]))
                 continue
             # an older `update content=`: the old text held until some point before the update
-            bound = max(f["recorded_on"], self._local_day(f["ts"]))
+            bound = self._closing_day(f, self._local_day(f["ts"]))
             self._close_version(f["version_id"], "changed", valid_to=bound, exact=False, trust=f["trust_score"])
             new = self._insert_version(f["fact_id"], f["content"], f["category"], f["tags"], valid_from=None,
                                        source={"via": "legacy"}, recorded_at=f["ts"], supersedes=f["version_id"])
@@ -508,6 +508,13 @@ class HistoryMixin:
                     "closed_at = ?, trust_score = COALESCE(?, trust_score) WHERE version_id = ?",
                     (status, valid_to, 1 if exact else 0, self._now(), trust, version_id))
 
+    @staticmethod
+    def _closing_day(version, day: str) -> str:
+        """The upper bound of a version closed without a date: *day*, but not before the version began or was recorded.
+        Another machine on the store may live a day ahead, and 0.59.2 lived by UTC west of it too: an end before the
+        start left a version no day finds (reviews of 0.59.3)."""
+        return max(day, version["recorded_on"], version["valid_from"] or "")
+
     def _current_version(self, fact_id: int):
         return self._one("SELECT * FROM fact_versions WHERE fact_id = ? AND status = 'current'", (fact_id,))
 
@@ -594,7 +601,7 @@ class HistoryMixin:
         if current["valid_from"]:
             end, exact = current["valid_from"], True
         else:
-            end, exact = change_point["recorded_on"], False
+            end, exact = self._closing_day(prev, change_point["recorded_on"]), False
         if exact and prev["valid_from"] and end <= prev["valid_from"]:  # an upper bound may equal the start
             raise DateRefused(f"the previous version (#{prev['seq']}) started on {prev['valid_from']}: the date would leave "
                              "it no time at all; correct that version's date first, or revert")
@@ -626,7 +633,7 @@ class HistoryMixin:
             if start and cur["valid_from"] and start <= cur["valid_from"]:
                 raise DateRefused(f"valid_from {start} is not after the current version's start ({cur['valid_from']}): the "
                                  "current text never held then. If it was simply wrong, use correct")
-            end, exact = (start, True) if start else (today, False)
+            end, exact = (start, True) if start else (self._closing_day(cur, today), False)
             other = self._one("SELECT fact_id FROM facts WHERE content = ? AND fact_id != ?", (content, fact_id))
             if other is None:  # the text of a copy merged into another fact: that fact says it (0.19.0)
                 other = self._merged_head(content, fact_id)
@@ -730,8 +737,9 @@ class HistoryMixin:
             cur = self._current_version(fact_id)
             if end and cur["valid_from"] and end <= cur["valid_from"]:
                 raise DateRefused(f"valid_to {end} is not after the fact's start ({cur['valid_from']})")
-            self._end(fact, cur, end or today, end is not None)
-            return self._stamped({"fact_id": fact_id, "status": "ended", "valid_to": end or today,
+            last_day = end or self._closing_day(cur, today)
+            self._end(fact, cur, last_day, end is not None)
+            return self._stamped({"fact_id": fact_id, "status": "ended", "valid_to": last_day,
                                   "exact": end is not None})
 
     def _end(self, fact, cur, end: str, exact: bool) -> None:

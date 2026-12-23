@@ -132,7 +132,7 @@ In `config.yaml` under `plugins.hermes-memory-store`:
 | `recall_history` | `on` | A fact recalled before a turn whose text was changed or corrected in the last 90 days ends in `(changed 2026-10-12)` / `(corrected 2026-10-12)`; the old text is never shown. `off`: the lines of 0.31.7 |
 | `feedback_hint` | `off` | `on`: the facts recalled before a turn end with one line asking the model to call `fact_feedback` on a fact that informed its answer (`helpful`; `confirmed` when the person restates it; `unhelpful` when it misled), once per fact per session. The system prompt's own line stands far from where a fact is read; this puts the ask next to the facts. About 55 tokens in each block that has it, counted in `prefetch_max_tokens`. Not shown where a vote is refused (a subagent, a cron job with `cron_writes: false`) or under facts received over the bridge |
 | `absolute_dates` | `on` | A relative day word in a text `fact_store` stores (today, tomorrow, yesterday, сегодня, завтра, вчера, …) gets its day: `tomorrow (2026-11-28)`, listed in the result's `dates_added`; `dates: "keep"` on a call stores the text as written. Automatic extraction is not changed |
-| `compact_tools` | `false` | `true`: short descriptions of `fact_store` and `fact_feedback`, about 2.5 KB of the tool list sent with every request instead of 9.5 KB. For a small context window or a model without a prompt cache. The everyday actions stay described; the agent reads the rest with `fact_store` action `help` (8.2 KB, once, when it needs it), and nothing the tools can do is switched off. Compared on one model only (gpt-6.2-sol, 25 pairs of dialogues): the same facts were stored, see the link. A received store (`bridge_received`) adds its `store` field on top. Takes effect in a new session. See [docs/context-budget.md](docs/context-budget.md#the-tools-themselves-compact_tools) |
+| `compact_tools` | `false` | `true`: short descriptions of `fact_store` and `fact_feedback`, about 2.5 KB of the tool list sent with every request instead of 9.7 KB. For a small context window or a model without a prompt cache. The everyday actions stay described; the agent reads the rest with `fact_store` action `help` (8.8 KB, once, when it needs it), and nothing the tools can do is switched off. Compared on one model only (gpt-6.2-sol, 25 pairs of dialogues): the same facts were stored, see the link. A received store (`bridge_received`) adds its `store` field on top. Takes effect in a new session. See [docs/context-budget.md](docs/context-budget.md#the-tools-themselves-compact_tools) |
 | `cron_writes` | `true` | A cron job's explicit `fact_store` / `fact_feedback` calls may write (nightly memory jobs such as hermes-dreaming's extraction and keywords exist to make them). Automatic writes (auto-extraction, mirroring, recall counts) stay off in cron, subagents and flush contexts; with `embeddings` on, a cron job that may write also makes missing fact vectors; `false` makes cron read-only too |
 | `recall_indicator` | `true` | Report recalled facts to the core's recall indicator ("🧠 Holographic — recalled 2 memories"). On Telegram and other messaging platforms that line arrives as a separate message before the reply; `false` turns it off, recall itself is unchanged. Like every key here it is read when the gateway starts: a change takes effect after a restart |
 | `embeddings` | `off` | `on`: search by meaning through an embeddings API you name (`embedding_url`, `embedding_model`, `embedding_key_env`, …) — ONLINE: fact texts and messages are sent there. See [Search by meaning](#search-by-meaning-optional-online) |
@@ -186,7 +186,9 @@ risk: [docs/two-topics.md](docs/two-topics.md).
   followed, not those a tool read showed, and only until the conversation is compacted, reset or the agent restarts.
 - **add** takes `entities` (who the fact is about; needed for one-word names such as a first name, so later facts
   mentioning it in any form link to it), `keywords` (see [Synonyms](#synonyms-and-other-roots-keywords)) and
-  `valid_from` (the date it started to hold, when the message says). A name in `entities` that cannot be one (a
+  `valid_from` (the date it started to hold, when the message says; a day in the text alone is not read as the start;
+  a deadline or the day of a check is not one either, and the caller has to leave it out).
+  A name in `entities` that cannot be one (a
   path, a URL, `key=value`, a single letter, not a string) is not linked, and the answer of add, update, change and
   correct lists it under `entities_not_linked` by its position in the list (`index`, from 0) with the reason, not
   the name itself (a refused name may be `KEY=secret`); the fact is stored all the same. `entities` given with a new
@@ -400,7 +402,8 @@ months on, a rule the user set and a guess the agent made looked the same.
   confirms the fact (see Confirmations below). In the database the origin is kept with
   the version, in `fact_versions.src_origin` of the current row (`status = 'current'`), not on `facts`. Stored
   times are UTC (`fact_versions.recorded_at`, `facts.created_at` / `updated_at`); for a window in local days use
-  `fact_versions.recorded_on`, the same moment as a date in Hermes's timezone (UTC when none is set).
+  `fact_versions.recorded_on`, the same moment as a date in Hermes's timezone (the machine's own when
+  none is set; UTC for a fact stored by 0.59.2 or older).
 - **Starting trust.** What the person said or confirmed starts 0.1 above `default_trust`, the agent's conclusion 0.1
   below it (within 0 and 1), a fact without an origin at `default_trust` as before; a `change` starts over at its
   new origin's trust, and so does a new text through `correct` or `update` (its origin is the version's unless the

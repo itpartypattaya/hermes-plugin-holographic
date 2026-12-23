@@ -50,3 +50,36 @@ def test_a_task_phrase_finds_its_fact(call):
                 keywords=["закоммить это", "оформи PR"])["fact_id"]
     call("add", content="Отчёты сдаются по пятницам", origin="said")
     assert [r["fact_id"] for r in call("search", query="закоммить")["results"]] == [rule]
+
+
+def test_a_day_in_the_text_alone_is_not_the_start(call):
+    """What the descriptions of valid_from rest on (#267): the store reads no start out of the text, so `as_of` before the
+    day of recording finds the fact as undetermined; with the day in valid_from it is known to hold."""
+    call("add", content="Alice moved to Berlin on 2026-09-01", origin="said")
+    call("add", content="Boris moved to Lisbon on 2026-09-01", origin="said", valid_from="2026-09-01")
+    alice, boris = (call("search", query=q, as_of="2026-09-01") for q in ("Alice Berlin", "Boris Lisbon"))
+    assert [r["content"] for r in alice["undetermined"]] == ["Alice moved to Berlin on 2026-09-01"] and not alice["results"]
+    assert [r["content"] for r in boris["results"]] == ["Boris moved to Lisbon on 2026-09-01"]
+
+
+def test_a_start_the_store_refuses_stores_nothing(call):
+    """Why the descriptions rule out a future day and a month alone: the whole add is refused, not only its date."""
+    for start in ("2999-01-10", "2026-09"):
+        assert "error" in call("add", content="Eve works at Initech", origin="said", valid_from=start), start
+    assert call("list")["facts"] == []
+
+
+@pytest.mark.parametrize("schema, wanted", [
+    (FACT_STORE_SCHEMA, ("Pass it when the message names that exact day", "it is not read from content",
+                         "A month or a year alone is no day", "a future day is refused",
+                         "A deadline, the day of a check or another unrelated date is not a start")),
+    (COMPACT_STORE_SCHEMA, ("YYYY-MM-DD it began, if stated", "not future", "never a deadline or check date")),
+], ids=["full", "compact"])
+def test_valid_from_says_when_to_pass_it_and_what_is_no_start(schema, wanted):
+    """#267: agents left valid_from out when the message named the day the fact began. Both descriptions say to pass it
+    then, and that a deadline or the day of a check is not a start (a wrong start hides the fact from earlier days). Whole
+    statements, not words: "use any deadline in the text" has the words too (review of PR #270)."""
+    said = schema["parameters"]["properties"]["valid_from"]["description"]
+    for part in wanted:
+        assert part in said, part
+    assert "only when the message gives them" in schema["description"]

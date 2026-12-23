@@ -1,14 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.59.3 — 2026-12-24
+
+No new setting and no change of tables or of `screen.py`.
 
 ### Changed
-- **The agent is told when to pass `valid_from`** (#267, reported by magicbluesmoke): when the text names the day the fact
-  began ("moved to Berlin on 2026-09-01"), that day goes in `valid_from` too, and a deadline, the day of a check or another
-  unrelated date is not a start. Without it `as_of` finds the fact before the day it was recorded only as undetermined. Both
-  descriptions of `fact_store` say so, the short one (`compact_tools`) inside its 2,500 bytes. The store still reads no
-  start out of the text: a wrong one would hide the fact from every earlier day. How much more often agents pass it is
-  not measured.
+- **The agent is told when to pass `valid_from`** (#267, reported by magicbluesmoke): when the message names the exact day
+  the fact began, and not for a deadline, the day of a check or another unrelated date. Both descriptions of `fact_store`
+  now say so; the short one (`compact_tools`) is a little shorter than before. Without a start, `as_of` lists the fact as
+  undetermined for the days before it was recorded. The store still reads no start out of the text: a wrong one would hide
+  the fact from every earlier day. How much more often agents pass it is not measured.
+
+### Fixed
+- **Without a `timezone` in Hermes's settings the store's day is the machine's, as Hermes's own is.** It was the UTC day: at
+  UTC+7 today's date was "in the future" from midnight to 07:00, so an add, change, end or `as_of` search with it was refused,
+  and west of UTC a fact stored in the evening was recorded on the next day. With a `timezone` set nothing changes. The day
+  a fact was already recorded on stays as it is.
 
 ## 0.59.2 — 2026-12-23
 

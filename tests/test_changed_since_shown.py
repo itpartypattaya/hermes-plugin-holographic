@@ -299,6 +299,31 @@ def test_a_merge_into_a_fact_the_budget_left_out_is_still_told(open_session):
     assert lines(p.prefetch(OTHER))[0].startswith(f"- #{keep} [#{gone}, shown before, merged into it] ")
 
 
+def test_a_changed_fact_the_budget_leaves_out_of_the_block_is_told_by_its_line(open_session):
+    """The new text is relevant to the message, and its fact line does not fit beside the feedback hint: its change line
+    does without it. Before, each such question brought nothing and the agent kept the old text (Codex on #264)."""
+    from hermes_plugin_holographic import approx_tokens
+    p, other = open_session(feedback_hint=True), open_session("s2")
+    shown(p)
+    newer = "The billing service deploys to the production server with docker"
+    tool(other, "change", fact_id=1, content=newer)
+    p._max_tokens = 70
+    block = p.prefetch(ASK)
+    assert lines(block) == [f"- #1 [changed since it was shown] {newer}"] and approx_tokens(block) <= 70
+    assert p._budget_last["tokens"] == approx_tokens(block)
+    assert p.prefetch(ASK) == ""
+
+
+def test_a_merge_into_a_fact_the_budget_leaves_out_is_told_in_that_very_block(open_session):
+    p, other = open_session(feedback_hint=True, prefetch_repeat_turns=0), open_session("s2")
+    gone, = shown(p)
+    keep = p._store.add_fact("The billing service deploys to staging by systemd units")
+    tool(other, "merge", fact_id=keep, **{"from": [gone], "accept_loss": True})
+    p._max_tokens = 70
+    assert lines(p.prefetch(ASK)) == [
+        f"- #{keep} [#{gone}, shown before, merged into it] The billing service deploys to staging by systemd units"]
+
+
 def test_a_bulk_change_is_told_five_at_a_time_and_whole(open_session):
     p, other = open_session(), open_session("s2")
     for n in range(8):

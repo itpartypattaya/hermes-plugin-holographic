@@ -2951,7 +2951,14 @@ class HolographicMemoryProvider(MemoryProvider):
                 lines = [f"- #{f['fact_id']} [{f.get('trust_score', 0):.1f}] {_one_line(f.get('content', ''), self._line_chars)}"
                          + (" (by meaning)" if f["fact_id"] in by_meaning else "") + tails[f["fact_id"]] for f in fresh]
                 if self._max_tokens:  # a refresh carries no attempt line: no room is kept for one
+                    chosen = len(fresh)
                     fresh, lines = self._budgeted(key, fresh, lines, taken)
+                    if len(fresh) < chosen:  # one left out may be the new text of a shown fact: its line, which goes
+                        # without the hint and the attempt, may still fit (Codex on #264)
+                        kept = {f["fact_id"] for f in fresh}
+                        changes = [c for c in changes if c[0] or c[2]["fact_id"] in kept]
+                        changes += self._told_changes(key, fresh, room - sum(1 for c in changes if c[0]),
+                                                      {i for c in changes for i in c[1]}, self._budget_last["tokens"])[0]
             refresh = self._refresh_only(key, fresh)  # read before _remember moves the injection turns
             # receipts that name a block the model no longer reads, read before _remember moves the injection turns:
             # one from before the last compaction, or one a view of the context taken since no longer shows (review of
@@ -3078,20 +3085,22 @@ class HolographicMemoryProvider(MemoryProvider):
                     how = f"{'was wrong, corrected' if held == {'corrected'} else 'changed'} since it was shown"
                 yield f"- #{fact_id} [{how}] {text_of(row)}", {fact_id: now}, row
 
-    def _told_changes(self, key: str, fresh: list[dict], room: int) -> tuple[list[tuple], int]:
+    def _told_changes(self, key: str, fresh: list[dict], room: int, told=frozenset(),
+                      used: int = 0) -> tuple[list[tuple], int]:
         """The changes that go into this block, at most *room* lines, and the tokens they take of prefetch_max_tokens:
-        before the facts, since the agent still goes by the old text. One that does not fit waits for a later message."""
-        changes, taken = [], 0
+        before the facts, since the agent still goes by the old text. One that does not fit waits for a later message.
+        *told*: facts whose change is in the block already, and *used*, the tokens the block takes so far."""
+        changes, taken, used = [], 0, used or self._block_tokens(facts=False)
         for change in self._changes(key, {f["fact_id"] for f in fresh}):
             cost = approx_tokens("\n" + change[0]) if change[0] else 0
-            if cost and (not room or self._max_tokens
-                         and self._block_tokens(facts=False) + taken + cost > self._max_tokens):
+            if told & change[1].keys() or cost and (not room or self._max_tokens
+                                                    and used + taken + cost > self._max_tokens):
                 continue
             changes.append(change)
             taken += cost
             room -= bool(cost)
-        if not fresh and self._max_tokens and taken:
-            self._budget_last["tokens"] = self._block_tokens(facts=False) + taken
+        if self._max_tokens and taken:  # with facts to come, _within_budget counts anew
+            self._budget_last["tokens"] = used + taken
         return changes, taken
 
     def _settle_changes(self, key: str, changes: list[tuple], emitted: set[int], turn: int) -> list[str]:

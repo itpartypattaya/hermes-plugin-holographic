@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.59.0 — 2026-12-23
+
+The agent hears when a fact it was shown has changed. One new setting, `embedding_long_messages`, off by default. No change
+of tables or of what goes over the network; `screen.py` is unchanged: hermes-dreaming's copy stays valid.
+
+### Added
+- **The agent hears that a fact it was shown has changed.** A fact recalled earlier in the session and since changed,
+  corrected, ended, merged or deleted by somebody else (another chat, a nightly job, the bridge) kept its old text in the
+  conversation, and the agent went on with it. The next message now brings one line per such fact, with its present text
+  (none for a deleted one), also when no stored fact is relevant to that message. Once per change, at most five a
+  message, inside `prefetch_max_tokens`; the new text passes the same screen, trust floor and cut as any recalled fact,
+  and a received fact is told to its owner only. What the agent changed itself in this session is not told, nor what was
+  shown before a compaction. No setting: with nothing changed the recall block is byte for byte what it was. Under
+  1 ms per message with 40 facts shown. After holographic-memory 0.20.0.
+- **`embedding_long_messages`: a question inside a long message**, off by default. With search by meaning on, a message
+  over 500 characters is compared sentence by sentence in one request, and up to three facts that stand out for a sentence
+  replace the usual list; rerank is not asked. On made-up facts and questions the fact of a question buried in a long text
+  was found in 48 of 100 messages instead of 4 (`gemini-embedding-2`, 42 facts) and in 38 instead of 4 (199 facts), with
+  0.08 and 0.27 stray facts a message; with `text-embedding-3-small` in 69 instead of 4, but with 0.41 and 1.65 stray
+  facts, which is why it is off by default. On, up to 4,000 characters of a long message go to the embeddings endpoint
+  instead of 2,000; a secret anywhere in the message keeps all of it off the network. Off, nothing changes in what is sent
+  or recalled. In the Desktop settings too.
+
 ## 0.58.1 — 2026-12-23
 
 No change of behaviour: the secret screen gives the same answers as 0.58.0's, faster.

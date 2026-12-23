@@ -85,6 +85,12 @@ CONFIG_SCHEMA = ProviderConfigSchema(
             description="Maximum facts recalled by meaning alone before a reply. At 0, meaning can still affect ranking.",
         ),
         ProviderField(
+            "embedding_long_messages", "Search long messages sentence by sentence", kind=KIND_SELECT, default="off",
+            options=_ON_OFF, group=_ADVANCED,
+            description="A message over 500 characters is compared by meaning sentence by sentence before a reply; up to "
+                        "4000 characters of it are sent. Up to three facts replace the usual list.",
+        ),
+        ProviderField(
             "embedding_weight", "Weight of semantic similarity", kind=KIND_NUMBER, default="0.3", group=_ADVANCED,
             description="0–0.8. Controls how much semantic similarity contributes to ranking.",
         ),

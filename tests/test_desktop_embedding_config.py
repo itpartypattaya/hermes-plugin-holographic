@@ -43,6 +43,7 @@ def test_desktop_schema_matches_runtime_and_cli_defaults(_isolated_hermes_home):
         "embedding_min_score": "" if defaults.min_score is None else str(defaults.min_score),
         "embedding_floor_admits": "on" if defaults.floor_admits else "off",
         "embedding_prefetch_facts": str(defaults.recall_facts),
+        "embedding_long_messages": "on" if defaults.long_messages else "off",
         "embedding_weight": str(defaults.weight),
         "embedding_space": defaults.space,
         "embedding_catch_up_seconds": "" if defaults.catch_up is None else str(defaults.catch_up),

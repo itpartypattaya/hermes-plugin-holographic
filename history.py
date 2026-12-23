@@ -470,6 +470,11 @@ class HistoryMixin:
         return [r[0] for r in self._conn.execute(
             "SELECT from_fact_id FROM fact_merges WHERE into_fact_id = ? ORDER BY from_fact_id", (keep,))]
 
+    def merged_copies(self, fact_id: int) -> dict[int, int | None]:
+        """{fact_id: version_id} of the facts merged into *fact_id*: a forget erases them with it."""
+        return {c: int(head["version_id"]) if (head := self._head_version(c)) is not None else None
+                for c in self._merge_group(fact_id)}
+
     def merge_target(self, fact_id: int):
         """The fact_merges row of a copy (sqlite3.Row with into_fact_id, into_version_id, merged_at), or None."""
         if not self._merges_ready():

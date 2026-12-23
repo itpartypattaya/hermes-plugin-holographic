@@ -83,7 +83,9 @@ FACT_STORE_SCHEMA = {
         "• probe {entity} — every fact about a person or thing · reason {entities} — facts that involve ALL of "
         "them.\n"
         "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence; the result lists "
-        "similar facts, possible conflicts and past versions. Keep a condition the person stated with a preference "
+        "similar facts, possible conflicts and past versions. The text says what is true now, not how it changed ('drinks "
+        "tea', not 'drinks tea, no longer coffee'): the store keeps the history; a ban, or an end people still ask about, "
+        "is itself the fact. Keep a condition the person stated with a preference "
         "('prefers X as long as Y'); when they report a change that may affect a stored preference, check whether it "
         "still holds.\n"
         "• When a stored fact stops being true, say how; the history is kept:\n"
@@ -154,7 +156,9 @@ FACT_STORE_SCHEMA = {
                                         "use to ask for this fact that are NOT in its text: synonyms, words of another "
                                         "root, broader terms, and the same in the other languages the user writes in "
                                         "('Mom's birthday is May 3' -> birth date, anniversary, день рождения, "
-                                        "cumpleaños). Only for finding the fact; never shown as part of it. At most "
+                                        "cumpleaños). Among them 2-3 short phrases for the tasks the fact will be needed "
+                                        "in, as the person would say them ('commit this' for a rule about commit "
+                                        "messages). Only for finding the fact; never shown as part of it. At most "
                                         "12, up to 40 characters each; the result lists those kept. 'update'/'correct' "
                                         "replace the fact's keywords; 'change' drops the old text's keywords unless "
                                         "given again (the result names those dropped)."},
@@ -222,8 +226,8 @@ COMPACT_STORE_SCHEMA = {
         "history, list, review, reason, entities, alias, rename, stats, …) call {action: 'help'} first.\n"
         "• search {query} — by words; nothing fits? try a synonym or a translation · probe {entity} — all about a person "
         "or thing\n"
-        "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence; keep a condition the "
-        "person stated ('X as long as Y')\n"
+        "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence: what is true now, not "
+        "how it changed; keep a stated condition ('X as long as Y')\n"
         "• change {fact_id, content, origin, valid_from?, keywords?} — it changed (resend keywords to keep them) · end "
         "{fact_id, valid_to?} — no longer true · correct {fact_id, content} — it was wrong\n"
         "• forget {fact_id} — the user asks to forget it: deleted for good, history too\n"
@@ -236,7 +240,7 @@ COMPACT_STORE_SCHEMA = {
             "content": _SHORT_TEXT, "query": _SHORT_TEXT, "entity": _SHORT_TEXT, "fact_id": _SHORT_ID,
             "entities": {**_SHORT_TEXTS, "description": "Who or what it is about; needed for one-word names."},
             "keywords": {**_SHORT_TEXTS, "description": "3-8 words someone might ask with that are NOT in the text: "
-                                                        "synonyms, the user's other languages. Never shown."},
+                                                        "synonyms, other languages, the task it is for."},
             "origin": {**_SHORT_TEXT, "enum": ["said", "confirmed", "inferred"],
                        "description": "said: the person said it; confirmed: your conclusion, they agreed; inferred: "
                                       "yours alone. Pass it whenever you know."},
@@ -949,6 +953,30 @@ _RE_MATERIAL = re.compile(
     r'|(?:перефразу|переформулю|відредагу|доопрацю|підсуму|вичита)(?:й|йте))(?![^\W\d_])(?:[^:.!?\n]|\.(?=\S)){0,60}:(?=\s|$)',
     re.IGNORECASE)
 
+# Text handed over to work on — a customer's letter to translate, a quote — is somebody else's: "I prefer green tea" in it is
+# not the person's preference (review 2026-12-23). Fenced code and quoted lines, and all that follows a line that ends with a
+# colon and begins with a request to work on a text ("Translate this email:", _RE_MATERIAL) or says that somebody wrote it
+# ("The customer wrote:"). "Short answer:" hands nothing over. Code inside a sentence stays: "I prefer `uv` over pip" is theirs.
+_RE_FENCE = re.compile(r"^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)", re.S | re.M)
+_RE_QUOTED_LINE = re.compile(r"^[ \t]*>.*$", re.M)
+_RE_HANDED_OVER = re.compile(
+    r"(?:please\s+|can you\s+|could you\s+)?(?:translate|rewrite|rephrase|summari[sz]e|proofread|shorten|classify|analy[sz]e|"
+    r"improve|(?:fix|edit|correct|answer|reply\s+to|respond\s+to)\s+(?:this|the|that))\b"
+    r"|.{0,80}\b(?:wrote|writes|пишет|написал\w?|прислал\w?)\s*[:：]$", re.I)
+
+
+def _without_handed_over(text: str) -> str:
+    """*text* without what the person quoted or handed over."""
+    kept = []
+    for line in _RE_QUOTED_LINE.sub("", _RE_FENCE.sub("", text)).splitlines(keepends=True):
+        said = line.strip()
+        # a line at a time, its end first: a pasted log of 200 KB in one line took half a minute
+        if said.endswith((":", "：")) and len(said) <= 200 and (_RE_HANDED_OVER.match(said) or _RE_MATERIAL.match(said)):
+            break
+        kept.append(line)
+    return "".join(kept)
+
+
 _EXTRACT_CATEGORIES = (
     # "want"/"need" are deliberately NOT here: they state a one-off intent ("I want to ask you about the
     # date", "I need the 2023 production"), and a user who pastes a model's English draft to translate it
@@ -1398,6 +1426,8 @@ def _results(items: list, key: str = "results") -> str:
     return _dumps({key: items, "count": len(items)})
 
 
+# What a fact's row holds for the search and the ranking, not for the agent (_shown)
+_INTERNAL = frozenset(("retrieval_count", "helpful_count", "unhelpful_count", "fts_rank", "created_at"))
 _MAX_LIMIT = 100
 _CONFIG_RESET = threading.Lock()  # held while a form is saved: clearing a field reads config.yaml and writes it whole
 # Agent contexts that may write (contract: skip writes for subagent / cron / flush contexts).
@@ -2246,8 +2276,9 @@ class HolographicMemoryProvider(MemoryProvider):
             {"key": "embedding_model", "description": "Embedding model; changing it makes every fact's vector again",
              "default": current("embedding_model", "text-embedding-3-small")},
             {"key": "embedding_key_env", "description": "Name of the environment variable (e.g. in ~/.hermes/.env) "
-             "that holds the API key; the key itself is never written to config",
-             "default": current("embedding_key_env", "OPENAI_API_KEY")},
+             "that holds the API key; the key itself is never written to config. Blank: OPENAI_API_KEY for OpenAI's own "
+             "address, no key for any other",
+             "default": current("embedding_key_env", "")},
             {"key": "embedding_prefetch_facts", "description": "Facts recalled before a turn on meaning alone, when "
              "they stand far out (0 = meaning only reorders facts that share words, and fact_store search uses it)",
              "default": current("embedding_prefetch_facts", "1"), "choices": ["0", "1", "2", "3"]},
@@ -4230,10 +4261,37 @@ class HolographicMemoryProvider(MemoryProvider):
         head = self._store.head_versions([fact_id]).get(fact_id)
         return {} if head is None else {"version_id": head[0]}
 
+    def _with_origins(self, facts: list[dict]) -> list[dict]:
+        """Who stands behind each fact, and how often the person confirmed it (0.15.0)."""
+        origins = self._store.origins([f["fact_id"] for f in facts])
+        for fact in facts:
+            info = origins.get(fact["fact_id"]) or {}
+            if info.get("origin"):
+                fact["origin"] = info["origin"]
+            if info.get("confirmations"):
+                fact["confirmations"] = info["confirmations"]
+        return facts
+
+    def _shown(self, facts: list[dict]) -> list[dict]:
+        """The rows of a reading action without what only the search and the ranking use (_INTERNAL): every row enters
+        the conversation's context. The keywords stay ("tags"), as update replaces them and change drops them; so does
+        one date, the day the fact was last written, in the store's timezone (2026-12-23)."""
+        rows = []
+        for fact in facts:
+            row = {k: v for k, v in fact.items() if k not in _INTERNAL and not (k == "tags" and not v)}
+            if row.get("updated_at"):
+                row["updated_at"] = self._store._local_day(row["updated_at"])
+            rows.append(row)
+        return rows
+
+    def _read(self, facts: list[dict]) -> str:
+        """The answer of probe, related and reason."""
+        return _results(self._shown(self._counted(self._with_versions(self._with_origins(facts)))))
+
     def _entity_query(self, method: str, a: dict) -> str:
         """'probe' / 'related': single-entity retriever queries."""
-        return _results(self._counted(self._with_versions(getattr(self._retriever, method)(
-            a["entity"], category=a.get("category"), limit=_limit(a), min_trust=self._trust_floor(a)))))
+        return self._read(getattr(self._retriever, method)(
+            a["entity"], category=a.get("category"), limit=_limit(a), min_trust=self._trust_floor(a)))
 
     def _trust_floor(self, a: dict) -> float:
         return float(a.get("min_trust", self._min_trust))
@@ -4578,6 +4636,15 @@ class HolographicMemoryProvider(MemoryProvider):
 
         def run(fact_id):
             with self._store.expecting(expect):
+                # A forget erases what was merged into the fact too. Merging leaves the fact's version as it was, so a
+                # condition on it alone let another session's merge add texts the person never saw (review 2026-12-23).
+                unseen = {c: v for c, v in self._store.merged_copies(fact_id).items() if c not in expect} if expect else {}
+                if unseen:
+                    return tool_error(
+                        f"Not forgotten: {', '.join(f'#{c}' for c in unseen)} was merged into #{fact_id} and would be "
+                        "deleted with it. Show the person those texts too (history); if they want them all gone, repeat "
+                        f"the call with {json.dumps({str(c): v for c, v in unseen.items()})} added to 'expect'. Nothing "
+                        "was changed.")
                 result = self._store.forget_fact(fact_id)
             if expect and result.get("scrub") == "pending":
                 # The file rewrite cannot run inside the transaction expect holds (scrub() skips while one is open):
@@ -4728,7 +4795,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 found["note"] = (f"Nothing is known to have held on {day}"
                                  + ("; see 'undetermined' for what may have." if found["undetermined"] else "."))
             found["count"] = len(found["results"])
-            return _dumps(found)
+            return _dumps({**found, "results": self._shown(found["results"]),
+                           "undetermined": self._shown(found["undetermined"])})
         limit, meaning = _limit(a), self._meaning_of(a["query"], before_turn=False)
         results = self._retriever.search(a["query"], category=a.get("category"), min_trust=self._trust_floor(a),
                                          limit=limit, meaning=meaning)
@@ -4792,18 +4860,12 @@ class HolographicMemoryProvider(MemoryProvider):
         if meaning is not None and logger.isEnabledFor(logging.DEBUG):  # stage trace: ids only, no fact text
             traced = [f["fact_id"] for f in results if f.get("match") == "meaning"]
             logger.debug("holographic: embed: meaning search returned %d fact(s): %s", len(traced), _trace_ids(traced))
-        origins = self._store.origins([f["fact_id"] for f in results])  # who stands behind each (0.15.0)
-        for fact in results:
-            info = origins.get(fact["fact_id"]) or {}
-            if info.get("origin"):
-                fact["origin"] = info["origin"]
-            if info.get("confirmations"):
-                fact["confirmations"] = info["confirmations"]
+        for fact in self._with_origins(results):
             if a.get("explain") is True:  # why each fact was found (0.32.0)
                 fact["why"] = self._explained(a["query"], fact)
             if self._experience and self._experience_trace:
                 fact["_why_text"] = self._why(a["query"], fact) if fact.get("match") != "meaning" else "meaning"
-        response = json.loads(_results(self._counted(self._with_versions(results))))
+        response = json.loads(_results(self._shown(self._counted(self._with_versions(results)))))
         attempt = self._record_experience("search", results)
         if attempt:
             response["memory_attempt"] = attempt
@@ -4865,7 +4927,7 @@ class HolographicMemoryProvider(MemoryProvider):
         sources = self._store.current_sources([f["fact_id"] for f in facts])
         for f in facts:
             f["source"] = sources.get(f["fact_id"]) or "unknown"
-        return _results(self._with_versions(facts), key="facts")
+        return _results(self._shown(self._with_versions(facts)), key="facts")
 
     def _no_as_of(self, a: dict, run) -> str:
         if a.get("as_of"):
@@ -4913,7 +4975,8 @@ class HolographicMemoryProvider(MemoryProvider):
         facts = [{"fact_id": r["fact_id"], "content": r["content"]} for r in rows]
         return _dumps({"facts": facts, "count": len(facts),
                            "hint": "Give each 3-8 keywords with update {fact_id, keywords}: synonyms, other roots and "
-                                   "translations someone might ask with."} if facts else {"facts": [], "count": 0})
+                                   "translations someone might ask with, and 2-3 short phrases for the tasks it is "
+                                   "needed in."} if facts else {"facts": [], "count": 0})
 
     def _feedback(self, a: dict) -> str:
         if a["action"] not in ("helpful", "unhelpful", "confirmed"):
@@ -5029,8 +5092,8 @@ class HolographicMemoryProvider(MemoryProvider):
             "search": lambda self, a: self._search(a),
             "probe": lambda self, a: self._no_as_of(a, lambda: self._entity_query("probe", a)),
             "related": lambda self, a: self._no_as_of(a, lambda: self._entity_query("related", a)),
-            "reason": lambda self, a: self._no_as_of(a, lambda: _results(self._counted(self._with_versions(
-                self._retriever.reason(self._entities(a), category=a.get("category"), limit=_limit(a), min_trust=self._trust_floor(a)))))
+            "reason": lambda self, a: self._no_as_of(a, lambda: self._read(
+                self._retriever.reason(self._entities(a), category=a.get("category"), limit=_limit(a), min_trust=self._trust_floor(a)))
                 if a.get("entities") else tool_error("reason requires 'entities' list")),
             "contradict": lambda self, a: _results(self._retriever.contradict(
                 category=a.get("category"), limit=_limit(a), min_trust=float(a.get("min_trust", 0.0)))),
@@ -5126,6 +5189,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 if line_end < 0 or not content[material.end():line_end].strip():
                     continue  # the text runs to the end, or starts on the next line: all of it
                 content = content[line_end:]
+            content = _without_handed_over(content)
             for sentence in (m.group(0).strip() for m in _RE_SENTENCE.finditer(content)):
                 # read with one space and composed (macOS writes «й» and Hangul in parts); stored as written
                 said = _RE_SPACE_RUN.sub(" ", unicodedata.normalize("NFC", sentence))
@@ -5137,14 +5201,19 @@ class HolographicMemoryProvider(MemoryProvider):
                         text = f"{name}: {sentence}" if name else sentence
                         try:
                             # the bare sentence too: a fact stored or forgotten before names went in (0.39.1)
-                            if any(store.forgotten_match(said) or store.past_version(
-                                    said, statuses=("changed", "ended", "corrected"))
-                                    or store.merged_match(said)  # a merged copy's text: the keep says it
-                                    for said in dict.fromkeys((text, sentence))):
+                            def was(said):  # a past version, or a merged copy's text: the keep says it
+                                return store.past_version(said, statuses=("changed", "ended", "corrected")) \
+                                    or store.merged_match(said)
+
+                            if any(store.forgotten_match(said) or was(said) for said in dict.fromkeys((text, sentence))):
                                 break
                             if retriever is not None and retriever.near_duplicate(text) is not None:
                                 break
-                            with store.unless_forgotten(text, sentence):  # forgotten since the check above
+                            # asked again in the insert's transaction: a fact another process forgets, ends or merges
+                            # after the check above came back as a new one, beside its own history (review 2026-12-23)
+                            with store.unless_forgotten(text, sentence):
+                                if any(map(was, dict.fromkeys((text, sentence)))):
+                                    break
                                 if store.add_fact_status(text, category=category, trust=extract_trust, source=source)[1]:
                                     extracted += 1
                         except ForgottenText:

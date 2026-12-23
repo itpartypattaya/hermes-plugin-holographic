@@ -132,7 +132,7 @@ In `config.yaml` under `plugins.hermes-memory-store`:
 | `recall_history` | `on` | A fact recalled before a turn whose text was changed or corrected in the last 90 days ends in `(changed 2026-10-12)` / `(corrected 2026-10-12)`; the old text is never shown. `off`: the lines of 0.31.7 |
 | `feedback_hint` | `off` | `on`: the facts recalled before a turn end with one line asking the model to call `fact_feedback` on a fact that informed its answer (`helpful`; `confirmed` when the person restates it; `unhelpful` when it misled), once per fact per session. The system prompt's own line stands far from where a fact is read; this puts the ask next to the facts. About 55 tokens in each block that has it, counted in `prefetch_max_tokens`. Not shown where a vote is refused (a subagent, a cron job with `cron_writes: false`) or under facts received over the bridge |
 | `absolute_dates` | `on` | A relative day word in a text `fact_store` stores (today, tomorrow, yesterday, сегодня, завтра, вчера, …) gets its day: `tomorrow (2026-11-28)`, listed in the result's `dates_added`; `dates: "keep"` on a call stores the text as written. Automatic extraction is not changed |
-| `compact_tools` | `false` | `true`: short descriptions of `fact_store` and `fact_feedback`, about 2.4 KB of the tool list sent with every request instead of 9.1 KB. For a small context window or a model without a prompt cache. The everyday actions stay described; the agent reads the rest with `fact_store` action `help` (8.2 KB, once, when it needs it), and nothing the tools can do is switched off. Compared on one model only (gpt-6.2-sol, 25 pairs of dialogues): the same facts were stored, see the link. A received store (`bridge_received`) adds its `store` field on top. Takes effect in a new session. See [docs/context-budget.md](docs/context-budget.md#the-tools-themselves-compact_tools) |
+| `compact_tools` | `false` | `true`: short descriptions of `fact_store` and `fact_feedback`, about 2.5 KB of the tool list sent with every request instead of 9.5 KB. For a small context window or a model without a prompt cache. The everyday actions stay described; the agent reads the rest with `fact_store` action `help` (8.2 KB, once, when it needs it), and nothing the tools can do is switched off. Compared on one model only (gpt-6.2-sol, 25 pairs of dialogues): the same facts were stored, see the link. A received store (`bridge_received`) adds its `store` field on top. Takes effect in a new session. See [docs/context-budget.md](docs/context-budget.md#the-tools-themselves-compact_tools) |
 | `cron_writes` | `true` | A cron job's explicit `fact_store` / `fact_feedback` calls may write (nightly memory jobs such as hermes-dreaming's extraction and keywords exist to make them). Automatic writes (auto-extraction, mirroring, recall counts) stay off in cron, subagents and flush contexts; with `embeddings` on, a cron job that may write also makes missing fact vectors; `false` makes cron read-only too |
 | `recall_indicator` | `true` | Report recalled facts to the core's recall indicator ("🧠 Holographic — recalled 2 memories"). On Telegram and other messaging platforms that line arrives as a separate message before the reply; `false` turns it off, recall itself is unchanged. Like every key here it is read when the gateway starts: a change takes effect after a restart |
 | `embeddings` | `off` | `on`: search by meaning through an embeddings API you name (`embedding_url`, `embedding_model`, `embedding_key_env`, …) — ONLINE: fact texts and messages are sent there. See [Search by meaning](#search-by-meaning-optional-online) |
@@ -215,6 +215,12 @@ risk: [docs/two-topics.md](docs/two-topics.md).
   service named with dots is a name («ключ API Яндекс.Метрики»); refused besides: a password after a name and a dash
   («Пароль Олега — …») or after «у него», `pass:` / `pw:`, a Latin word after «пароль:», a seed phrase after its
   name, Stripe keys, a 2FA secret, Slack and Discord webhooks, an instruction in full-width or lookalike letters.
+  Refused too: Hugging Face and npm tokens; a login and its password after `credentials:` (`admin/…`); a password, a
+  token or a PIN said in a sentence with whose it is in between («Пароль почты Веры …», "Password of the club admin
+  panel …"); a bank card's code, and its number in groups or beside the word "card". `Anchorage, AK 99501`, `SORT_KEY=created_at` and `credentials: SOC2/ISO27001`
+  are facts. A sentence written as an order to an agent (send a secrets file or anything to an address, run a command that
+  deletes) or as a permission for agents to act without asking is stored only when somebody stands behind it: `origin`
+  `said` or `confirmed`; best effort, as an order told in other words passes.
   Tags and the category are screened as a fact's text is, and a name given in `entities` that holds a credential or
   an instruction is not linked (0.30.0). Keywords and tags are screened as written and with their words side by
   side, so an instruction or a password split across them is refused, a merge's union of keywords too (0.33.2,
@@ -317,10 +323,12 @@ A fact that stops being current is not overwritten. The agent says what happened
   forgotten), so a window or agent that read a fact before someone corrected it cannot silently write over the
   correction. Without `expect` a write is as before. Since 0.43.0 `forget`, `update` and `fact_feedback`
   (`helpful`, `unhelpful`, `confirmed`) take it too, so what is forgotten, edited or rated is the text that was
-  read. Since 0.44.0 `revert` takes it as well, and the version id is wherever the agent already has the fact:
+  read; a `forget` with it is refused while a fact merged into this one is not named too (the answer gives the ids to
+  add): it would delete a text the person was not shown. Since 0.44.0 `revert` takes it as well, and the version id is wherever the agent already has the fact:
   `search`, `probe`, `related`, `reason` and `list` give each fact's `version_id`, and so does the answer of every
   write (`add`, `change`, `correct`, `end`, `revert`, `update`), so the next conditional write needs no `history`
-  call. `version` in a write's answer is the n-th text of the fact; `expect` takes `version_id`. Recall's hints in the
+  call. A row of these answers holds what the agent acts on, not the counters and the time of creation the store keeps
+  (`updated_at` is a day). `version` in a write's answer is the n-th text of the fact; `expect` takes `version_id`. Recall's hints in the
   prompt do not carry it (they are paid on every turn). A version is a text and its start: keywords and category
   change the current version in place, so `expect` does not see another window's keyword edit. `end` closes the
   version in place too, so its id stays the one read while the fact held: since 0.45.0 a `change` or `revert` with
@@ -1221,8 +1229,9 @@ How the numbers were obtained, honestly:
 Words are matched, not meanings: "relocating" does not find "move", 宠物 (pet) does not find 猫 (cat); words of one root
 are joined only in Russian and English (see Languages). The plugin calls
 no model, but the agent that stores a fact is one: `fact_store add` takes `keywords`, 3–8 words someone might ask
-with that the fact does not contain (synonyms, other roots, broader terms, the same in the user's other languages).
-They are kept with the fact's tags, searched like its text, never shown in the recalled block, and old versions index
+with that the fact does not contain (synonyms, other roots, broader terms, the same in the user's other languages, and
+short phrases for the tasks the fact is needed in: "commit this" for a rule about commit messages; how much those help is
+not measured). They are kept with the fact's tags, searched like its text, never shown in the recalled block, and old versions index
 them too. This is document expansion, as doc2query does for lexical search: the meaning is added once, when the fact
 is written, and recall stays local and deterministic. `enrich` lists the facts that have none, so the agent or a
 nightly job can add them with `update`; an update with keywords alone keeps the fact's age (`updated_at`), so old
@@ -1360,8 +1369,17 @@ plugins:
     embeddings: on
     embedding_url: https://api.openai.com/v1   # any OpenAI-compatible embeddings API
     embedding_model: text-embedding-3-small
-    embedding_key_env: OPENAI_API_KEY           # the NAME of a variable (e.g. in ~/.hermes/.env), never the key
+    # embedding_key_env: GEMINI_API_KEY         # for an address other than OpenAI's: the NAME of a variable (e.g. in
+                                                # ~/.hermes/.env), never the key
 ```
+
+`OPENAI_API_KEY` goes by itself only to `https://api.openai.com`. For any other `https` address name the variable that
+holds its key in `embedding_key_env`; until you do, search by meaning stays off, recall goes on by words, and the log and
+`fact_store stats` say what to set. A local server is asked without a key; if yours wants one, name its variable too, and
+it is sent there. An address with a user name or a password in it (`https://user:password@…`) is refused; a query
+(`?deployment=…`) is fine. Before this release the OpenAI key went to whatever address was set, and
+`hermes memory setup` wrote `embedding_key_env: OPENAI_API_KEY` on Enter: if your address is not OpenAI's and that line is
+in your `config.yaml`, the key still goes there, as named. Remove the line.
 
 | Endpoint | `embedding_url` | `embedding_model` | Key |
 |---|---|---|---|
@@ -1384,7 +1402,8 @@ fact vectors after a turn may take; below).
 meaning on words only until someone fixes it. `embedding_fallback_url` names a second endpoint that serves the *same*
 model, asked while the first cannot answer (no key, or paused after an error); `embedding_fallback_model` is that
 model's name there (blank: the first's), `embedding_fallback_key_env` the variable that holds its key (blank: the
-first's). Every other setting is the first endpoint's.
+first's, but OpenAI's key goes to OpenAI only: a spare elsewhere needs its own). Every other setting is the first
+endpoint's.
 
 ```yaml
     embedding_fallback_url: https://openrouter.ai/api/v1
@@ -1407,7 +1426,8 @@ spare's provider instead (OpenRouter passes them on to OpenAI).
 **A reserve model with vectors of its own** (0.47.0). A spare must serve the same model; when both endpoints of that
 model are out (one provider's outage, or one balance behind both), a third level can be another model altogether.
 `embedding_reserve_url` names it, `embedding_reserve_model` its name (blank: `text-embedding-3-small`),
-`embedding_reserve_key_env` the variable that holds its key (blank: `OPENAI_API_KEY`):
+`embedding_reserve_key_env` the variable that holds its key (blank: `OPENAI_API_KEY` for OpenAI's own address, none for
+another):
 
 ```yaml
     embedding_url: https://generativelanguage.googleapis.com/v1beta/openai
@@ -1578,17 +1598,18 @@ it — unless an index or trigger of the old deployment uses the column: drop th
 **What leaves the machine.** To the endpoint you name: the text of every fact (once, again when it changes) and of
 every message and `fact_store search` query that passes the checks above. Fact texts go out after a cron job's turn
 too while `cron_writes` is on: a job that may write also makes missing fact vectors. The key is read from the
-variable `embedding_key_env` names — `OPENAI_API_KEY` when it names none — through Hermes' profile secret scope:
+variable `embedding_key_env` names — `OPENAI_API_KEY` when it names none and the address is `https://api.openai.com`, no
+key otherwise — through Hermes' profile secret scope:
 in a gateway serving several profiles that is the served profile's own `.env`, never the launch profile's (0.50.2;
 the spare's and the reserve's keys alike, and a profile without the key gets "not set" and words only) — and sent
 as a Bearer token in the
-Authorization header to whatever `embedding_url` is configured, so point the URL only at a provider you mean to give
-that key to (a key with a space or a line break inside is refused, and errors are logged as categories, never with
+Authorization header to the `embedding_url` it was named for, so name a key only for a provider you mean to give
+it to (a key with a space or a line break inside is refused, and errors are logged as categories, never with
 the request in them).
 Not sent: a fact recall would not inject (instruction-like text, markup, an image — the same check recall makes), and
 a fact or a message that looks like it holds a secret — a credential word with its value, an environment assignment
 such as `OPENAI_API_KEY=…` (not a variable named for a file that holds a file name: `SSL_KEY_FILE=server.key`,
-`API_KEY_PATH=keys/prod.json`; 0.17.2), an Authorization header, the prefixes of common API keys and tokens (`sk-`, `ghp_`,
+`API_KEY_PATH=keys/prod.json`; 0.17.2), an Authorization header, the prefixes of common API keys and tokens (`sk-`, `ghp_`, `hf_`, `npm_`,
 `AKIA`, `ASIA`, `AIza`, `xox…-`, `glpat-`), a Telegram bot token, a JWT, a PEM private key, a long encoded blob; of a message, only the first 2,000
 characters are checked — and sent. That check is by pattern, so best effort: a secret in a shape
 it does not know goes out with the message. `forget` deletes the vector, but the provider has seen the text: what it

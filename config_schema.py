@@ -29,8 +29,9 @@ CONFIG_SCHEMA = ProviderConfigSchema(
             description="Changing models rebuilds the stored vectors.",
         ),
         ProviderField(
-            "embedding_key_env", "API key environment variable", default="OPENAI_API_KEY", group=_BASIC,
-            description="Enter the name of the variable that holds the API key. Set its value in the profile's environment.",
+            "embedding_key_env", "API key environment variable", group=_BASIC, placeholder="OPENAI_API_KEY",
+            description="Enter the name of the variable that holds the API key. Set its value in the profile's environment. "
+                        "Blank: OPENAI_API_KEY for OpenAI's own address, no key for any other.",
         ),
         ProviderField(
             "embedding_fallback_url", "Spare embeddings API URL", group=_ADVANCED,
@@ -44,7 +45,8 @@ CONFIG_SCHEMA = ProviderConfigSchema(
         ),
         ProviderField(
             "embedding_fallback_key_env", "Spare endpoint's key variable", group=_ADVANCED,
-            description="The name of the variable that holds the spare endpoint's key. Blank: the first endpoint's.",
+            description="The name of the variable that holds the spare endpoint's key. Blank: the first endpoint's, but "
+                        "OpenAI's key goes to OpenAI only.",
         ),
         ProviderField(
             "embedding_reserve_url", "Reserve model's API URL", group=_ADVANCED,
@@ -57,7 +59,8 @@ CONFIG_SCHEMA = ProviderConfigSchema(
         ),
         ProviderField(
             "embedding_reserve_key_env", "Reserve model's key variable", group=_ADVANCED,
-            description="The name of the variable that holds the reserve endpoint's key. Blank: OPENAI_API_KEY.",
+            description="The name of the variable that holds the reserve endpoint's key. Blank: OPENAI_API_KEY for "
+                        "OpenAI's own address, no key for any other.",
         ),
         ProviderField(
             "embedding_dimensions", "Vector dimensions", kind=KIND_NUMBER, group=_ADVANCED,

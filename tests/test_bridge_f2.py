@@ -452,6 +452,42 @@ def test_export_reads_one_snapshot_while_another_writer_merges(source, monkeypat
         (keep, "current", KEEP), (copy, "current", TEXT)]  # both as they were: one state of the store
 
 
+SECRET = "Zx9" + "abcd77qq"
+
+
+@pytest.mark.parametrize("fields", [{"content": f"The NAS password: {SECRET}"},
+                                    {"content": KEEP, "tags": f"password: {SECRET}"},
+                                    {"content": KEEP, "tags": f"keywords: nas, password: {SECRET}"}])
+def test_an_old_secret_is_held_back_however_it_was_approved(source, fields):
+    """Stored before the screen knew it, or by another writer, and approved with its batch (2026-12-23): the receiver's
+    screen would refuse it only after it was sent. The orchestrator of holographic-memory 0.19 and 0.20 lets any status
+    but current and ended wait."""
+    fact_id = source.add_fact_status(fields["content"], tags=fields.get("tags", ""))[0]
+    source.bridge_decide(PAIR, fact_id, _state(source, fact_id)["fingerprint"], decided_by="owner")
+    answer = _export(source)
+    assert _entry(answer, fact_id) == {"fact_id": fact_id, "status": "screened",
+                                       "version_id": _state(source, fact_id)["version_id"]}
+    assert SECRET not in json.dumps(answer)
+
+
+def test_a_secret_in_the_origin_is_held_back(source):
+    """The tools take three words there; another writer of the file may have put anything."""
+    fact_id = source.add_fact_status(KEEP, source={"via": "tool", "origin": f"password: {SECRET}"})[0]
+    source.bridge_decide(PAIR, fact_id, _state(source, fact_id)["fingerprint"], decided_by="owner")
+    answer = _export(source)
+    assert _entry(answer, fact_id)["status"] == "screened" and SECRET not in json.dumps(answer)
+
+
+def test_a_sent_fact_the_screen_would_refuse_today_keeps_its_place_in_the_history(source, monkeypatch):
+    """A re-bind asks whether the agreed version is still the fact's: the copy is there, and its forget must reach it."""
+    fact_id = _approved(source)
+    sent = _entry(_export(source), fact_id)
+    monkeypatch.setattr(bridge, "_holds_a_secret", lambda revision: True)
+    entry = _entry(_export(source, linked=[_agreed(sent)], candidates=False), fact_id)
+    assert (entry["status"], entry["agreed_now"], entry["history_since_agreed"]) == ("screened", "current", [])
+    assert "revision" not in entry
+
+
 def test_excluded_and_unapproved_texts_never_leave_the_endpoint_process(source, tmp_path):
     excluded_rule = _approved(source, entities=["Zeta"])
     source.bridge_rule(PAIR, "exclude_entity", "Zeta")

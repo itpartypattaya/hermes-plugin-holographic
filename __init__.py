@@ -8,9 +8,10 @@ prefetch_max_hints (0 = off), prefetch_skip_phrases (none), graph_expansion (fal
 recall_source (off | short), cron_writes (true), compact_tools (false), scope (profile |
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
 embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score, embedding_floor_admits,
-embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds, embedding_fallback_url,
-embedding_fallback_model, embedding_fallback_key_env (a spare endpoint of the same model), embedding_reserve_url,
-embedding_reserve_model, embedding_reserve_key_env (a reserve model with vectors of its own) (embeddings.py, README).
+embedding_prefetch_facts, embedding_long_messages (off), embedding_weight, embedding_space,
+embedding_catch_up_seconds, embedding_fallback_url, embedding_fallback_model, embedding_fallback_key_env (a spare
+endpoint of the same model), embedding_reserve_url, embedding_reserve_model, embedding_reserve_key_env (a reserve
+model with vectors of its own) (embeddings.py, README).
 Rescoring by a cross-encoder (rerank.py, off by default; one mode — the pool is reordered, admission stays
 with coverage): rerank (off | on), rerank_url, rerank_model, rerank_top_k, rerank_weight, rerank_window,
 rerank_scale, rerank_timeout (README).
@@ -27,6 +28,7 @@ import logging
 import math
 import os
 import re
+import sqlite3
 import threading
 import time
 import unicodedata
@@ -1669,6 +1671,12 @@ _CHOICES = (("scope", _SCOPES, "one of profile, user, chat, thread"), ("recall_s
 # banks and the write checks, so a chat_id column would need a filter in each of them; a file isolates by construction.
 _CHAT_SCOPES = frozenset({"chat", "thread"})
 _PREFETCH_CANDIDATES, _PREFETCH_FACTS, _ENTITY_FACTS = 15, 5, 2
+# embedding_long_messages: a message longer than the reranker takes is cut into at most this many parts (one request to
+# the embeddings endpoint), a fragment shorter than _PART_MIN joins the part before it; and brings this many facts
+_PARTS, _PART_CHARS, _PART_MIN, _LONG_FACTS = embeddings.BATCH, 500, 12, 3
+_RE_SENTENCE_END = re.compile(r"(?<=[.!?…;؟।])\s+|(?<=[。！？])|\n+")
+_CHANGES = 5  # lines about changed facts before one turn, over all stores together; the rest come with the next message
+_ENDED, _MERGED = "ended", "merged"  # _shown_as, in place of a text's hash (12 hex digits, so never one of these)
 _HISTORY_DAYS = 90  # recall_history: a change or correction older than this is no longer news (0.32.0)
 # Rescoring (rerank.py, RFC #9): how far the first stage's limit is widened when rerank is on — the cross-encoder
 # receives a pool several times deeper than the final need (rerank_top_k), and the FTS query is cheap while the
@@ -1841,6 +1849,22 @@ def _own_words(message: str, author: str = "") -> str:
     if author and message.startswith(f"[{author}] ", start):
         start += len(author) + 3
     return message[start:]
+
+
+def _parts(text: str) -> list[str]:
+    """*text* as at most _PARTS sentences or lines, a short fragment with the one before it; of more, the shortest
+    neighbours are joined."""
+    out: list[str] = []
+    for part in _RE_SENTENCE_END.split(text):
+        part = part.strip()
+        if out and part and min(len(out[-1]), len(part)) < _PART_MIN:
+            out[-1] += " " + part
+        elif part:
+            out.append(part)
+    while len(out) > _PARTS:
+        k = min(range(len(out) - 1), key=lambda i: len(out[i]) + len(out[i + 1]))
+        out[k:k + 2] = [f"{out[k]} {out[k + 1]}"]
+    return [part[:_PART_CHARS] for part in out]
 
 
 def _skip_key(text: str) -> str:
@@ -2110,6 +2134,10 @@ class HolographicMemoryProvider(MemoryProvider):
         self._pending_texts: dict[str, dict] = {}  # store key -> {fact_id: the text those counts are of}
         # session|store -> {(fact_id, content hash): prefetch turn it was last injected}; bounded LRU of sessions.
         self._injected: OrderedDict[str, OrderedDict] = OrderedDict()
+        # The same keys -> {fact id: what the session knows of it}: the hash of the text it was shown last, _ENDED or
+        # _MERGED once told so, "" when the fact was deleted since (no hash of a forgotten text stays). Apart from
+        # _injected, which outlives a compaction with the presence gate on (_changes).
+        self._shown_as: dict[str, OrderedDict] = {}
         # session|store -> revisions an injection recorded a memory attempt for: only those can be refreshed without
         # a new attempt (a failed journal write leaves the revision to record on its next injection).
         self._receipted: OrderedDict[str, set] = OrderedDict()
@@ -2240,7 +2268,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 continue
             if key == "embedding_key_env" and not embeddings.valid_key_env_name(value):
                 continue  # old config.yaml files could contain a pasted key; keep it out of Desktop
-            if key in {"embeddings", "embedding_floor_admits"}:
+            if key in {"embeddings", "embedding_floor_admits", "embedding_long_messages"}:
                 value = "on" if embeddings._on(stored, key) else "off"
             values[key] = value
         return {"values": values}
@@ -2925,14 +2953,15 @@ class HolographicMemoryProvider(MemoryProvider):
         fact's number is that store's and the same number in the active store is another fact."""
         self._drop_gone(self._scope_key)
         block = self._prefetch_store(query, session_id=session_id)
-        recalled = self._last_recall
+        recalled, told = self._last_recall, self._last_changes
         handles = self._received_here()
         if handles:  # what the usual store showed, apart from the received store's numbers (the guard of _by_number)
             self._shown_usual.update(int(n) for n in _RECALLED_ID.findall(block))
         for handle in handles:
             with self._on_received(handle):
-                extra = self._prefetch_store(query, session_id=session_id)
+                extra = self._prefetch_store(query, session_id=session_id, room=_CHANGES - told)
             recalled += self._last_recall
+            told += self._last_changes
             if extra:
                 pair = handle[0]
                 self._shown_received.setdefault(pair.label, set()).update(
@@ -2946,10 +2975,11 @@ class HolographicMemoryProvider(MemoryProvider):
         self._last_recall = recalled
         return block
 
-    def _prefetch_store(self, query: str, *, session_id: str = "") -> str:
+    def _prefetch_store(self, query: str, *, session_id: str = "", room: int = _CHANGES) -> str:
         """Up to five relevant facts: keyword candidates that pass the relevance gate, plus the top facts of entities
-        the message names; facts already injected in this session within ``prefetch_repeat_turns`` are not repeated."""
-        self._last_recall = 0
+        the message names; facts already injected in this session within ``prefetch_repeat_turns`` are not repeated.
+        Then up to *room* lines about facts shown in this session that somebody else changed since (_changes)."""
+        self._last_recall = self._last_changes = 0
         self._experience_stages = []
         if self._max_tokens:  # the last recall's counts describe this one, also when it finds nothing (the total stays)
             self._budget_last = {"kept": 0, "dropped": 0, "tokens": 0}
@@ -2960,7 +2990,7 @@ class HolographicMemoryProvider(MemoryProvider):
         digest = _query_digest(query) if self._presence_gate else ""
         # the person's words, then the cut: a long quote no longer takes the window the ask comes after; a pasted log
         # of 60 KB took seconds under the provider lock
-        query = _own_words(query, self._author.get("name", ""))[:_PREFETCH_QUERY_CHARS]
+        whole, query = query, _own_words(query, self._author.get("name", ""))[:_PREFETCH_QUERY_CHARS]
         self._recall_error = ""
         try:
             key = f"{session_id or self._session_id or ''}|{self._scope_key or ''}"
@@ -2974,35 +3004,41 @@ class HolographicMemoryProvider(MemoryProvider):
                 return ""
             if self._skip_phrases and _skip_key(query) in self._skip_phrases:  # an approval: the turn counts as well
                 return ""
-            meaning = self._meaning_of(query, before_turn=True)
-            # Rescoring widens the first stage's pool so the cross-encoder sees several times the final need (a fact
-            # BM25 buried at 20-50 can be lifted to the top, RFC #9). The pool must reach at least rerank_top_k.
-            if self._rescorer:
-                width = max(_PREFETCH_CANDIDATES * _RERANK_WIDEN, int(self._rescorer.settings.top_k))
+            parts = self._parts_of(query)
+            meanings = self._meanings_of(parts, whole) if parts else None
+            if meanings is not None:
+                fresh, by_meaning = self._by_sentences(parts, meanings, key, turn)
             else:
-                width = _PREFETCH_CANDIDATES
-            candidates = self._retriever.search(query, min_trust=self._min_trust, limit=width, meaning=meaning)
-            self._observe("lexical_candidates", candidates)
-            # The fork: rerank on -> a single stream (block 3); off (rescorer None) -> the old path.
-            # Block 3: coverage admits the lexical, meaning/entity go through the same safety/dedup before the endpoint,
-            # ONE rerank ranks the union, top-5 strictly by rank; the window (rerank_window) and the weight are
-            # the only switches (point 6: override and the modes are gone; the rescorer exists
-            # for one mode only, and it goes through _unified_stream.
-            if self._rescorer is not None:
-                # Safety and de-dup BEFORE the endpoint can see them: a fact recall would refuse
-                # (_recall_problem: a credential, an instruction, hidden markup) or a fact injected within
-                # prefetch_repeat_turns is never sent out for scoring — rerank.py refuses a query holding a
-                # secret, the documents must be refused here for the same reason. Both checks are
-                # order-independent, so filtering here gives the same top-5 as filtering after the gate (the
-                # `fresh` re-check in _unified_stream stays as a backstop). ONLY on the rerank branch: the off path
-                # has no endpoint, and _recallable on ALL candidates would log a "fact #N is not recalled" warning
-                # about facts coverage would have dropped anyway — on main only the survivors were checked
-                # (maintainer 24:10, smaller; the outcome does not change, only the log is fixed).
-                candidates = [f for f in candidates
-                              if self._recallable(f) and self._not_recent(key, f, turn)]
-                fresh, by_meaning = self._unified_stream(query, meaning, candidates, key, turn)
-            else:
-                fresh, by_meaning = self._off_layout(query, meaning, key, turn, candidates)
+                # nothing came for the parts: the words alone, no second request for the message
+                meaning = None if parts else self._meaning_of(query, before_turn=True)
+                # Rescoring widens the first stage's pool so the cross-encoder sees several times the final need (a fact
+                # BM25 buried at 20-50 can be lifted to the top, RFC #9). The pool must reach at least rerank_top_k.
+                if self._rescorer:
+                    width = max(_PREFETCH_CANDIDATES * _RERANK_WIDEN, int(self._rescorer.settings.top_k))
+                else:
+                    width = _PREFETCH_CANDIDATES
+                candidates = self._retriever.search(query, min_trust=self._min_trust, limit=width, meaning=meaning)
+                self._observe("lexical_candidates", candidates)
+                # The fork: rerank on -> a single stream (block 3); off (rescorer None) -> the old path.
+                # Block 3: coverage admits the lexical, meaning/entity go through the same safety/dedup before the endpoint,
+                # ONE rerank ranks the union, top-5 strictly by rank; the window (rerank_window) and the weight are
+                # the only switches (point 6: override and the modes are gone; the rescorer exists
+                # for one mode only, and it goes through _unified_stream.
+                if self._rescorer is not None:
+                    # Safety and de-dup BEFORE the endpoint can see them: a fact recall would refuse
+                    # (_recall_problem: a credential, an instruction, hidden markup) or a fact injected within
+                    # prefetch_repeat_turns is never sent out for scoring — rerank.py refuses a query holding a
+                    # secret, the documents must be refused here for the same reason. Both checks are
+                    # order-independent, so filtering here gives the same top-5 as filtering after the gate (the
+                    # `fresh` re-check in _unified_stream stays as a backstop). ONLY on the rerank branch: the off path
+                    # has no endpoint, and _recallable on ALL candidates would log a "fact #N is not recalled" warning
+                    # about facts coverage would have dropped anyway — on main only the survivors were checked
+                    # (maintainer 24:10, smaller; the outcome does not change, only the log is fixed).
+                    candidates = [f for f in candidates
+                                  if self._recallable(f) and self._not_recent(key, f, turn)]
+                    fresh, by_meaning = self._unified_stream(query, meaning, candidates, key, turn)
+                else:
+                    fresh, by_meaning = self._off_layout(query, meaning, key, turn, candidates)
             if self._max_hints:  # BEFORE the budget: the budget is greedy in rank order, so a pointer ranked above a
                 # claim would take the claim's tokens and then be capped away, losing a fact that would have fit.
                 # The layouts already refill capped slots with eligible facts when available (_cap_slots);
@@ -3020,22 +3056,21 @@ class HolographicMemoryProvider(MemoryProvider):
                     f"SELECT fact_id, content FROM facts WHERE fact_id IN ({','.join('?' * len(fresh))})",
                     [f["fact_id"] for f in fresh])}
                 fresh = [f for f in fresh if now.get(f["fact_id"]) == f["content"]]
+            changes, taken = self._told_changes(key, fresh, room)
             lines = []
             if fresh:
-                sources = self._store.current_sources(
-                    [f["fact_id"] for f in fresh], include_workspace=bool(self._workspace)
-                ) if (self._recall_source or self._workspace) else {}
-                revised = self._revisions(fresh)
-                # A conclusion nobody confirmed reads as one (0.15.0): the model should not state it as what it was
-                # told.
-                origins = self._store.origins([f["fact_id"] for f in fresh])
+                tails = self._tails(fresh)
                 lines = [f"- #{f['fact_id']} [{f.get('trust_score', 0):.1f}] {_one_line(f.get('content', ''), self._line_chars)}"
-                         + (" (by meaning)" if f["fact_id"] in by_meaning else "")
-                         + (" (inferred)" if (origins.get(f["fact_id"]) or {}).get("origin") == "inferred" else "")
-                         + self._recall_suffix(sources.get(f["fact_id"]), revised.get(f["fact_id"]))
-                         + self._workspace_suffix(sources.get(f["fact_id"])) for f in fresh]
+                         + (" (by meaning)" if f["fact_id"] in by_meaning else "") + tails[f["fact_id"]] for f in fresh]
                 if self._max_tokens:  # a refresh carries no attempt line: no room is kept for one
-                    fresh, lines = self._budgeted(key, fresh, lines)
+                    chosen = len(fresh)
+                    fresh, lines = self._budgeted(key, fresh, lines, taken)
+                    if len(fresh) < chosen:  # one left out may be the new text of a shown fact: its line, which goes
+                        # without the hint and the attempt, may still fit (Codex on #264)
+                        kept = {f["fact_id"] for f in fresh}
+                        changes = [c for c in changes if c[0] or c[2]["fact_id"] in kept]
+                        changes += self._told_changes(key, fresh, room - sum(1 for c in changes if c[0]),
+                                                      {i for c in changes for i in c[1]}, self._budget_last["tokens"])[0]
             refresh = self._refresh_only(key, fresh)  # read before _remember moves the injection turns
             # receipts that name a block the model no longer reads, read before _remember moves the injection turns:
             # one from before the last compaction, or one a view of the context taken since no longer shows (review of
@@ -3052,10 +3087,11 @@ class HolographicMemoryProvider(MemoryProvider):
                     self._remember(key, fact, turn, line)  # gate on: the emitted form rides along
                 else:
                     self._remember(key, fact, turn)  # gate off: main's exact call shape (state was identical already)
-            self._last_recall = len(fresh)
-            if not fresh:  # nothing emitted: no receipt, no journal transaction on a quiet turn (0.20.2)
+            changed = self._settle_changes(key, changes, {f["fact_id"] for f in fresh}, turn)
+            self._last_recall, self._last_changes = len(fresh) + len(changed), len(changed)
+            if not fresh:  # no fact emitted: no receipt, no journal transaction on a quiet turn (0.20.2)
                 self._experience_stages = []
-                return ""
+                return "\n".join([_PREFETCH_HEADER, *changed]) if changed else ""
             if refresh:  # the earlier block's attempt still names these facts; a new one would keep a covered block alive
                 self._experience_stages = []
                 attempt = None
@@ -3074,11 +3110,153 @@ class HolographicMemoryProvider(MemoryProvider):
                 self._receipted.move_to_end(key)
             self._counted(fresh)
             hint = f"\n{_FEEDBACK_HINT}" if lines and self._asks_feedback() else ""
-            return (_PREFETCH_HEADER + "\n" + "\n".join(lines) + hint
+            return (_PREFETCH_HEADER + "\n" + "\n".join(lines + changed) + hint
                     + (f"{_ATTEMPT_PREFIX}{attempt}" if attempt else ""))
         except Exception as e:  # noqa: BLE001 - recall never takes the turn down; _recall_failed says why
             self._recall_failed(e)
             return ""
+
+    def _tails(self, facts: list[dict], revised: bool = True) -> dict[int, str]:
+        """{fact_id: what follows its text in a recall line}: a conclusion nobody confirmed reads as one (0.15.0: the
+        model should not state it as what it was told), and recall_source, recall_history (not with *revised* off:
+        the line says itself that the fact changed) and recall_workspace."""
+        ids = [f["fact_id"] for f in facts]
+        sources = self._store.current_sources(ids, include_workspace=bool(self._workspace)) \
+            if (self._recall_source or self._workspace) else {}
+        days, origins = self._revisions(facts) if revised else {}, self._store.origins(ids)
+        return {i: (" (inferred)" if (origins.get(i) or {}).get("origin") == "inferred" else "")
+                + self._recall_suffix(sources.get(i), days.get(i)) + self._workspace_suffix(sources.get(i)) for i in ids}
+
+    # -- facts changed since they were shown -------------------------------------------------------------------------
+
+    def _fates(self, fact_ids) -> dict[int, tuple[str, dict]]:
+        """{fact_id: (what it is now in the active store, its row)}: the hash of its present text (_revision), or
+        _ENDED or _MERGED with the last version that held. A deleted fact is not in it."""
+        ids = list(fact_ids)
+        marks = ",".join("?" * len(ids))
+        out = {r["fact_id"]: (_revision(r)[1], r) for r in map(dict, self._store.read(
+            f"SELECT fact_id, content, trust_score FROM facts WHERE fact_id IN ({marks})", ids))}
+        # the head of a fact that left the present, as history reads it (_head_version): not a corrected version
+        out.update((r["fact_id"], (r["status"], dict(r))) for r in self._store.read(
+            "SELECT fact_id, content, trust_score, status, MAX(seq) FROM fact_versions WHERE status != 'corrected' "
+            f"AND fact_id IN ({marks}) GROUP BY fact_id", ids)
+            if r["fact_id"] not in out and r["status"] in (_ENDED, _MERGED))
+        return out
+
+    def _changes(self, key: str, fresh: set[int]):
+        """What became of the facts shown in session and store *key*, for each that is not what the session knows
+        (_shown_as), the last shown first: (its line, {fact id: what the session knows once told, None for a deleted
+        one}, the fact whose present text the line gives or None). A fact in *fresh* comes with this block in its
+        present text: no line, and an empty one for a fact merged into it, with that fact in the third place. One by
+        one, for the caller to stop. The line has the shape of a recalled fact's ("- #N [...] text"), which the presence
+        gate, the numbers a session was shown and the label of a received store go by."""
+        shown = self._shown_as.get(key)
+        if not shown or not self._store.history_ready():
+            return
+        fates = self._fates(shown)
+        told: set[int] = set()
+
+        def text_of(row: dict, tail: bool = True) -> str:
+            if (row.get("trust_score") or 0) < self._min_trust or not self._recallable(row):
+                return "(its text is not shown here)"
+            return _one_line(row["content"], self._line_chars) \
+                + (self._tails([row], revised=False)[row["fact_id"]] if tail else "")
+
+        for fact_id in reversed(list(shown)):
+            was, (now, row) = shown[fact_id], fates.get(fact_id, ("", {}))
+            if fact_id in fresh or fact_id in told or (now and now == was):
+                continue
+            if not now:
+                yield f"- #{fact_id} [deleted from memory since it was shown]", {fact_id: None}, None
+                continue
+            target = self._store.merge_target(fact_id) if now == _MERGED else None
+            if target is not None:
+                into = int(target["into_fact_id"])
+                copies = [i for i in shown if fates.get(i, ("",))[0] == _MERGED and shown[i] != _MERGED
+                          and (t := self._store.merge_target(i)) is not None and int(t["into_fact_id"]) == into]
+                known = dict.fromkeys(copies, _MERGED)
+                state, kept = self._fates([into]).get(into, ("", {}))
+                told.update(copies)
+                if into in fresh:
+                    yield "", known, kept
+                elif state in ("", _ENDED, _MERGED):
+                    yield f"- #{fact_id} [merged since it was shown into #{into}, which no longer holds]", known, None
+                else:
+                    told.add(into)
+                    yield (f"- #{into} [{', '.join(f'#{i}' for i in copies)}, shown before, merged into it] {text_of(kept)}",
+                           {**known, into: state}, kept)
+            elif now in (_ENDED, _MERGED):
+                yield f"- #{fact_id} [no longer holds, ended since it was shown] {text_of(row, tail=False)}", {fact_id: now}, None
+            else:
+                if was == _ENDED:
+                    how = "holds again"
+                else:  # did the text it was shown ever hold? A corrected version never did, nor an undone change
+                    held = {r["status"] for r in self._store.read(
+                        "SELECT content, status FROM fact_versions WHERE fact_id = ?", (fact_id,))
+                        if _revision({"fact_id": fact_id, "content": r["content"]})[1] == was}
+                    how = f"{'was wrong, corrected' if held == {'corrected'} else 'changed'} since it was shown"
+                yield f"- #{fact_id} [{how}] {text_of(row)}", {fact_id: now}, row
+
+    def _told_changes(self, key: str, fresh: list[dict], room: int, told=frozenset(),
+                      used: int = 0) -> tuple[list[tuple], int]:
+        """The changes that go into this block, at most *room* lines, and the tokens they take of prefetch_max_tokens:
+        before the facts, since the agent still goes by the old text. One that does not fit waits for a later message.
+        *told*: facts whose change is in the block already, and *used*, the tokens the block takes so far."""
+        changes, taken, used = [], 0, used or self._block_tokens(facts=False)
+        for change in self._changes(key, {f["fact_id"] for f in fresh}):
+            cost = approx_tokens("\n" + change[0]) if change[0] else 0
+            if told & change[1].keys() or cost and (not room or self._max_tokens
+                                                    and used + taken + cost > self._max_tokens):
+                continue
+            changes.append(change)
+            taken += cost
+            room -= bool(cost)
+        if self._max_tokens and taken:  # with facts to come, _within_budget counts anew
+            self._budget_last["tokens"] = used + taken
+        return changes, taken
+
+    def _settle_changes(self, key: str, changes: list[tuple], emitted: set[int], turn: int) -> list[str]:
+        """The lines of *changes*, each noted as told; a text a line gave counts as recalled (the repeat window). A
+        merge into a fact that was to come with the block is known only if that fact is among the *emitted*."""
+        lines = []
+        for line, known, fact in changes:
+            if not line and fact["fact_id"] not in emitted:
+                continue
+            if line:
+                lines.append(line)
+                if fact is not None:
+                    self._remember(key, fact, turn, line if self._presence_gate else None)
+            for fact_id, state in known.items():
+                if state is None:
+                    self._shown_as[key].pop(fact_id, None)
+                else:
+                    self._shown_as[key][fact_id] = state
+        return lines
+
+    @contextlib.contextmanager
+    def _own_write(self):
+        """A write by this session's agent: what it does to the facts shown here it knows, and is not told (_changes)."""
+        shown = self._shown_as.get(self._presence_key())
+        try:
+            before = self._fates(shown) if shown else {}
+        except sqlite3.Error as exc:  # the write itself will say what is wrong; at worst its change is told once
+            _warn_once("could not note the agent's own change", exc)
+            shown = None
+        yield
+        if not shown:
+            return
+        try:
+            after = self._fates(shown)
+        except sqlite3.Error as exc:  # the write is done, and its answer must reach the agent
+            _warn_once("could not note the agent's own change", exc)
+            return
+        for fact_id in list(shown):
+            now = after.get(fact_id, ("",))[0]
+            if now != before.get(fact_id, ("",))[0]:
+                if now:
+                    shown[fact_id] = now
+                else:
+                    del shown[fact_id]
 
     def _cap_slots(self, facts: list[dict], places: int, cap: int) -> tuple[list[dict], list[dict]]:
         """Select up to *places* facts in input order, with at most *cap* wiki pointers. *cap* 0 turns the cap off.
@@ -3121,18 +3299,20 @@ class HolographicMemoryProvider(MemoryProvider):
         dropped = set(hints[-over:])
         return [f for i, f in enumerate(facts) if i not in dropped]
 
-    def _budgeted(self, key: str, facts: list[dict], lines: list[str]) -> tuple[list[dict], list[str]]:
+    def _budgeted(self, key: str, facts: list[dict], lines: list[str], taken: int = 0) -> tuple[list[dict], list[str]]:
         """_within_budget for this block: room for the attempt line is kept only if the block will carry one. A block
         whose new facts the budget left out is a refresh, which carries none; it is fitted again without that room,
-        from its refreshable facts, so the reserve does not push out a fact that fits (review of 0.26.4)."""
+        from its refreshable facts, so the reserve does not push out a fact that fits (review of 0.26.4). *taken*: the
+        tokens of the lines about changed facts, which go into the same block."""
         if self._refresh_only(key, facts):
-            return self._within_budget(facts, lines, attempt_line=False)
-        kept, kept_lines = self._within_budget(facts, lines)
+            return self._within_budget(facts, lines, attempt_line=False, taken=taken)
+        kept, kept_lines = self._within_budget(facts, lines, taken=taken)
         if kept and not self._refresh_only(key, kept):  # it carries a new fact, and the attempt line with it
             return kept, kept_lines
         pairs = [(f, ln) for f, ln in zip(facts, lines) if self._refresh_only(key, [f])]
         self._budget_dropped -= self._budget_last["dropped"]  # the first fit's count is replaced, not added to
-        kept, kept_lines = self._within_budget([f for f, _ in pairs], [ln for _, ln in pairs], attempt_line=False)
+        kept, kept_lines = self._within_budget([f for f, _ in pairs], [ln for _, ln in pairs], attempt_line=False,
+                                               taken=taken)
         left_out = len(facts) - len(pairs)  # the new facts: they did not fit with the room they need
         self._budget_last["dropped"] += left_out
         self._budget_dropped += left_out
@@ -3145,17 +3325,22 @@ class HolographicMemoryProvider(MemoryProvider):
         return (self._feedback_hint and self._tool_writable
                 and not str(self._scope_key or "").startswith(_RECEIVED_KEY))
 
-    def _within_budget(self, facts: list[dict], lines: list[str], *,
-                       attempt_line: bool = True) -> tuple[list[dict], list[str]]:
+    def _block_tokens(self, facts: bool, attempt_line: bool = True) -> int:
+        """What a block takes before its lines: the header and, when it carries *facts*, the hint and the attempt line."""
+        used = approx_tokens(_PREFETCH_HEADER)
+        if facts and self._asks_feedback():  # the hint rides in every block with facts, so the budget counts it
+            used += approx_tokens("\n" + _FEEDBACK_HINT)
+        if facts and attempt_line and self._experience and self._tool_writable:  # known only after; its length is fixed
+            used += approx_tokens(_ATTEMPT_PREFIX + "0" * _ATTEMPT_ID_CHARS)
+        return used
+
+    def _within_budget(self, facts: list[dict], lines: list[str], *, attempt_line: bool = True,
+                       taken: int = 0) -> tuple[list[dict], list[str]]:
         """The facts whose lines fit prefetch_max_tokens with the header (and the journal's attempt line), in ranking
         order. A line that does not fit is left out whole, never cut here — a cut fact can lose its "not", its condition
         or its date; a later, shorter one may still fit. The lines arrive already capped by _one_line
         (prefetch_line_chars), which the budget neither adds nor lifts. Counts and ids are reported, never text."""
-        used = approx_tokens(_PREFETCH_HEADER)
-        if self._asks_feedback():  # the hint rides in every non-empty block, so the budget counts it
-            used += approx_tokens("\n" + _FEEDBACK_HINT)
-        if attempt_line and self._experience and self._tool_writable:  # known only after; its length is fixed
-            used += approx_tokens(_ATTEMPT_PREFIX + "0" * _ATTEMPT_ID_CHARS)
+        used = self._block_tokens(facts=True, attempt_line=attempt_line) + taken
         kept, kept_lines, dropped = [], [], []
         for fact, line in zip(facts, lines):
             cost = approx_tokens("\n" + line)
@@ -3165,7 +3350,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 used += cost
             else:
                 dropped.append(fact["fact_id"])
-        self._budget_last = {"kept": len(kept), "dropped": len(dropped), "tokens": used if kept else 0}
+        self._budget_last = {"kept": len(kept), "dropped": len(dropped), "tokens": used if kept else self._block_tokens(facts=False) + taken if taken else 0}
         self._budget_dropped += len(dropped)
         if dropped:
             logger.debug("holographic: prefetch budget %d: kept %d, left out %d whole fact(s): %s",
@@ -3432,6 +3617,18 @@ class HolographicMemoryProvider(MemoryProvider):
         self._observe("rerank", [], outcome)
         return self._off_layout(query, meaning, key, turn)
 
+    def _by_sentences(self, parts: list[str], meanings: list, key: str, turn: int) -> tuple[list[dict], set[int]]:
+        """The layout of a long message (embedding_long_messages): up to _LONG_FACTS facts that stand out for one of its
+        sentences, in place of the layouts by words. Its words and names bring nothing by themselves: in a long text
+        most are said in passing, and a sentence about one of them is compared whole, name included."""
+        found = self._retriever.by_sentences(parts, meanings, min_trust=self._min_trust,
+                                             min_score=self._floor(meanings[0]))
+        self._observe("sentence_candidates", found)
+        fresh = [f for f in found if self._not_recent(key, f, turn) and self._recallable(f)][:_LONG_FACTS]
+        for fact in fresh:
+            fact["_why"] = "meaning"
+        return fresh, {f["fact_id"] for f in fresh}
+
     def _off_layout(self, query, meaning, key, turn, candidates: list[dict] | None = None) -> tuple[list[dict], set[int]]:
         """The recall layout with rerank off — and the same one for the fallback of a failed rerank stage
         (point 3 of the 19:39 review): the first 15 candidates through the coverage gate, then meaning/entity extras.
@@ -3471,6 +3668,46 @@ class HolographicMemoryProvider(MemoryProvider):
             self._recall_errors.add(what)
             logger.warning("holographic: recall before a turn failed (%s); the turn goes on without facts", what)
 
+    def _message_model(self) -> tuple:
+        """(settings, embedder, table of fact vectors) of the model a message is compared by now."""
+        if self._reserve is not None and not self._embedder.usable():
+            # Neither endpoint of the first model can answer (no key, or paused): the reserve model gives the message's
+            # vector, and it meets the reserve's own fact vectors only — another space (0.47.0). Asked only then: a
+            # first endpoint that fails on this very message is paused for the next one, so the reply waits for no
+            # third request.
+            return self._reserve_embedding, self._reserve, embeddings.RESERVE_VECTORS
+        return self._embedding, self._embedder, embeddings.VECTORS
+
+    def _parts_of(self, query: str) -> list[str]:
+        """The sentences of a long message to compare one by one (embedding_long_messages), or [] for a message that is
+        recalled as a whole: the setting off, no facts by meaning alone wanted, up to 500 characters, one sentence, or
+        too few vectors to say what stands out."""
+        if self._embedder is None or not self._embedding.long_messages or not self._embedding.recall_facts \
+                or len(query.strip()) <= rerank.RERANK_MAX_QUERY_CHARS:
+            return []
+        parts = _parts(query)
+        settings, _, table = self._message_model()
+        if len(parts) < 2 or self._retriever.vector_index(settings.tag, table).comparable() < embeddings.MIN_VECTORS_FOR_Z:
+            return []
+        return parts
+
+    def _meanings_of(self, parts: list[str], whole: str) -> list | None:
+        """_meaning_of for each of *parts*, from one request; None as there. *whole*: the message as it came, screened
+        to its end: the parts reach further than the one text _meaning_of sends, so a credential cut in two where the
+        message is cut could leave as a harmless fragment."""
+        if _secret_in(whole):
+            return None
+        try:
+            settings, embedder, table = self._message_model()
+            vectors = embedder.embed(parts) if embedder.usable() else None
+            found = self._retriever.meanings(vectors, settings.tag, settings.weight, settings.floor_admits,
+                                             settings.min_score, table) if vectors else None
+            # the endpoint began to answer in another size: only the vectors made since can be compared
+            return found if found and len(found[0].sims) >= embeddings.MIN_VECTORS_FOR_Z else None
+        except Exception as exc:  # noqa: BLE001 - as in _meaning_of
+            _warn_once("search by meaning skipped", exc)
+            return None
+
     def _meaning_of(self, query: str, *, before_turn: bool):
         """Closeness in meaning of every fact of the active store to *query* (embeddings.Meaning), or None: the feature
         off or unusable, a message not worth a call (embeddings.worth_asking) or holding a credential, or no fact
@@ -3481,13 +3718,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 or not embeddings.worth_asking(query, before_turn=before_turn):
             return None
         try:
-            settings, embedder, table = self._embedding, self._embedder, embeddings.VECTORS
-            if self._reserve is not None and not self._embedder.usable():
-                # Neither endpoint of the first model can answer (no key, or paused): the reserve model gives the
-                # message's vector, and it meets the reserve's own fact vectors only — another space (0.47.0).
-                # Asked only then: a first endpoint that fails on this very message is paused for the next one, so the
-                # reply waits for no third request.
-                settings, embedder, table = self._reserve_embedding, self._reserve, embeddings.RESERVE_VECTORS
+            settings, embedder, table = self._message_model()
             tag = settings.tag
             if not self._retriever.vector_index(tag, table).ready() or not embedder.usable():  # no vector, no numpy
                 return None
@@ -3746,6 +3977,11 @@ class HolographicMemoryProvider(MemoryProvider):
         rev = _revision(fact)
         facts[rev] = turn
         facts.move_to_end(rev)
+        shown = self._shown_as.setdefault(session, OrderedDict())
+        shown[rev[0]] = rev[1]
+        shown.move_to_end(rev[0])
+        while len(shown) > _MAX_TRACKED_FACTS:
+            shown.popitem(last=False)
         graced_session = self._graced.get(session)
         if graced_session is not None:
             graced_session.pop(rev, None)  # a fresh injection may earn its one grace answer again
@@ -3768,6 +4004,7 @@ class HolographicMemoryProvider(MemoryProvider):
         while len(self._injected) > _MAX_TRACKED_SESSIONS:
             dropped, _ = self._injected.popitem(last=False)
             self._turns.pop(dropped, None)
+            self._shown_as.pop(dropped, None)
             self._emitted.pop(dropped, None)
             self._receipted.pop(dropped, None)
             self._snapshots.pop(dropped, None)
@@ -3921,13 +4158,14 @@ class HolographicMemoryProvider(MemoryProvider):
                 dated = []
             if dated:
                 args = {**args, "content": text, "_as_written": args["content"].strip()}
-        if tool_name == "fact_store" and args.get("action") in _DECLARING_ACTIONS and args.get("entities"):
-            # what a declared name split off is reported once committed, also when a later step fails (0.17.1)
-            with self._store.collect_splits() as splits:
+        with self._own_write() if args.get("action") in _WRITE_ACTIONS else contextlib.nullcontext():
+            if tool_name == "fact_store" and args.get("action") in _DECLARING_ACTIONS and args.get("entities"):
+                # what a declared name split off is reported once committed, also when a later step fails (0.17.1)
+                with self._store.collect_splits() as splits:
+                    answer = self._run_tool(tool_name, args)
+                answer = _with_unlinked(_with_splits(answer, splits), args["entities"])
+            else:
                 answer = self._run_tool(tool_name, args)
-            answer = _with_unlinked(_with_splits(answer, splits), args["entities"])
-        else:
-            answer = self._run_tool(tool_name, args)
         return _with_dates(answer, dated) if dated else answer
 
     def _run_tool(self, tool_name: str, args: dict) -> str:
@@ -4212,6 +4450,8 @@ class HolographicMemoryProvider(MemoryProvider):
         and let facts injected into the compressed turns be recalled again."""
         if self._extracting() and self._scope != "user" and self._store and messages:
             self._extract(messages, self._store, None, {}, self._received_here())
+        for key in [k for k in self._shown_as if k.split("|", 1)[0] == self._session_id]:
+            del self._shown_as[key]  # the old text is gone from the context: its change is no news (either gate)
         if self._presence_gate:
             # Condition 0 (issue #59): clearing the record here would forget the tail's facts before the gate can
             # see them - advance the compaction generation and mark the snapshots stale instead; the next snapshot
@@ -4258,7 +4498,7 @@ class HolographicMemoryProvider(MemoryProvider):
         """All presence state for keys of the given sessions - injected turns, emitted lines, snapshots,
         generations, summary attributions, grace marks and sync-origin bindings dropped together, so nothing
         survives a reset (issue #59)."""
-        for holder in (self._injected, self._emitted, self._receipted, self._snapshots):
+        for holder in (self._injected, self._shown_as, self._emitted, self._receipted, self._snapshots):
             for key in [k for k in holder if k.split("|", 1)[0] in sessions]:
                 holder.pop(key, None)
         for plain in (self._turns, self._generations, self._summary_signature, self._graced,
@@ -4287,13 +4527,14 @@ class HolographicMemoryProvider(MemoryProvider):
         source = self._source("mirror")
         try:
             old = self._store.read("SELECT fact_id FROM facts WHERE content = ?", (previous.strip(),)) if previous.strip() else []
-            if refused or action == "remove":  # refused: the entry was replaced by a text the screen keeps out, and its
-                if old:  # old copy no longer mirrors it (H14)
-                    self._store.forget_mirrored(old[0]["fact_id"])
-            elif action == "replace" and content and old:  # the new text already being a fact ends the old one (change_fact)
-                self._store.change_mirrored(old[0]["fact_id"], content, source=source)
-            elif action in ("add", "replace") and content and self._store.merged_match(content) is None:
-                self._store.add_fact_status(content, category=category, source=source)
+            with self._own_write():
+                if refused or action == "remove":  # refused: the entry was replaced by a text the screen keeps out, and
+                    if old:  # its old copy no longer mirrors it (H14)
+                        self._store.forget_mirrored(old[0]["fact_id"])
+                elif action == "replace" and content and old:  # the new text already being a fact ends the old one
+                    self._store.change_mirrored(old[0]["fact_id"], content, source=source)  # (change_fact)
+                elif action in ("add", "replace") and content and self._store.merged_match(content) is None:
+                    self._store.add_fact_status(content, category=category, source=source)
         except Exception as exc:  # noqa: BLE001 - the core's own memory write went through; the mirror's failure is said
             _warn_once("memory mirror failed", exc)
 
@@ -4879,6 +5120,9 @@ class HolographicMemoryProvider(MemoryProvider):
         for facts in self._injected.values():
             for key in [k for k in facts if k[0] == fact_id]:
                 facts.pop(key, None)
+        for session, shown in self._shown_as.items():  # no hash of the text either: the session hears it was deleted
+            if session.endswith(f"|{self._scope_key or ''}") and shown.get(fact_id, _ENDED) not in (_ENDED, _MERGED):
+                shown[fact_id] = ""  # _drop_gone comes here for an ended fact too: one known to be so stays known
         for events in self._emitted.values():  # a forgotten fact's text leaves the caches too (issue #59)
             for rev in [r for r in events if r[0] == fact_id]:
                 events.pop(rev, None)

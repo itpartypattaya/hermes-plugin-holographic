@@ -16,7 +16,7 @@ from . import holographic as hrr
 from .entities import _MAX_COUNTED_IDS
 from .graph import GRAPH_MAX_ENTITY_DEGREE, GRAPH_NEIGHBOUR_CAP
 from . import text as _text
-from .embeddings import FIRST_MODEL_FLOOR, VECTORS, Meaning, VectorIndex
+from .embeddings import FIRST_MODEL_FLOOR, VECTORS, Meaning, VectorIndex, z_bar
 from .history import CLOSED, HistoryMixin, error_kind, version_state
 from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_chars, contrastive, korean_negation,
                    negators, content_keys, content_stems, gram_coverage, gram_held, is_chinese, is_greeting, is_sea, name_forms,
@@ -24,6 +24,13 @@ from .text import (CJK_NEGATORS, CLAIM_WORDS, UNSEGMENTED, analyze, content_char
                    zh_char_text)
 
 logger = logging.getLogger(__name__)
+
+# A long message compared sentence by sentence (by_sentences, embedding_long_messages): the bar is z_bar with this margin.
+# Set 2026-12-23 on the dev half of tools/household.py (made-up facts, English and Russian, questions put inside unrelated
+# texts), stores of 42 and 199 facts, gemini-embedding-2 and text-embedding-3-small. A z grows with the store: a fixed
+# 3.5, which holographic-memory uses, found less among 42 facts. On the test half, run once: hits 4 -> 48 of 100 at 42 facts
+# and 4 -> 38 at 199 with gemini-embedding-2; 4 -> 69 at both with text-embedding-3-small, with 0.4 and 1.7 stray facts.
+SENTENCE_FACTS, SENTENCE_PAIRS, SENTENCE_MARGIN = 5, 5, 0.5
 
 
 def _only_latin_language(text: str, language: str) -> bool:
@@ -737,6 +744,12 @@ class FactRetriever:
         ids, matrix, hashes = self.vector_index(tag, table).matrix_with_hashes(int(vector.shape[0]))
         return Meaning(ids, matrix @ vector, weight, hashes, floor_admits, min_score) if ids else None
 
+    def meanings(self, vectors: list, tag: str, weight: float, floor_admits: bool = False, min_score=FIRST_MODEL_FLOOR,
+                 table: str = VECTORS) -> list[Meaning] | None:
+        """meaning() for each of several *vectors* of one model, over one reading of the store."""
+        ids, matrix, hashes = self.vector_index(tag, table).matrix_with_hashes(int(vectors[0].shape[0]))
+        return [Meaning(ids, matrix @ v, weight, hashes, floor_admits, min_score) for v in vectors] if ids else None
+
     @staticmethod
     def matched_words(query: str, content: str) -> list[str]:
         """The informative words of *query* that *content* holds, in any word form (0.32.0, why a fact was recalled):
@@ -813,6 +826,34 @@ class FactRetriever:
                 if len(out) >= limit:
                     break
         return out
+
+    def by_sentences(self, sentences: list[str], meanings: list[Meaning], *, min_trust: float,
+                     min_score: float | None = None) -> list[dict]:
+        """A long message, sentence by sentence (*meanings*: one for each): of each sentence's SENTENCE_FACTS closest
+        facts, the SENTENCE_PAIRS closest pairs of the whole message, and of those the facts that stand out for their
+        sentence (z_bar with SENTENCE_MARGIN; with embedding_floor_admits the owner's floor alone, as in Meaning.standout) and
+        name whoever it names; closest first, each fact once."""
+        eligible = {r[0] for r in self.store.read("SELECT fact_id FROM facts WHERE trust_score >= ?", (min_trust,))}
+        pairs = []
+        for n, meaning in enumerate(meanings):
+            closest = [(fact_id, sim) for fact_id, sim in meaning.ranked() if fact_id in eligible][:SENTENCE_FACTS]
+            pairs += [(-sim, n, fact_id) for fact_id, sim in closest]
+        floor_alone = min_score is not None and meanings[0].floor_admits
+        bar = z_bar(len(meanings[0].sims), SENTENCE_MARGIN)
+        pairs = [(n, fact_id) for sim, n, fact_id in sorted(pairs)[:SENTENCE_PAIRS]
+                 if (floor_alone or meanings[n].z(fact_id) >= bar) and (min_score is None or -sim >= min_score)]
+        rows = {f["fact_id"]: f for f in self._rows(list({fact_id for _, fact_id in pairs}), None, min_trust)}
+        out: dict[int, dict] = {}
+        for n, fact_id in pairs:
+            fact = rows.get(fact_id)
+            if fact_id in out or fact is None or not meanings[n].fits(fact_id, fact["content"], fact.get("tags")) \
+                    or not self.names_fit(sentences[n], fact):
+                continue
+            fact.pop("hrr_vector", None)
+            fact["similarity"] = round(meanings[n].sims[fact_id], 4)
+            fact["score"] = meanings[n].sims[fact_id] * fact["trust_score"]
+            out[fact_id] = fact
+        return list(out.values())
 
     def beyond_words(self, meaning: Meaning, query: str, words: list[dict], *, exclude=(), category: str | None = None,
                      min_trust: float = 0.3, k: int, beat: float, z_min: float, min_score: float | None = None) -> list[dict]:

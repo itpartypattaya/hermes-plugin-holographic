@@ -439,6 +439,75 @@ _ES_DECISIONS = (
 )
 _ES_EXTRACT = _ES_PREFERENCES + _ES_DECISIONS
 
+# German: the sentence has to open with the first-person statement («Ich bevorzuge …», «Ich mag …») or with an
+# adverb before the inverted verb («Normalerweise nutze ich …»), so a quote («Marco sagt, ich bevorzuge …»), a
+# condition («Wenn ich … bevorzuge», «Wenn wir beschlossen haben …») or a question without a question mark
+# (verb first: «Bevorzuge ich …») is not the user's. «Ich will / brauche / möchte» states a one-off intent, as
+# «I want / need» does in English, and is not matched. A clause opener after the verb («dass», «wenn», «ob», a
+# question word) marks an instruction or a question («Ich bevorzuge, dass du das prüfst»), so the object has to
+# be a noun-like word; «kein …» / «nicht» after the verb is a lasting dislike («Ich mag keinen Kaffee»).
+_DE_ADVERB = (r'(?:immer|nie|niemals|meist|meistens|normalerweise|grundsätzlich|generell|standardmäßig|'
+              r'üblicherweise|eigentlich|täglich|regelmäßig|häufig|überwiegend|in\s+der\s+Regel|'
+              r'am\s+liebsten|lieber|eher)')
+_DE_CLAUSE_OPENER = (r'(?:dass|ob|wenn|wie|was|wer|wen|wem|welch\w*|warum|wieso|weshalb|wo|wann|'
+                     r'dich|dir|euch|ihnen)\b')
+# A pronoun or a demonstrative with at most one noun points at what the assistant just said: «Ich mag das»,
+# «Ich mag diesen Vorschlag», «Ich nutze das Tool». A colon names the object («Ich bevorzuge dieses Format:
+# JSON mit zwei Leerzeichen») and goes on, as in French and English.
+_DE_POINTER = (r'(?:das|dies|es|das\s+da|so\s+was'
+               r'|(?:dieser|diese|dieses|diesem|diesen|jener|jene|jenes|jenem|jenen)(?:\s+[^,;:.!?\n]+)?)')
+_DE_REACTION_END = (r'(?:\s+(?:auch|sehr|wirklich|total|echt|ganz|besonders|definitiv|auf\s+jeden\s+Fall|'
+                    r'ab\s+(?:jetzt|sofort)|weiterhin))*\s*'
+                    r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$)')
+_DE_PREFERENCES = (
+    # Preferences. «Ich nutze / verwende / benutze» without an adverb is included, as «I use» is; adverbs may
+    # stand between verb and object («Ich nutze eigentlich immer …»).
+    re.compile(r'^ich\s+(?:bevorzuge|präferiere|nutze|benutze|verwende|gebrauche|mag|liebe|hasse)\s+'
+               r'(?!(?:' + _DE_ADVERB + r'\s+)*' + _DE_CLAUSE_OPENER + r')\S', re.IGNORECASE),
+    # A lasting dislike: «Ich mag keinen Kaffee», «Ich nutze nie Windows», «Ich verwende kein …»; also the
+    # negation at the end of the clause («Ich mag Kaffee nicht», «Ich nutze Windows nicht mehr»).
+    re.compile(r'^ich\s+(?:mag|bevorzuge|nutze|benutze|verwende|gebrauche)\s+(?:' + _DE_ADVERB + r'\s+)?'
+               r'(?:kein\w*|nicht\w*|nie|niemals)\s+\S', re.IGNORECASE),
+    re.compile(r'^ich\s+(?:mag|nutze|benutze|verwende|gebrauche)\s+\S[^.?!]{0,60}?\bnicht(?:\s+mehr)?\s*[.!]?\s*$',
+               re.IGNORECASE),
+    # Adverb first, the verb second: «Normalerweise nutze ich …», «Am liebsten arbeite ich mit …».
+    re.compile(r'^(?:' + _DE_ADVERB + r')\s+(?:nutze|benutze|verwende|bevorzuge|präferiere|arbeite)\s+ich\s+'
+               r'(?!(?:dass|ob|wenn|wie|was|wer|welch\w*|warum|wieso|wo|wann)\b)\S', re.IGNORECASE),
+    # «Ich arbeite immer / am liebsten mit …». A bare «Ich arbeite mit …» says nothing durable: «Ich arbeite
+    # mit Marco an dem Projekt» is a fact of the day, not a preference.
+    re.compile(r'^ich\s+arbeite\s+' + _DE_ADVERB + r'\s+mit\s+\S', re.IGNORECASE),
+    # «Mein bevorzugtes Werkzeug ist …», «Meine Lieblingssprache ist …». «Mein Name ist …» names no preference.
+    re.compile(r'^(?:mein|meine)\s+(?:lieblings\w+|bevorzugt\w+|standard\w+|default\w+)'
+               r'(?:\s+(?!ist\b|sind\b|bleibt\b)\w+)?\s+(?:ist|sind|bleibt)\s+\S', re.IGNORECASE),
+)
+_DE_DECISIONS = (
+    # Decisions of the group or the project: «Wir haben (uns) beschlossen / entschieden / vereinbart»,
+    # «Wir haben uns geeinigt». «Ich habe beschlossen …» is the person's one-off and is not matched, as
+    # «j'ai décidé» is not in French.
+    re.compile(r'^wir\s+(?:haben\s+(?:uns\s+)?|hatten\s+(?:uns\s+)?)?'
+               r'(?:beschlossen|entschieden|vereinbart|festgelegt|festgehalten|abgestimmt|geeinigt)\b',
+               re.IGNORECASE),
+    # «Wir haben uns für PostgreSQL entschieden», «Wir entscheiden uns gegen …». A bare «Wir haben uns dafür
+    # entschieden» names nothing (a reply to the assistant's proposal, as «On a choisi ça» in French).
+    re.compile(r'^wir\s+(?:haben|hatten)\s+uns\s+(?:für|gegen)\s+'
+               r'(?!(?:das|dies|es)\s+(?:entschieden|entscheiden)\b)\S+(?:\s+\S+){0,8}?\s+(?:entschieden|entscheiden)\b',
+               re.IGNORECASE),
+    re.compile(r'^wir\s+entscheiden\s+uns\s+(?:für|gegen)\s+(?!(?:das|dies|es)\b)\S', re.IGNORECASE),
+    # «Wir nutzen künftig …», «Wir setzen ab sofort auf …», «Wir bleiben bei …»: only with a marker that makes it
+    # lasting; a passing «Wir nutzen das Plugin kurz» is no decision.
+    re.compile(r'^wir\s+(?:nutzen|benutzen|verwenden|nehmen|behalten|setzen|bleiben\s+bei|stellen\s+um)\s+'
+               r'(?:ab\s+(?:sofort|jetzt|heute|morgen)|künftig|zukünftig|weiterhin|weiter|dauerhaft|'
+               r'standardmäßig|grundsätzlich|generell|immer)\b', re.IGNORECASE),
+    # «Im Projekt nutzen wir …», «Das Projekt nutzt …», «Die Regel im Projekt ist …». A clause opener after the
+    # verb is excluded as in the Spanish and French patterns.
+    re.compile(r'^(?:im\s+projekt\s+(?:nutzen|verwenden|benutzen|nehmen|brauchen)\s+wir'
+               r'|das\s+projekt\s+(?:nutzt|verwendet|benutzt|braucht|verlangt|erfordert))\s+'
+               r'(?!' + _DE_CLAUSE_OPENER + r')\S', re.IGNORECASE),
+    re.compile(r'^die\s+(?:regel|vorgabe|konvention)\s+(?:im|für\s+das|des)\s+projekt\w*\s+(?:ist|lautet|besagt)\b'
+               r'\s*:?\s+\S', re.IGNORECASE),
+)
+_DE_EXTRACT = _DE_PREFERENCES + _DE_DECISIONS
+
 # Korean (issue #234): the sentence has to open with the person (저는 / 제가 / 나는 / 내가) or with the project / we for a
 # decision (우리는 / 저희는 / 프로젝트는) and to end with the verb that states it. A question without «?» ends in 까 / 나 /
 # 니 (+ 요) or carries a question word with its particles (뭐가 / 무엇이에요 / 뭘로 / 누가 / 어디에 …), and a request to the
@@ -1121,7 +1190,8 @@ _EXTRACT_CATEGORIES = (
                  r'(?:偏好|習慣|习惯|喜歡|喜欢|愛用|爱用|傾向|倾向|會先?選用|会先?选用)[^。；！？?\n]{2,40}'),
       re.compile(r'^(?:我|本人)(?:一律|向來|向来|總是|总是|從不|从不|不習慣|不习惯|不接受|不再)[^。；！？?\n]{2,40}'),
       *_ES_PREFERENCES,
-      *_KO_PREFERENCES],
+      *_KO_PREFERENCES,
+      *_DE_PREFERENCES],
      "user_pref"),
     ([re.compile(r'\bwe\s+(?:decided|agreed|chose)\s+\S', re.IGNORECASE),
       re.compile(r'\bthe\s+project\s+(?:uses|needs|requires)\s+\S', re.IGNORECASE),
@@ -1141,7 +1211,8 @@ _EXTRACT_CATEGORIES = (
       re.compile(r'^(?:這個|这个|本|我們的|我们的)?(?:專案|项目|項目)?的?'
                  r'(?:命名規則|命名规则|命名規範|命名规范|規範|规范|慣例|惯例)(?:是|為|为|採用|采用)[^。；！？?\n]{2,40}'),
       *_ES_DECISIONS,
-      *_KO_DECISIONS],
+      *_KO_DECISIONS,
+      *_DE_DECISIONS],
      "project"),
 )
 # A reply to the assistant is not a preference (hermes-agent#22907): "I like that, sounds good", "ok, I love it", "I
@@ -1345,7 +1416,12 @@ _RE_REACTION = re.compile(
     # demonstrative, so "prefiero el café" names its object and is kept.
     r"|\bme\s+(?:gusta|encanta)(?:n)?(?:\s+" + _ES_ADVERB + r"\b)*"
     r"(?:\s+" + _ES_POINTER + r")?" + _ES_REACTION_END +
-    r"|\bprefiero(?:\s+" + _ES_ADVERB + r"\b)*\s+" + _ES_POINTER + _ES_REACTION_END,
+    r"|\bprefiero(?:\s+" + _ES_ADVERB + r"\b)*\s+" + _ES_POINTER + _ES_REACTION_END +
+    # German: "Ich mag das", "Ich mag diesen Vorschlag", with the degree words after the object ("Ich mag das
+    # sehr"), or nothing at all ("Ich mag das gern, danke" -> "Ich mag das gern"); "Ich bevorzuge dieses
+    # Format: JSON" names its object at the colon and goes on, as in French.
+    r"|\bich\s+(?:mag|bevorzuge|präferiere|nutze|benutze|verwende|gebrauche)(?:\s+" + _DE_ADVERB + r"\b)*"
+    r"\s*(?:" + _DE_POINTER + r")?" + _DE_REACTION_END,
     re.IGNORECASE)
 
 
@@ -1434,7 +1510,7 @@ def _reaction(sentence: str) -> bool:
     return not (any(p.search(rest) for patterns, _ in _EXTRACT_CATEGORIES for p in patterns)
                 or any(p.search(rest.lstrip())
                        for p in _FR_EXTRACT + _ES_EXTRACT + _RU_MNE_EXTRACT + _UK_MNE_EXTRACT + _KO_EXTRACT
-                       + (_UK_RULE,)))
+                       + _DE_EXTRACT + (_UK_RULE,)))
 
 
 def _person_today() -> date | None:

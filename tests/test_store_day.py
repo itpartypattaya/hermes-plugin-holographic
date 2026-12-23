@@ -20,7 +20,8 @@ def machine_clock(moment: datetime, offset: int):
     class Clock(datetime):
         @classmethod
         def now(cls, tz: tzinfo | None = None):
-            return moment.astimezone(tz) if tz else moment.astimezone(here).replace(tzinfo=None)
+            at = moment.astimezone(tz or here)  # a Clock again, or its astimezone() would be the real machine's
+            return cls(*at.timetuple()[:6], at.microsecond, tzinfo=tz)
 
         def astimezone(self, tz: tzinfo | None = None):
             if tz is None and self.year < 1970:

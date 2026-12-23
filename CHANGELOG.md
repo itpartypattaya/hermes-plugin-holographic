@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.58.0 — 2026-12-23
 
 What the review of holographic-memory 0.20.0 found and this plugin had too. No new setting and no change of tables. One
 default changes: search by meaning at an `https` address other than OpenAI's needs its key's variable named

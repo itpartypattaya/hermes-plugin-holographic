@@ -178,6 +178,12 @@ risk: [docs/two-topics.md](docs/two-topics.md).
   the message names. A fact already injected in this session is not repeated for `prefetch_repeat_turns` turns.
   Facts are framed as data (`#id [trust] text`), one line each. `prefetch_max_tokens` caps the block in approximate
   tokens by leaving whole facts out ([docs/context-budget.md](docs/context-budget.md)).
+- **A fact that changed after it was shown** gets a line with the next message, also when no fact is relevant to it:
+  `- #12 [changed since it was shown] …`, or corrected, ended, merged, deleted, with its present text (none for a
+  deleted one). So an agent does not go on with a text another chat, a nightly job or the bridge has replaced. Once per
+  change, at most five lines a message, the rest with the next one; they count in `prefetch_max_tokens`, before the
+  facts. What the agent changed itself in this session is not told to it. Only facts recalled before a turn are
+  followed, not those a tool read showed, and only until the conversation is compacted, reset or the agent restarts.
 - **add** takes `entities` (who the fact is about; needed for one-word names such as a first name, so later facts
   mentioning it in any form link to it), `keywords` (see [Synonyms](#synonyms-and-other-roots-keywords)) and
   `valid_from` (the date it started to hold, when the message says). A name in `entities` that cannot be one (a

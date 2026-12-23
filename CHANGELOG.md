@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **The agent hears that a fact it was shown has changed.** A fact recalled earlier in the session and since changed,
+  corrected, ended, merged or deleted by somebody else (another chat, a nightly job, the bridge) kept its old text in the
+  conversation, and the agent went on with it. The next message now brings one line per such fact, with its present text
+  (none for a deleted one), also when no stored fact is relevant to that message. Once per change, at most five a
+  message, inside `prefetch_max_tokens`; the new text passes the same screen, trust floor and cut as any recalled fact,
+  and a received fact is told to its owner only. What the agent changed itself in this session is not told, nor what was
+  shown before a compaction. No setting: with nothing changed the recall block is byte for byte what it was. Under
+  1 ms per message with 40 facts shown. After holographic-memory 0.20.0.
+
 ## 0.58.1 — 2026-12-23
 
 No change of behaviour: the secret screen gives the same answers as 0.58.0's, faster.

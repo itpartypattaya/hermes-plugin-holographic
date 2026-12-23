@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.59.1 — 2026-12-23
 
 No new setting and no change of tables or of `screen.py`. Facts stored earlier are not touched.
 

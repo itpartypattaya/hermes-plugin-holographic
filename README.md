@@ -403,7 +403,8 @@ months on, a rule the user set and a guess the agent made looked the same.
   the version, in `fact_versions.src_origin` of the current row (`status = 'current'`), not on `facts`. Stored
   times are UTC (`fact_versions.recorded_at`, `facts.created_at` / `updated_at`); for a window in local days use
   `fact_versions.recorded_on`, the same moment as a date in Hermes's timezone (the machine's own when
-  none is set; UTC for a fact stored by 0.59.2 or older).
+  none is set; without one, 0.59.2 and older recorded the UTC day). Machines in different time zones that share one
+  store should all have `timezone` set, or they disagree on what day it is for a few hours.
 - **Starting trust.** What the person said or confirmed starts 0.1 above `default_trust`, the agent's conclusion 0.1
   below it (within 0 and 1), a fact without an origin at `default_trust` as before; a `change` starts over at its
   new origin's trust, and so does a new text through `correct` or `update` (its origin is the version's unless the

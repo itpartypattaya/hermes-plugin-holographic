@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.59.4 — 2026-12-24
+
+What two reviews of 0.59.3 found around the store's day. No new setting and no change of tables or of `screen.py`.
+
+### Fixed
+- **A change or an end without a date no longer closes a fact before it began.** When a fact's start was a day ahead of the
+  machine's today, its end was put before its start and no `as_of` found it again; only its history had it. That took a
+  fact written west of UTC in the evening by 0.59.2 or older, or by a machine further east on the same store. Its end is
+  now no earlier than its start or the day it was recorded.
+- **The memory map has the days of the store**: without `--tz` it took UTC, so between midnight and 07:00 at UTC+7 what was
+  stored today was missing from its week. Now it takes the machine's zone; with `timezone` set in Hermes, give it as `--tz`.
+- **`export` dates a merge by the store's day**, not the UTC one.
+
+Also since 0.59.3, not said there: a stored moment no local clock holds (on Windows before 1970) keeps its UTC day, and without
+a `timezone` the day of an old merge is read in the machine's zone, so it may move by one. Machines in different zones on one
+store should have `timezone` set.
+
 ## 0.59.3 — 2026-12-24
 
 No new setting and no change of tables or of `screen.py`.

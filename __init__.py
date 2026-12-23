@@ -5440,7 +5440,7 @@ class HolographicMemoryProvider(MemoryProvider):
         if merged:  # facts merged into the ones shown (0.19.0): what they said, and where it lives now
             lines += ["", "## Merged into the facts above", ""]
             for m in merged:
-                lines.append(f"- #{m['from_fact_id']} → #{m['into_fact_id']} ({str(m['merged_at'])[:10]}): "
+                lines.append(f"- #{m['from_fact_id']} → #{m['into_fact_id']} ({self._store._local_day(m['merged_at'])}): "
                              f"{_one_line(m['content'], 500)}")
             result["markdown"] = "\n".join(lines)
             result["merged"] = [{"fact_id": m["from_fact_id"], "into": m["into_fact_id"], "merged_at": m["merged_at"]}

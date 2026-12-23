@@ -21,7 +21,9 @@ On 2026-10-12 the user says "I changed jobs on 1 September": the new version get
 
 - Intervals are half-open, `[valid_from, valid_to)`: on the day of a change the new version holds.
 - The granularity is a date (`YYYY-MM-DD`). The local date is taken in Hermes's configured timezone (the machine's
-  own when none is set, as Hermes does; UTC until 0.59.2). Dates in the future are refused.
+  own when none is set, as Hermes does; UTC until 0.59.2). Machines in different zones on one store do not agree on the
+  day for the hours between them: set `timezone` on each. A merge made in those hours before the update may read one
+  day off, since its moment is stored and its day is not. Dates in the future are refused.
 
 ## Nothing is invented
 

@@ -62,11 +62,24 @@ def test_a_day_in_the_text_alone_is_not_the_start(call):
     assert [r["content"] for r in boris["results"]] == ["Boris moved to Lisbon on 2026-09-01"]
 
 
-@pytest.mark.parametrize("schema", [FACT_STORE_SCHEMA, COMPACT_STORE_SCHEMA], ids=["full", "compact"])
-def test_valid_from_says_when_to_pass_it_and_what_is_no_start(schema):
-    """#267: agents left valid_from out when the text itself named the day the fact began. Both descriptions say to pass it
-    then, and that a deadline or the day of a check is not a start (a wrong start hides the fact from earlier days)."""
+def test_a_start_the_store_refuses_stores_nothing(call):
+    """Why the descriptions rule out a future day and a month alone: the whole add is refused, not only its date."""
+    for start in ("2999-01-10", "2026-09"):
+        assert "error" in call("add", content="Eve works at Initech", origin="said", valid_from=start), start
+    assert call("list")["facts"] == []
+
+
+@pytest.mark.parametrize("schema, wanted", [
+    (FACT_STORE_SCHEMA, ("Pass it when the message names that exact day", "it is not read from content",
+                         "A month or a year alone is no day", "a future day is refused",
+                         "A deadline, the day of a check or another unrelated date is not a start")),
+    (COMPACT_STORE_SCHEMA, ("YYYY-MM-DD it began, if stated", "not future", "never a deadline or check date")),
+], ids=["full", "compact"])
+def test_valid_from_says_when_to_pass_it_and_what_is_no_start(schema, wanted):
+    """#267: agents left valid_from out when the message named the day the fact began. Both descriptions say to pass it
+    then, and that a deadline or the day of a check is not a start (a wrong start hides the fact from earlier days). Whole
+    statements, not words: "use any deadline in the text" has the words too (review of PR #270)."""
     said = schema["parameters"]["properties"]["valid_from"]["description"]
-    for part in ("YYYY-MM-DD", "the text", "deadline", "check"):
+    for part in wanted:
         assert part in said, part
-    assert "never guess" in schema["description"].lower()
+    assert "only when the message gives them" in schema["description"]

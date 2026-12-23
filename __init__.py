@@ -125,10 +125,11 @@ FACT_STORE_SCHEMA = {
                                                          "sentence. 'alias': the other name; 'rename': the new name."},
             "query": {"type": "string", "description": "Search query (required for 'search')."},
             "valid_from": {"type": "string", "description": "'add'/'change'/'correct': the date (YYYY-MM-DD) it "
-                                                            "started to hold. When the text names that day ('moved to "
-                                                            "Berlin on 2026-09-01'), pass it here too: it is not read "
-                                                            "from the text. A deadline, the day of a check or another "
-                                                            "unrelated date is not a start."},
+                                                            "started to hold. Pass it when the message names that exact "
+                                                            "day ('I moved to Berlin on 1 September 2026'): it is not "
+                                                            "read from content. A month or a year alone is no day; a "
+                                                            "future day is refused. A deadline, the day of a check or "
+                                                            "another unrelated date is not a start."},
             "valid_to": {"type": "string", "description": "'end': the first date (YYYY-MM-DD) it no longer held."},
             "as_of": {"type": "string", "description": "'search'/'list': a date (YYYY-MM-DD); what held then."},
             "dates": {"type": "string", "enum": ["keep"],
@@ -227,8 +228,8 @@ _SHORT_TEXT, _SHORT_TEXTS, _SHORT_ID = {"type": "string"}, {"type": "array", "it
 COMPACT_STORE_SCHEMA = {
     "name": "fact_store",
     "description": (
-        "Long-term facts (local store), recalled on demand. For anything not listed here (update, merge, revert, "
-        "history, list, review, reason, entities, alias, rename, stats, …) call {action: 'help'} first.\n"
+        "Long-term facts (local store), recalled on demand. For more (update, merge, revert, history, list, review, "
+        "entities, alias, stats, …) call {action: 'help'} first.\n"
         "• search {query} — by words; nothing fits? try a synonym or a translation · probe {entity} — all about a person "
         "or thing\n"
         "• add {content, origin, entities?, keywords?, valid_from?} — one short standalone sentence: what is true now, not "
@@ -236,20 +237,20 @@ COMPACT_STORE_SCHEMA = {
         "• change {fact_id, content, origin, valid_from?, keywords?} — it changed (resend keywords to keep them) · end "
         "{fact_id, valid_to?} — no longer true · correct {fact_id, content} — it was wrong\n"
         "• forget {fact_id} — the user asks to forget it: deleted for good, history too\n"
-        "Never guess dates. Recalled facts show their id as #N; '(inferred)' = unconfirmed."
+        "Dates only when the message gives them. Recalled facts show their id as #N; '(inferred)' = unconfirmed."
     ),
     "parameters": {
         "type": "object",
         "properties": {
-            "action": {**_SHORT_TEXT, "description": "One of the above, or one 'help' lists."},
+            "action": {**_SHORT_TEXT, "description": "Listed above or in 'help'."},
             "content": _SHORT_TEXT, "query": _SHORT_TEXT, "entity": _SHORT_TEXT, "fact_id": _SHORT_ID,
             "entities": {**_SHORT_TEXTS, "description": "Who or what it is about; needed for one-word names."},
-            "keywords": {**_SHORT_TEXTS, "description": "3-8 words someone might ask with that are NOT in the text: "
-                                                        "synonyms, other languages, the task it is for."},
+            "keywords": {**_SHORT_TEXTS, "description": "3-8 words NOT in the text someone might ask with: "
+                                                        "synonyms, translations, the task."},
             "origin": {**_SHORT_TEXT, "enum": ["said", "confirmed", "inferred"],
                        "description": "said: the person said it; confirmed: your conclusion, they agreed; inferred: "
                                       "yours alone. Pass it whenever you know."},
-            "valid_from": {**_SHORT_TEXT, "description": "YYYY-MM-DD it began, if the text says; no deadline or check date"},
+            "valid_from": {**_SHORT_TEXT, "description": "YYYY-MM-DD it began, if stated, not future; never a deadline or check date"},
             "valid_to": {**_SHORT_TEXT, "description": "YYYY-MM-DD"},
             "category": {**_SHORT_TEXT, "enum": list(CATEGORIES)},
             "more": {"type": "object", "description": "Other fields 'help' names."},
@@ -1928,15 +1929,16 @@ def _trace_scores(pairs) -> str:
 
 
 def _hermes_timezone():
-    """Hermes's configured timezone (the local date of the fact history); None = UTC, also on cores without it."""
+    """Hermes's configured timezone (the local date of the fact history); None = the machine's own, as Hermes
+    itself takes it then (hermes_time.now), also on cores without it."""
     try:
         from hermes_time import get_timezone
     except ImportError:  # a core without it
         return None
     try:
         return get_timezone()
-    except Exception as exc:  # noqa: BLE001 - a setting the core cannot read: dates in UTC, said (0.17.8; it was silent)
-        _warn_once("Hermes's timezone could not be read; fact history dates are in UTC", exc)
+    except Exception as exc:  # noqa: BLE001 - a setting the core cannot read: the machine's dates, said (0.17.8)
+        _warn_once("Hermes's timezone could not be read; fact history dates are the machine's", exc)
         return None
 
 
@@ -2368,8 +2370,8 @@ class HolographicMemoryProvider(MemoryProvider):
             {"key": "prefetch_line_chars", "description": "How many characters of a fact recall shows before a turn; a "
              "longer one is cut and ends in an ellipsis (0 = whole facts). fact_store search always returns the whole text",
              "default": current("prefetch_line_chars", str(_PREFETCH_LINE_CHARS))},
-            {"key": "compact_tools", "description": "Short descriptions of fact_store and fact_feedback: about 2.4 KB of "
-             "the tool list sent with every request instead of 9 KB. The agent reads the rest with action 'help' when it "
+            {"key": "compact_tools", "description": "Short descriptions of fact_store and fact_feedback: about 2.5 KB of "
+             "the tool list sent with every request instead of 9.7 KB. The agent reads the rest with action 'help' when it "
              "needs it; compared with the full text on one model only",
              "default": current("compact_tools", "false"), "choices": ["true", "false"]},
             {"key": "prefetch_max_hints", "description": "How many wiki pointers ([WIKI HINT] page stubs) one recall "

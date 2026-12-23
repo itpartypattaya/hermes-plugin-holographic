@@ -99,3 +99,20 @@ def test_the_number_asked_about_leaves_its_neighbours_out(tmp_path, message, wan
     block = p.prefetch(message, session_id="x")
     p.shutdown()
     assert wanted in block and other not in block
+
+
+@pytest.mark.parametrize("message", ["ticket 4999", "What is ticket 4999 about?", "What is order #48999?", "Что с тикетом 4999?"])
+def test_a_number_the_store_does_not_hold_brings_no_neighbour(tmp_path, message):
+    """Another ticket's details are no answer about a ticket nobody stored (Codex review of #262)."""
+    p = _provider(tmp_path, (*SIBLINGS, "Тикет 4521 про сломанный лифт", "Тикет 4522 про ворота парковки"))
+    block = p.prefetch(message, session_id="x")
+    p.shutdown()
+    assert block == ""
+
+
+def test_an_amount_in_the_message_leaves_a_fact_with_another_amount(tmp_path):
+    rent = "Аренда квартиры стоит 4500 в месяц"
+    p = _provider(tmp_path, (*FACTS, rent))
+    block = p.prefetch("Напомни про аренду квартиры, отложил на неё 5000", session_id="x")
+    p.shutdown()
+    assert rent in block

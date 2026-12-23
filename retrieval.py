@@ -49,6 +49,13 @@ def _says_little(number: str) -> bool:
     return len(digits) < 3 or bool(re.fullmatch(r"(?:19|20)\d\d", digits))
 
 
+def _numbered(text: str) -> list[tuple[str, str]]:
+    """The numbers of *text* that name one thing (_names_one_thing), each with the first four letters of the word before
+    it, whatever its case form: ("tick", "4521"), («тике», "4999"); "" for a short word or none («за 5000»)."""
+    return [((m[1] or "")[:4].casefold(), m[2]) for m in re.finditer(
+        r"(?:(?<![^\W\d_])([^\W\d_]{4,24})[ \t]{1,3}[#№]?)?(?<![\w.,:/-])(\d{4,})(?![\w:/-])", text) if _names_one_thing(m[2])]
+
+
 def _names_one_thing(number: str) -> bool:
     """Four digits and more in a row that are not a year: a port, a ticket, an order. A fact that holds it is what a
     message of any length asks about (seven and more are identifiers: text.is_plain_number)."""
@@ -1118,14 +1125,16 @@ class FactRetriever:
         identifiers = [t for t in terms if t.identifier and t not in numbers]
         # "What is ticket 4521 about?" is not about ticket 4522: while a candidate holds the number asked about, those that
         # hold another of its kind and not it are left out. A fact without such a number stays: the number may be an amount.
+        # When no candidate holds it, only those that number the same kind of thing go: "ticket 4999" is not ticket 4521
+        # (Codex review of #262).
         asked = [t for t in numbers if _names_one_thing(t.word)]
         if asked:
             held_by = {f["fact_id"]: any(t.found_in(analyze(_fact_text(f))) for t in asked) for f in candidates}
-            if any(held_by.values()):
-                candidates = [f for f in candidates if held_by[f["fact_id"]] or not any(
-                    _names_one_thing(n) for n in re.findall(r"(?<![\w.,:/-])\d{4,}(?![\w:/-])", _fact_text(f)))]
-                stay = {f["fact_id"] for f in candidates}
-                gram_kept = [f for f in gram_kept if f["fact_id"] in stay]
+            kinds, known = {k for k, n in _numbered(query or "")}, any(held_by.values())
+            candidates = [f for f in candidates if held_by[f["fact_id"]] or not any(
+                known or (k and k in kinds) for k, n in _numbered(_fact_text(f)))]
+            stay = {f["fact_id"] for f in candidates}
+            gram_kept = [f for f in gram_kept if f["fact_id"] in stay]
         if identifiers:  # "qx-vps" inside Chinese text: the character overlap must not stand in for the host
             gram_kept = [f for f in gram_kept
                          if any(t.found_in(analyze(_fact_text(f))) for t in identifiers)]

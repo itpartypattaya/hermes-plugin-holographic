@@ -101,8 +101,8 @@ whether the agent uses them or not (issue #251). Measured on Hermes v1.0.8 as th
 
 | | `fact_store` + `fact_feedback` | Later, if the agent asks |
 |---|---|---|
-| default | about 9,500 bytes | nothing: it is all there |
-| `compact_tools: true` | about 2,470 bytes | `help`: about 8,200 bytes, once, kept in the conversation |
+| default | about 9,700 bytes | nothing: it is all there |
+| `compact_tools: true` | about 2,500 bytes | `help`: about 8,700 bytes, once, kept in the conversation |
 
 ```yaml
 plugins:
@@ -120,5 +120,5 @@ plugins:
   same ones, and nothing was stored where nothing should be. An early draft lost `origin` in 4 of 5 changes; with the
   field named, 6 of 6 had it. A small set and one model: try it on yours before relying on it. Two phrases changed after
   that run (a fact says what is true now; keywords name the task) and were not compared.
-- A rare action costs more, not less: the agent reads `help` first, one more request and about 8 KB in the conversation.
+- A rare action costs more, not less: the agent reads `help` first, one more request and about 8.5 KB in the conversation.
 - If the agent does not need to write at all, leave the `memory` toolset out: recall before a turn works without the tools.

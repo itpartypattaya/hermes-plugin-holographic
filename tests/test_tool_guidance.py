@@ -50,3 +50,23 @@ def test_a_task_phrase_finds_its_fact(call):
                 keywords=["закоммить это", "оформи PR"])["fact_id"]
     call("add", content="Отчёты сдаются по пятницам", origin="said")
     assert [r["fact_id"] for r in call("search", query="закоммить")["results"]] == [rule]
+
+
+def test_a_day_in_the_text_alone_is_not_the_start(call):
+    """What the descriptions of valid_from rest on (#267): the store reads no start out of the text, so `as_of` before the
+    day of recording finds the fact as undetermined; with the day in valid_from it is known to hold."""
+    call("add", content="Alice moved to Berlin on 2026-09-01", origin="said")
+    call("add", content="Boris moved to Lisbon on 2026-09-01", origin="said", valid_from="2026-09-01")
+    alice, boris = (call("search", query=q, as_of="2026-09-01") for q in ("Alice Berlin", "Boris Lisbon"))
+    assert [r["content"] for r in alice["undetermined"]] == ["Alice moved to Berlin on 2026-09-01"] and not alice["results"]
+    assert [r["content"] for r in boris["results"]] == ["Boris moved to Lisbon on 2026-09-01"]
+
+
+@pytest.mark.parametrize("schema", [FACT_STORE_SCHEMA, COMPACT_STORE_SCHEMA], ids=["full", "compact"])
+def test_valid_from_says_when_to_pass_it_and_what_is_no_start(schema):
+    """#267: agents left valid_from out when the text itself named the day the fact began. Both descriptions say to pass it
+    then, and that a deadline or the day of a check is not a start (a wrong start hides the fact from earlier days)."""
+    said = schema["parameters"]["properties"]["valid_from"]["description"]
+    for part in ("YYYY-MM-DD", "the text", "deadline", "check"):
+        assert part in said, part
+    assert "never guess" in schema["description"].lower()

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- **The agent is told when to pass `valid_from`** (#267, reported by magicbluesmoke): when the text names the day the fact
+  began ("moved to Berlin on 2026-09-01"), that day goes in `valid_from` too, and a deadline, the day of a check or another
+  unrelated date is not a start. Without it `as_of` finds the fact before the day it was recorded only as undetermined. Both
+  descriptions of `fact_store` say so, the short one (`compact_tools`) inside its 2,500 bytes. The store still reads no
+  start out of the text: a wrong one would hide the fact from every earlier day. How much more often agents pass it is
+  not measured.
+
 ## 0.59.2 — 2026-12-23
 
 The screen has the rules of holographic-memory 0.21.1 and 0.21.2 and two more. No new setting and no change of tables.

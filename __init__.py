@@ -125,7 +125,10 @@ FACT_STORE_SCHEMA = {
                                                          "sentence. 'alias': the other name; 'rename': the new name."},
             "query": {"type": "string", "description": "Search query (required for 'search')."},
             "valid_from": {"type": "string", "description": "'add'/'change'/'correct': the date (YYYY-MM-DD) it "
-                                                            "started to hold."},
+                                                            "started to hold. When the text names that day ('moved to "
+                                                            "Berlin on 2026-09-01'), pass it here too: it is not read "
+                                                            "from the text. A deadline, the day of a check or another "
+                                                            "unrelated date is not a start."},
             "valid_to": {"type": "string", "description": "'end': the first date (YYYY-MM-DD) it no longer held."},
             "as_of": {"type": "string", "description": "'search'/'list': a date (YYYY-MM-DD); what held then."},
             "dates": {"type": "string", "enum": ["keep"],
@@ -233,7 +236,7 @@ COMPACT_STORE_SCHEMA = {
         "• change {fact_id, content, origin, valid_from?, keywords?} — it changed (resend keywords to keep them) · end "
         "{fact_id, valid_to?} — no longer true · correct {fact_id, content} — it was wrong\n"
         "• forget {fact_id} — the user asks to forget it: deleted for good, history too\n"
-        "Dates only when the message gives them. Recalled facts show their id as #N; '(inferred)' = unconfirmed."
+        "Never guess dates. Recalled facts show their id as #N; '(inferred)' = unconfirmed."
     ),
     "parameters": {
         "type": "object",
@@ -246,7 +249,7 @@ COMPACT_STORE_SCHEMA = {
             "origin": {**_SHORT_TEXT, "enum": ["said", "confirmed", "inferred"],
                        "description": "said: the person said it; confirmed: your conclusion, they agreed; inferred: "
                                       "yours alone. Pass it whenever you know."},
-            "valid_from": {**_SHORT_TEXT, "description": "YYYY-MM-DD"},
+            "valid_from": {**_SHORT_TEXT, "description": "YYYY-MM-DD it began, if the text says; no deadline or check date"},
             "valid_to": {**_SHORT_TEXT, "description": "YYYY-MM-DD"},
             "category": {**_SHORT_TEXT, "enum": list(CATEGORIES)},
             "more": {"type": "object", "description": "Other fields 'help' names."},

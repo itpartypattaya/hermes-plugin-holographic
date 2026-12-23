@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.59.2 — 2026-12-23
 
 The screen has the rules of holographic-memory 0.21.1 and 0.21.2 and two more. No new setting and no change of tables.
 hermes-dreaming's copy of `screen.py` has to be made again.

@@ -1095,10 +1095,9 @@ _RE_ACCOUNT_PAIR_START = _starts_pattern(_ACCOUNT_PAIR_STARTS)
 _RE_A_LOGIN = re.compile(r"(?<!\w)(?:уч[её]тк|уч[её]тн|кред(?:ы|ов|ами)|логин|login)\w*", re.IGNORECASE)
 # What is written with a slash itself, "owner/Name2025", as whole words: a folder, a repository, a model, a branch; or a choice
 # of two, "Account types: Basic/Premium2024"
-_RE_A_FOLDER = re.compile(r"(?<!\w)(?:папк\w{1,3}|каталог\w{0,2}|директори\w{1,2}|файл\w{0,2}|пут[ьи]|folders?|director(?:y|ies)|files?|path)(?!\w)",
-                          re.IGNORECASE)
+_RE_A_FOLDER = re.compile(r"(?<!\w)(?:папк\w{1,3}|каталог\w{0,2}|директори\w{1,2}|пут[ьи]|folders?|director(?:y|ies)|path)(?!\w)", re.IGNORECASE)
 _RE_HAS_A_PATH = re.compile(
-    _RE_A_FOLDER.pattern + r"|(?<!\w)(?:репозитори\w{1,3}|репо|ветк\w{1,2}|модел\w{1,3}|образ\w{0,2}|пакет\w{0,2}|repo(?:sitory)?|branch|model|image"
+    _RE_A_FOLDER.pattern + r"|(?<!\w)(?:файл\w{0,2}|files?(?![ \t]+(?:server|share|storage))|репозитори\w{1,3}|репо|ветк\w{1,2}|модел\w{1,3}|образ\w{0,2}|пакет\w{0,2}|repo(?:sitory)?|branch|model|image"
     r"|package|page|типы?|виды?|способы?|уров(?:ень|ни)|тарифы?|types?|methods?|levels?|plans?|options?|kinds?|logs?)(?!\w)", re.IGNORECASE)
 _RE_WEB_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}", re.IGNORECASE)  # "t.me", "mia.example.com"
 _RE_WEB_ZONE = re.compile(r"\.(?:com|net|org|info|io|me|ru|su|рф|club|online|app|dev|site|work|co|ai|ua|kz|by|th|de|fr|uk|eu|us|biz|pro|shop|store|tech"
@@ -1107,9 +1106,12 @@ _RE_WEB_ZONE = re.compile(r"\.(?:com|net|org|info|io|me|ru|su|рф|club|online|a
 _RE_NO_LOGIN = re.compile(
     r"vpn|ssh|s?ftp|rdp|vnc|smb|https?|api|sso|saml|ldap|oauth\d?|wi-?fi|lan|web|google|apple|telegram|github|gitlab|microsoft|icloud"
     r"|read|write|edit|view|free|family|personal|basic|premium|pro|docs?|src|configs?|apps?|libs?|bin|home|var|etc|scripts?|plans?|notes?"
-    r"|feature|fix|release|openai|anthropic|nginx", re.IGNORECASE)
+    r"|feature|fix|release|main|master|dev|prod|stage|staging|office|workspace|tenant|openai|anthropic|nginx", re.IGNORECASE)
+# Where names are written with a slash as well, "vera/project2024": a service called so, «Логин на GitHub», «Доступ к Notion», or a project
+_RE_A_SERVICE = re.compile(r"(?<!\w)(?:(?-i:[A-Z][a-z]+(?:[A-Z][a-z]*)*)|github|gitlab|instagram|telegram|skype|проект\w{0,2}|projects?)(?!\w)",
+                           re.IGNORECASE)
 _RE_PLAIN_LOGIN = re.compile(r"[a-z][a-z0-9._+-]*|\+?\d{5,}")  # a small letter first, or a phone or an account's number
-_RE_TITLED = re.compile(r"(?:[A-Z][a-z]+|[A-Z]{2,})+\d{1,4}(?:[A-Z][A-Za-z]+|K)")  # a thing's name: Shop2025App, Stage2Prod, Premium4K
+_RE_TITLED = re.compile(r"(?:[A-Z][a-z]+|[A-Z]{2,})+(?P<number>\d{1,4})(?:[A-Z][A-Za-z]+|[A-Z]\d{1,2}|K)")  # a thing's name: Shop2025App, Stage2Prod, Premium4K
 _RE_A_WAY = re.compile(r"(?<!\w)(?:через|на|в|во|для|по|с|via|with|on|in|for|by|through)(?!\w)", re.IGNORECASE)
 _RE_PAIR_SIGN = re.compile(r"[/:]")
 
@@ -1167,20 +1169,29 @@ def _opens_an_account(pair: re.Match) -> bool:
     login, value = pair.group("login"), _value(pair.group("value")).strip("<>[]{}()*" + _VALUE_EDGE)
     between = pair.string[pair.start():pair.start("login")]
     usual, names_a_login = _RE_ACCOUNT.fullmatch(login), _RE_A_LOGIN.search(between)
-    if _is_reference(_value(pair.group("value")), assigned=False) or _RE_NO_LOGIN.fullmatch(login) \
+    # what it is a login to, after the word itself: "Login" and "Access" open a sentence with a capital
+    service = _RE_A_SERVICE.search(between, pair.end("word") - pair.start())
+    titled = _RE_TITLED.fullmatch(value)
+    if _is_reference(_value(pair.group("value")), assigned=False) or _RE_NO_LOGIN.fullmatch(login) and not (
+            names_a_login and pair.group("bare") is None and _RE_MIXED.fullmatch(value) and not titled) \
             or (_RE_A_FOLDER if usual else _RE_HAS_A_PATH).search(between):
         return False
     if usual:  # «admin/qwerty123», «root/123456»; not a role, «user/read-only»
-        return len(value) >= 6 and bool(re.search(r"[\d!#$%^&*]", value)) and not _RE_NAME.fullmatch(value) \
+        if "/" in pair.string[pair.end("login"):pair.start("value")]:
+            value = value.split("/")[0]  # «admin/Summer2024/2FA»
+        return (len(value) >= 6 or bool(re.fullmatch(r"(?=.*[A-Z])(?=.*[a-z])\S{5}", value))) and bool(re.search(r"[\d!#$%^&*]", value)) and not _RE_NAME.fullmatch(value) \
             and "/" not in value and _looks_like_a_secret(value, assigned=True)
     mail = _RE_EMAIL.fullmatch(login)
     if not mail:
-        if _RE_WEB_NAME.fullmatch(login) and _RE_WEB_ZONE.search(login) or _RE_TITLED.fullmatch(value):  # not «vera.petrov»
+        if _RE_WEB_NAME.fullmatch(login) and _RE_WEB_ZONE.search(login):  # not «vera.petrov»
+            return False
+        # a thing's name, «Доступ к Notion: workspace/Team2024Hub»; a year between two words after a login is a password too
+        if titled and (len(titled.group("number")) < 4 or service or not _RE_PLAIN_LOGIN.fullmatch(login)):
             return False
         if not _RE_PLAIN_LOGIN.fullmatch(login) and (
                 not names_a_login or not login.isascii() or pair.group("bare") and _RE_A_WAY.search(pair.group("bare"))):
             return False
-    if names_a_login and (mail or _RE_PLAIN_LOGIN.fullmatch(login)) and re.fullmatch(r"[a-z]{3,}\d{3,}[!#$%^&*]?", value) and len(value) >= 8:
+    if names_a_login and not service and (mail or _RE_PLAIN_LOGIN.fullmatch(login)) and re.fullmatch(r"[a-z]{3,}\d{3,}[!#$%^&*]?", value) and len(value) >= 8:
         return True  # «Учётка в CRM: vera/kotik2019»
     return not _RE_PRODUCT.fullmatch(value) and _pairs_a_password(pair)
 
@@ -1216,7 +1227,9 @@ def _is_kept_there(match: re.Match) -> bool:
     one after a word of keeping: «Пароль от Wi-Fi в Summer2024» may be the password."""
     text, value = match.string, _value(match.group("value")).strip("«»\"'“”„`()")
     return bool(_RE_KEPT_IN.search(text, match.start(), match.start("value"))) and bool(
-        _RE_A_MANAGER.fullmatch(value) or _RE_A_NAME.fullmatch(value) and _RE_KEEPS.search(text, max(0, match.start() - 60), match.start()))
+        _RE_A_MANAGER.fullmatch(value) or _RE_A_NAME.fullmatch(value) and (
+            _RE_KEEPS.search(text, max(0, match.start() - 60), match.start())
+            or _RE_KEEPS.search(text[match.start():match.start("value")])))
 
 
 def _holds_a_secret(match: re.Match) -> bool:

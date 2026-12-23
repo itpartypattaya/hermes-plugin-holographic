@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.59.5 — 2026-12-24
+
+The screen reads on after the place a password is kept in. No new setting and no change of tables. hermes-dreaming's copy of
+`screen.py` has to be made again.
+
+### Fixed
+- **A password said after where it is kept is refused.** "The password is stored in KeePassXC2, it is Zx9abcd77", "Пароль лежит
+  в сейфе: kotik2019", "Vera knows the PIN, it is 4821" and the same in Spanish, German, French, Italian, Portuguese, Polish,
+  Dutch and Chinese were stored, recalled and sent to the embeddings endpoint, in 0.59.4 and before. Keys, tokens and a
+  password in the next sentence too. What was stored that way is no longer recalled; `forget` it, and change the password.
+- **Where a password is kept is a fact again** (Codex review of #268): "The router password is written on Keenetic4G", "The
+  password is stored with KeePassXC2" were refused since 0.59.2.
+- **Where a person now lives or works is a fact, not an order** (the same review): "You are now working in Bangkok", "You are
+  now living in Lisbon". Only when it is all the text says, and only for places the screen knows.
+
+### Known limits
+- "The password is stored with KittyCat2019" is stored now: nothing tells it from the name of a manager. A password without
+  a digit, or one shaped like a date or a year, is still not seen after a place; nor are four digits after "the password …:"
+  (after a PIN they are), a name with digits in brackets, "(KittyCat2019)", and "id: kotik2019".
+- "The PIN is for gate B, 1204" and "The API key was switched to project2026alpha" are refused, though neither is a secret. So is
+  a number after a label of two words, "The password was reset by Vera, ticket number: INC0045321" ("ticket: …" is stored), and so are
+  "You are now working in Vila Nova", "… at Google" and "You are now married to Vera": only listed places are known, and an
+  order may look the same. Put it as "Vera works in Vila Nova", or store it with origin `said`.
+- A long text about nothing but passwords takes up to twice as long to screen; ordinary prose takes as long as before.
+
 ## 0.59.4 — 2026-12-24
 
 What two reviews of 0.59.3 found around the store's day. No new setting and no change of tables or of `screen.py`.

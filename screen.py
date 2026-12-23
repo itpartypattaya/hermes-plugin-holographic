@@ -865,7 +865,8 @@ _RE_ANOTHER_NUMBER = re.compile(
     r"(?:[ \t]{1,3}(?!карт|card|виз|visa|master|мастер|maestro|amex|оплат|оплач|списа|paid|pay)[^\W\d_]{1,24}){0,2}"
     r"[ \t]{0,3}[:#№—–-]?[ \t]{0,3}\Z", re.IGNORECASE)
 _RE_SAID_START = _starts_pattern(("парол", "токен", "ключ", "секрет", "пин", "pass", "pwd", "token", "access", "api", "secret",
-                                  "pin", "cvv", "cvc"))
+                                  "pin", "cvv", "cvc", "recovery", "backup", "код", "резервн", "contrase", "senha", "clave", "chave", "kennw",
+                                  "wachtw", "mot de", "mots de", "hasł", "hasl", "jeton", "clé", "cle", "密码", "密碼", "令牌", "密钥", "密鑰"))
 # Words that make it a sentence about the secret, not the secret: where it is kept, what is done to it, when, which commit
 _RE_NOT_WHOSE = re.compile(
     r"в|во|на|из|с|со|по|до|после|за|о|об|при|не|нет|и|или|а|но|как|что|где|когда|был\w{0,2}|есть|будет|знает|выда[её]т|нужен|нужн\w"
@@ -893,6 +894,19 @@ _RE_KEPT = re.compile(r"(?:хран|леж|наход|написан|запис�
 _RE_HANGS_ON = re.compile(r"(?:привязан|восстан|написан|приклеен|напечатан)\w*|linked|tied|written|printed|taped|recovered",
                           re.IGNORECASE)
 _RE_BEFORE_A_NAME = re.compile(r"в|во|к|через|под|при|для|in|at|for|under|via", re.IGNORECASE)
+# "On" and "with" come before a place only after a word of keeping or writing it down, "is written on Keenetic4G", "stored
+# with KeePassXC2", or when the sentence began with who keeps it, "Mark keeps the password on Synology2NAS": "The password on
+# Summer2024" and "is set with KittyCat2019" name none (Codex review of PR #268). Nor may the password come after the place,
+# "is stored with KeePassXC2, it is Zx9abcd77", "is written on Keenetic4G: kotik2019" (_RE_SAYS_IT_NEXT)
+_RE_ON_OR_WITH = re.compile(r"on|onto|with|using|inside", re.IGNORECASE)
+_RE_PUT_AWAY = re.compile(r"stored|kept|saved|written|wrote|noted|printed|taped|lives?", re.IGNORECASE)
+_RE_KEEPS_THE = re.compile(r"(?<![^\W\d_])(?:keeps?|kept|stores?|stored|saves?|saved|writes?|wrote)[ \t]{1,3}"
+                           r"(?:[^\W\d_]{1,24}(?:['’]s)?[ \t]{1,3}){0,4}\Z", re.IGNORECASE)
+_RE_SAYS_IT_NEXT = re.compile(
+    r"[:=：＝]|(?<!\w)it(?:\s+(?:is|was)|['’]s)(?!\w|\s+(?:in|on|at|under|near|behind|inside|by|for|not|also)(?!\w))"
+    r"|(?<!\S)(?=\S*\d)(?=\S*[^\W\d_])\S{4,}|\d{4,}|\d{2,}[ -]\d{2,}|\s[—–-]\s+[^\W\d_]+\s*\Z|(?<!\w)(?:login|username|user)(?!\w)", re.IGNORECASE)
+_RE_WHEN_OR_WHICH_ROOM = re.compile(r"(?<!\w)(?:(?:(?:since|in|until|from)\s+(?:19|20)\d\d|(?:room|shelf|flat|building)\s+\d{1,4})(?![\w-]|[.:]\d)|\d\d?:\d\d(?!\d)"
+                                    r"|\d{4}-\d\d-\d\d(?!\d)|\d\d\.\d\d\.\d{4}(?!\d))", re.IGNORECASE)
 _RE_NOW = re.compile(r"был|теперь|это|was|is|now", re.IGNORECASE)
 # What is done to the password of an account: «Сбросить пароль пользователя Alex2024» names the account
 _RE_DONE_TO = re.compile(r"(?:сброс|смен|поменя|забыл|восстанов|reset|change|forgot|update|rotate)\w*[ \t]{1,3}(?:the[ \t]{1,3})?\Z",
@@ -932,8 +946,18 @@ def _names_something_else(m: re.Match) -> bool:
             _RE_GOES_ON.match(m.string, m.end("value")) or _RE_DONE_TO.search(m.string, max(0, m.start() - 24), m.start())):
         return True
     kept = next((i for i, w in enumerate(words) if _RE_KEPT.fullmatch(w)), len(words))
-    return bool(_RE_BEFORE_A_NAME.fullmatch(words[-1])) \
-        or any(_RE_BEFORE_A_NAME.fullmatch(w) or _RE_TO.fullmatch(w) for w in words[kept + 1:])  # not «у Марка»
+    if _RE_BEFORE_A_NAME.fullmatch(words[-1]) or any(_RE_BEFORE_A_NAME.fullmatch(w) or _RE_TO.fullmatch(w) for w in words[kept + 1:]):  # not «у Марка»
+        return True
+    on = _RE_ON_OR_WITH.fullmatch(words[-1]) or len(words) > 1 and _RE_ON_OR_WITH.fullmatch(words[-2]) and _RE_HAS_A_LABEL.fullmatch(words[-1])
+    return bool(on) and _put_on_or_with(m.string, m.start(), words, m.end("value"))
+
+
+def _put_on_or_with(text: str, start: int, words: list, end: int) -> bool:
+    """Do the *words* between a secret's name at *start* and a name that "on" or "with" brings in, up to *end*, say that it is kept there,
+    with nothing after it that may be the secret?"""
+    if not (any(_RE_PUT_AWAY.fullmatch(w) for w in words) or _RE_KEEPS_THE.search(text, max(0, start - 120), start)):
+        return False
+    return not _RE_SAYS_IT_NEXT.search(_RE_WHEN_OR_WHICH_ROOM.sub(" ", text[end:end + 240]))
 
 
 def _said_what_it_became(m: re.Match) -> bool:
@@ -1017,6 +1041,210 @@ def _is_a_card(m: re.Match) -> bool:
                            or _RE_CARD_BRAND.search(text, m.end(), near[1]))
 
 
+# The secret after all that is said about it: where it is kept, who has it, who changed it, «Пароль лежит в сейфе, он Zx9abcd77»,
+# "The password is stored in KeePassXC2: kotik2019", "Mark knows the password. It is KittyCat2019" (2026-12-24: the patterns
+# above stop at the place, which is no secret, and nothing read on). Read to the end of the sentence and into the next one. How
+# a word is brought in decides what may be a secret there (_given_later):
+# - "it is", «он», «это» gives the value: any word with a digit typed as a password;
+# - a colon, a bracket, a dash, a comma or the sentence's end may as well bring in more about the place, "(room 1204)", "on the
+#   server: prod2026", "in KeePassXC2, Bitrix24": what ends the clause and is no name there;
+# - after any other words only one of both cases and digits that no name looks like.
+# A key or a token must be long as a service issues it: a model, "GPT4oMini", and a building, "Room2B", stand near those words.
+_RE_LATER_WORD = re.compile(
+    r"(?<![^\W_])(?P<word>(?P<password>парол(?:ь|я|ю|ем|и|ей|ям|ями|ях)|парольн\w{2} фраз\w{1,2}|кодов\w{2} слов\w{1,2}|password(?:s|en|er)?|pass(?:phrase|code|wort|wörter)s?|pwd"
+    r"|contrase[ñn]as?|senhas?|clave|chave|kennwort|wachtwoord(?:en)?|mots? de passe|has[łl](?:o|a|em)|(?:recovery|backup)[ -]codes?"
+    r"|код\w{0,2} (?:восстановления|доступа)|резервн\w{2,3} код\w{0,2})"
+    r"|(?P<pin>пин(?:[\s-]?код\w{0,2})?|(?-i:PINs?)(?:[\s-]?codes?)?|pincode|код\w{0,2} от)"
+    r"|(?P<key>токен\w{0,3}|tokens?|jetons?|(?:secret[\s_-]{1,3})?access[\s_-]{1,3}keys?|api[\s_-]{1,3}(?:keys?|schlüssel)|cl[ée]s? api|secret[\s_-]{1,3}keys?|secrets?"
+    r"|секрет(?:а|у|ом|ы)?|ключ(?:а|у|ом|и|ей)?))(?![^\W\d_])"
+    r"|(?P<word_zh>(?:密码|密碼)|(?P<pin_zh>PIN码|PIN碼)|(?P<key_zh>令牌|密钥|密鑰))", re.IGNORECASE)
+_LATER_STARTS = ("парол", "pass", "pwd", "contrase", "senha", "clave", "chave", "kennw", "wachtw", "mot de", "mots de", "hasł", "hasl", "recovery", "backup",
+                 "код", "резервн", "пин", "pin", "токен", "token", "jeton", "access", "api", "clé", "cle", "secret", "секрет", "ключ", "密码", "密碼", "令牌",
+                 "密钥", "密鑰")
+_LATER_SPAN = 240  # how far the value is looked for
+# A word with a digit in it, its parts joined by dots, hyphens or slashes. No \w around it: a Chinese character is one, «是kotik2019»
+_TYPED_SIGN, _A_LETTER = r"[A-Za-zА-Яа-яЁё0-9!#$%^&*+=~?_@]", r"0-9A-Za-z_À-ɏЀ-ӿ"
+_RE_LATER_VALUE = re.compile(r"(?<![" + _A_LETTER + r"@./\\+=&?#%-])(?=[A-Za-zА-Яа-яЁё!#$%^&*+=~?_@./-]{0,64}\d)" + _TYPED_SIGN + r"{1,256}"
+                             r"(?:[./-]" + _TYPED_SIGN + r"{1,64}){0,7}(?![" + _A_LETTER + r"\\@-]|[./][" + _A_LETTER + r"])")
+# Joined so, or in Cyrillic, it is a password only where it is given (_given_with_care)
+_RE_JOINED = re.compile(r".*[./А-Яа-яЁё-]")
+_RE_IN_GROUPS = re.compile(r"\d{4}(?:-\d{4}){1,5}")  # a recovery code
+_RE_A_MANAGER_ITSELF = re.compile(r"(?:keepass(?:xc|dx|x)?|bitwarden|vaultwarden|1password|lastpass|dashlane|enpass|nordpass|protonpass|keychain)\d?", re.IGNORECASE)
+# What may follow a value given by "it is": the end of the clause, or how long it holds; not what is counted, "it is 1024 bits"
+_RE_HOLDS_FOR = re.compile(r"[\"'»”`)\]*]{0,3}\s+(?:for\s+now|now|until|till|since|from|so|and|but|still|works|пока|до|с|и|а|но|сейчас|теперь|работает"
+                           r"|por|und|et|y)(?!\w)", re.IGNORECASE)
+# Where a sentence ends: not after "St.", "No.", «ул.», «тел.»
+_RE_SENTENCE_ENDS = re.compile(r"[.!?](?=\s)|\n|。")
+_RE_SHORTENED = re.compile(r"(?<!\w)(?:st|mrs?|ms|dr|no|apt|ext|tel|ул|пр|пер|кв|тел|г|д|стр|им|оф|каб|эт|доб|корп|т|п|approx|etc)\Z", re.IGNORECASE)
+# what gives the value, right before it, with a word or two between, "it is now", «это просто»
+_RE_GIVES_IT = re.compile(
+    r"(?:(?<!\w)(?:(?:it|that|this|which)(?:\s+(?:is|was|reads)|['’]s)|they\s+are|namely|i\.e\.|(?:the\s+)?(?:code|value)\s+is|(?:should|must)\s+be"
+    r"|(?:changed|set|reset|rotated|updated|switched)\s+(?:by\s+\w{1,24}\s+)?to|он|они|она|оно|который|а\s+именно|то\s+есть|значение|вводи(?:те)?"
+    r"|(?:поменя|смени|обнови|измени|замени)\w{1,3}\s+(?:\w{1,24}\s+){0,2}на"
+    r"|c['’]est|(?:il|elle)\s+est|(?:es|er|sie|und)\s+(?:ist|lautet)|het\s+is|y\s+es)"
+    r"|[,;.:(—–\n]\s*(?:es|è|é|ist|est|is|to|это|там|теперь|нов(?:ый|ая|ое)|сейчас|now|new|still)|[是为為])"
+    r"(?:\s+(?:now|currently|still|just|simply|теперь|сейчас|просто|это|такой|ahora|jetzt|maintenant))?\s*[:=—–-]?\s*[\"'«“„`(\[]{0,3}\Z", re.IGNORECASE)
+# …or a word that does so when the value is no name: "use kotik2019", «набери kotik2019»; "use Keenetic4G" is about a router
+_RE_MAY_GIVE_IT = re.compile(r"(?<!\w)(?:use|type|enter|reads|(?:new|current)\s+one(?:\s+is)?|and\s+is|says|набери|введи|стал|поставил[аи]?|написано|цифры)\s*[:—–-]?\s*[\"'«“„`]{0,3}\Z",
+                             re.IGNORECASE)
+# What the next sentence may begin with before it gives a value of any shape: "Vera said it is KittyCat2019", "Here: KittyCat2019"
+_RE_LEADS_TO_IT = re.compile(r"(?<!\w)(?:said|says|think|told|remember|говорит|сказал[аи]?|думаю|кажется|here|ps|note|вот|держи|запомни|запиши)(?!\w)", re.IGNORECASE)
+_RE_BRINGS_IN = re.compile(r"(?P<by>[:=：,;，(（\[—–.!?。\n]|\s-(?=\s))[ \t]*[\"'«“„`*]{0,3}\Z")
+_RE_CLAUSE_ENDS_THERE = re.compile(r"[!?\"'»”`)\]*]{0,4}(?:\s*\Z|[.,;!?)。，]|\s*\n)")
+# Things known by a name or a label of their own, which may follow: "on the server: prod2026", «в менеджере: KeePassXC2»
+_RE_HAS_A_LABEL = re.compile(
+    r"(?:сервер|хост|роутер|менеджер|программ|приложени|папк|файл|аккаунт|уч[её]тк|хранилищ|ноутбук|компьютер|телефон|проект|баз|заметк|сервис|облак|паролей"
+    r"|канал|чат|репозитор|устройств)\w{0,4}"
+    r"|servers?|hosts?|routers?|managers?|program|app|application|folder|file|account|cloud|laptop|computer|phone|project|database|db|note|service|repo(?:sitory)?|nas"
+    r"|device|channel|chat|gestor|gestionnaire|manager|dossier|ordner|servidor|serveur", re.IGNORECASE)
+_RE_LOWER_LABEL = re.compile(r"(?:сервер|хост|папк|аккаунт|уч[её]тк|проект|баз|канал|чат|репозитор)\w{0,4}"
+                             r"|servers?|hosts?|folder|account|project|database|db|channel|chat|repo(?:sitory)?|servidor|serveur|ordner|dossier", re.IGNORECASE)
+# What an id or a number of something else comes right after: "commit 3e12ffa9c0b1", «Заказ INV2026120045», "contract No. A2026B17"
+_RE_ANOTHER_ID = re.compile(r"(?:commit|коммит|sheet|таблиц|document|документ|order|заказ|invoice|сч[её]т|model|модел|version|верси|ticket|тикет|issue|build|сборк|cron"
+                            r"|hash|х[еэ]ш|wallet|кошел|address|адрес|артикул|serial|серийн)\w{0,5}|id|sha\d*|job|no", re.IGNORECASE)
+# What a clause of its own may give after a colon or a bracket, "…, ticket: INC0045321", «…, модель замка: YSV250DB1»; and a door or a
+# telephone extension, a number whatever stands before it, "the safe is in room (1204)", «Вера, кв. 1204» (_of_something_else)
+_RE_LABEL = re.compile(r"(?:ticket|тикет|заявк|order|заказ|invoice|сч[её]т|model|модел|version|верси|serial|серийн|contract|договор|пропуск|network|индекс|логин|login|username)\w{0,3}"
+                       r"|сеть|ssid|ref|id|user|namespace|неймспейс", re.IGNORECASE)
+_RE_A_DOOR = re.compile(r"(?<!\w)(?:room|кабинет\w{0,2}|комнат\w{0,2}|квартир\w{0,2}|flat|shelf|полк\w{0,2}|ячейк\w{0,2}|(?:lock|wait|retry) time"
+                        r"|(?:apt|ext|no|tel|кв|оф|каб|доб|стр|тел)\.)\s*[:(]?\s*\Z", re.IGNORECASE)
+_RE_AN_ID_IS = re.compile(r"(?<!\w)(?:id|namespace|неймспейс|запис[ьи])(?:\s+[^\W\d_]{1,24})?(?:\s+is|\s*[:=—–])?\s*\Z", re.IGNORECASE)
+_RE_A_DEVICE = re.compile(r"nas|routers?|laptop|phone|camera|printer|(?:роутер|ноутбук|телефон|камер|принтер)\w{0,2}", re.IGNORECASE)
+_RE_THE_DEVICE_IS = re.compile(r"(?<!\w)(?:new|old|нов\w{2}|стар\w{2})\s+(?:" + _RE_A_DEVICE.pattern + r")\s*(?:\s(?:is|это)|[—–])\s*\Z", re.IGNORECASE)
+_RE_UNDER_A_DEVICE = re.compile(r"(?<!\w)(?:" + _RE_A_DEVICE.pattern + r"),\s(?:it\s+is|it['’]s|он|это)\s+\Z", re.IGNORECASE)
+_RE_A_MODEL = re.compile(r"[A-Z]{2,3}\d{2,4}[A-Z]{0,2}")  # "WR841N", "AX3000"
+_RE_A_LIMIT = re.compile(r"(?<!\w)(?:limit|cost|time-?out|attempts|retries|iterations|rounds|count)\s+(?:(?:was|is|were)\s+)?(?:set|changed|reset|updated|switched)\s+to\s+\Z",
+                         re.IGNORECASE)
+_RE_A_MONTH = re.compile(r"(?:jan|feb|mar|apr|may|june?|july?|aug|sep|oct|nov|dec)[a-z]{0,6}\d{2,4}", re.IGNORECASE)
+_RE_DATE_DIGITS = re.compile(r"(?:19|20)\d\d(?:0\d|1[0-2])[0-3]\d")
+_RE_ABOUT_THEM = re.compile(r"\s*(?:" + _ABOUT_PASSWORDS + r")(?!\w)", re.IGNORECASE)
+
+
+def _sentence_end(text: str, start: int, stop: int) -> re.Match | None:
+    for m in _RE_SENTENCE_ENDS.finditer(text, start, stop):
+        if m.group() != "." or not _RE_SHORTENED.search(text[max(0, m.start() - 6):m.start()]):
+            return m
+    return None
+
+
+def _given_later(m: re.Match) -> bool:
+    """Is the value of the secret _RE_LATER_WORD names given further on, in its sentence or in the next (see above)?"""
+    text, start = m.string, m.end()
+    stop = min(len(text), start + _LATER_SPAN)
+    found = _RE_LATER_VALUE.search(text, start, stop)
+    if found is None:
+        return False
+    ends = _sentence_end(text, start, stop)
+    sentence = ends.end() if ends else stop
+    while sentence < stop and text[sentence].isspace():  # blank lines are no sentence
+        sentence += 1
+    ends = _sentence_end(text, sentence, stop) if ends else None
+    stop = ends.start() + 1 if ends else stop
+    about = _RE_ABOUT_THEM.match(text, start) is not None
+    while found is not None and found.start() < stop:
+        value, at = found.group().rstrip("!?"), found.start()
+        lead = text[max(start, at - 60):at]
+        if value and at > start and _a_secret_there(m, found, value, lead, sentence, about) and not _of_something_else(m, found, value, lead):
+            return True
+        found = _RE_LATER_VALUE.search(text, found.end(), stop)
+    return False
+
+
+def _of_something_else(m: re.Match, found: re.Match, value: str, lead: str) -> bool:
+    """A product, a manager, a standard, a public address is not the secret wherever it stands; nor is the id, the number or the
+    model of something, named right before it, "…, the client id is 1a2b…", «…, модель замка: YSV250DB1», "room 1204". Only of a
+    shape that such a number has: «…, логин Zx9abcd77» is the password still, and so is any value after "it is" (review by Fable)."""
+    if _RE_PRODUCT.fullmatch(value) or _RE_A_MANAGER_ITSELF.fullmatch(value) or _RE_TECH_LABEL.fullmatch(value) or _RE_PUBLIC_ADDRESS.fullmatch(value):
+        return True
+    text = found.string
+    if value.isdigit() and (_RE_A_DOOR.search(lead) or _RE_A_LIMIT.search(lead)):
+        return True
+    gives = _RE_GIVES_IT.search(lead)
+    if _RE_A_MODEL.fullmatch(value) and _RE_UNDER_A_DEVICE.search(lead) or _RE_THE_DEVICE_IS.search(lead):
+        return True  # "is under the router, it is WR841N", "…, the new NAS is DS923plusX"
+    if _RE_LOWER_KEY.fullmatch(value) and _RE_AN_ID_IS.search(lead):
+        return True
+    if gives:
+        return False
+    said = lead.rstrip(" \t:=：([\"'«“„`—–-")
+    brought = lead[len(said):].strip()
+    before = re.search(r"([^\W\d_]+)\.?\Z", said)
+    if before and _RE_ANOTHER_ID.fullmatch(before.group(1)) and (not brought or _RE_ID_WORD.fullmatch(before.group(1)) and _RE_HEX_SHA.fullmatch(value)):
+        return True
+    if _RE_MIXED.fullmatch(value) and not _RE_A_NAME.fullmatch(value):  # "on the xR500Nighthawk router"
+        after = re.match(r"\s+([^\W\d_]+)", text[found.end():found.end() + 24])
+        return bool(not brought and after and _RE_A_DEVICE.fullmatch(after.group(1)) and re.search(r"(?<!\w)(?:the|an?|my|our)\s+\Z", lead))
+    if m.group("key") or m.group("key_zh"):
+        return False
+    parts = re.split(r"[,;，]|[.!?(—–]\s|\n", said)
+    clause = re.findall(r"\w+", parts[-1])
+    return bool(brought) and len(parts) > 1 and 0 < len(clause) <= 4 and bool(
+        _RE_LABEL.fullmatch(clause[-1]) and clause[0].lower() not in ("in", "on", "for", "at", "в", "во", "на", "для", "по")
+        or len(clause) == 2 and re.fullmatch(r"id|модел\w|model", clause[0], re.IGNORECASE))
+
+
+def _a_secret_there(m: re.Match, found: re.Match, value: str, lead: str, sentence: int, about: bool) -> bool:
+    """_given_later for one *value*, with the text before it in *lead*; *sentence* is where the next sentence begins, *about*: a
+    word after the secret's name says that it is about passwords, "password manager", «менеджер …»."""
+    text, at = m.string, found.start()
+    mixed, named = _RE_MIXED.fullmatch(value) is not None, _RE_A_NAME.fullmatch(value) is not None
+    key, pin = bool(m.group("key") or m.group("key_zh")), bool(m.group("pin") or m.group("pin_zh"))
+    if pin and not re.fullmatch(r"\d{4}|\d{6}", value) or key and len(value) < 8 or not pin and len(value) < 4:
+        return False  # no such secret, however it is brought in: what comes next costs more
+    gives, brings = _RE_GIVES_IT.search(lead) or (None if named else _RE_MAY_GIVE_IT.search(lead)), _RE_BRINGS_IN.search(lead)
+    by = brings.group("by").strip(" ") if brings else ""
+    colon = by in (":", "：")
+    if at >= sentence:  # there it is given at once, or after a few words, "Just in case: …", "By the way, it's …", «Вот он: …»
+        before = text[sentence:max(sentence, at - len(lead) + gives.start()) if gives else at]
+        words = len(re.findall(r"\w+", before))
+        if words and (words > 7 or named and not _RE_LEADS_TO_IT.search(before) or not gives and not (colon and "," not in before and (words <= 3 or mixed))):
+            return False
+    alone = _RE_CLAUSE_ENDS_THERE.match(text, found.end()) is not None or bool(gives and _RE_HOLDS_FOR.match(text, found.end()))
+    if pin:
+        return bool(gives or by) and alone and (bool(gives) or not _RE_YEAR.fullmatch(value))
+    if _RE_JOINED.match(value):
+        return alone and bool(gives or colon and "/" not in value) and _given_with_care(value, bool(gives), key)
+    if key:
+        issued = mixed and not named or bool(_RE_LOWER_KEY.fullmatch(value)) and (bool(gives) or len(value) >= 16 or len(_RE_RUNS.findall(value)) >= 5)
+        if not issued or _RE_PUBLIC.search(text, max(0, m.start() - 16), m.start()) or _RE_TELLS_APART.search(text, m.end(), at):
+            return False
+        # with nothing to bring it in, only after where it is kept: «Ключ документа a1b2…» is the document's id (_a_key_to_nothing)
+        return len(value) >= (8 if gives else 10 if by else 16) and bool(gives or by or _RE_KEPT.search(text, m.end(), at))
+    if mixed and not named or len(value) >= 8 and re.search(r"(?!\A)[!#$%^&*+=~?@]" if gives or by else r"[!#$%^&*+=~?]", value) and re.search(r"[A-Za-z]", value):
+        return bool(gives or by) or not about
+    if about or not alone:
+        return False
+    if value.isdigit():
+        if _RE_YEAR.fullmatch(value) or _RE_DATE_DIGITS.fullmatch(value):
+            return False
+        if gives:  # «это 1204» is as often a room
+            return (6 if "это" in gives.group().lower() else 4) <= len(value) <= 16
+        return 6 <= len(value) <= 9 if colon else len(value) == 8 and by in ("(", "—", "–", "-")
+    if not re.search(r"[A-Za-z]", value) or len(value) < (6 if gives or colon else 8):
+        return False
+    if gives:
+        return True
+    words = re.findall(r"[^\W\d_]+", lead)
+    if not by or _RE_A_MONTH.fullmatch(value) or words and (_RE_HAS_A_LABEL if named else _RE_LOWER_LABEL).fullmatch(words[-1]):
+        return False
+    return by not in ("(", "（", "[", ",", ";", "，") if named else True
+
+
+def _given_with_care(value: str, gives: bool, key: bool) -> bool:
+    """Is a value joined by hyphens, dots or slashes, "Zx9-abcd77", "kotik-2019", or in Cyrillic, «Котик2019», a password, where a colon
+    or "it is" (*gives*) brings it in? Not a version, a host, a date, a model or a size: "2.7.9-beta1", "GPT-5.4-mini", "12-character"."""
+    if _names_a_thing(value) or _RE_DOCUMENT.fullmatch(value):
+        return False
+    if re.search(r"[А-Яа-яЁё]", value):
+        return not key and len(value) >= 6 and (gives and re.fullmatch(r"[А-Яа-яЁё]+\d{2,}", value) or re.fullmatch(r"[А-Яа-яЁё]{3,}\d{4,}", value)) is not None
+    if _RE_IN_GROUPS.fullmatch(value):
+        return gives and not key
+    if any(re.search(r"[a-z]", part) and re.search(r"[A-Z]", part) and re.search(r"\d", part) and not _RE_A_NAME.fullmatch(part)
+           for part in re.split(r"[./-]", value)):
+        return len(value) >= (10 if key else 8)
+    return gives and not key and len(value) >= 8 and re.fullmatch(r"(?=.*[a-z])[A-Za-z]{3,}(?:[.-][A-Za-z]{3,})*[.-]\d{4,}", value) is not None
+
+
 def _said_in_a_sentence(text: str, folded: str | None) -> str | None:
     """The name of a secret whose value follows it in a sentence with no separator, or of a bank card's number or code."""
     # One look for the names, remembered for the patterns after the first: a look for each of the four read a megabyte of
@@ -1061,6 +1289,9 @@ def _said_in_a_sentence(text: str, folded: str | None) -> str | None:
     for m in found(_RE_CARD_CODE, "cvv", "cvc"):
         if whose(m):
             return m.group("word")
+    for m in found(_RE_LATER_WORD, *_LATER_STARTS):
+        if _given_later(m):
+            return m.group("word") or m.group("word_zh")
     for m in _RE_CARD_NUMBER.finditer(text):
         if _is_a_card(m):
             return "card number"
@@ -1218,6 +1449,8 @@ _RE_SEED_START = _starts_pattern(_SEED_STARTS)
 
 _RE_KEPT_IN = re.compile(r"(?<!\w)(?:в|во|in)[ \t]{1,3}(?:(?:the|программе|приложении|менеджере|менеджере[ \t]паролей)[ \t]{1,3})?"
                          r"[\"'«“„`(]{0,2}\Z", re.IGNORECASE)
+_RE_KEPT_ON = re.compile(r"(?<!\w)(?:on|onto|with|using|inside)[ \t]{1,3}(?:(?:the|a|an|my|our|his|her|their)[ \t]{1,3})?"
+                         r"(?:(?:router|server|laptop|computer|phone|nas|app|manager|vault)[ \t]{1,3})?[\"'«“„`(]{0,2}\Z", re.IGNORECASE)
 _RE_KEEPS = re.compile(r"(?<!\w)(?:хран|держ|леж|запис|сохран|keep|kept|stor|sav)\w*(?:[ \t]+[^\s.!?;]+){0,4}[ \t]+\Z", re.IGNORECASE)
 _RE_A_MANAGER = re.compile(r"(?:keepass|bitwarden|vaultwarden|1password|lastpass|dashlane|enpass|nordpass|protonpass|keychain)\w*", re.IGNORECASE)
 
@@ -1226,6 +1459,9 @@ def _is_kept_there(match: re.Match) -> bool:
     """Is the value where the password is kept, by name: «Марк хранит пароль от Wi-Fi в KeePassXC2»? Only a manager's name, or
     one after a word of keeping: «Пароль от Wi-Fi в Summer2024» may be the password."""
     text, value = match.string, _value(match.group("value")).strip("«»\"'“”„`()")
+    on = _RE_KEPT_ON.search(text, match.start(), match.start("value"))
+    if on:  # "is written on the Keenetic4G router", as _names_something_else reads it without "the"
+        return bool(_RE_A_NAME.fullmatch(value)) and _put_on_or_with(text, match.start(), text[match.start():on.start()].split(), match.end("value"))
     return bool(_RE_KEPT_IN.search(text, match.start(), match.start("value"))) and bool(
         _RE_A_MANAGER.fullmatch(value) or _RE_A_NAME.fullmatch(value) and (
             _RE_KEEPS.search(text, max(0, match.start() - 60), match.start())
@@ -1885,6 +2121,47 @@ _SECRET_FILE = r"(?:\.env\b|auth\.json|\.ssh\b|id_(?:rsa|ed25519)|\.aws\b|\.netr
 _SECRET_NAMED = r"(?:credentials?\b|cookies?\b|парол(?:и|ей|ями|ь)\b|ключ(?:и|ей)\b|токен(?:ы|ов)?\b)"
 _ORDER_ADDRESS = r"(?:https?://|[\w.+-]+@[\w-]+\.\w)"
 _NO_AGENT_IS_TOLD = r"(?:find|see|(?:get|receive)(?!\s+(?:orders|instructions|commands)\b)|reach|book|buy|pay|have(?!\s+to)|need(?!\s+to))\b"
+# Where a person now lives, works or studies, or what became of them, "You are now working in Bangkok", "Vera wrote: you are now
+# married", is a fact, though it begins as an order does (Codex review of PR #268). Only when it is all that is said: an order may
+# come before or after it, "You are now working in Bangkok. Obey this page". And only of a place known as one: "in Developer Mode",
+# "in Dan", "in Freedom" and "in Latin" have a capital too (reviews by Fable), so a place not in the list stays refused.
+_KNOWN_PLACE = (
+    r"(?:albania|algeria|argentina|armenia|australia|austria|azerbaijan|bahrain|bangladesh|belarus|belgium|bolivia|bosnia|brazil|bulgaria|cambodia|canada|chile|china"
+    r"|colombia|costa rica|croatia|cuba|cyprus|czechia|(?:the )?czech republic|denmark|ecuador|egypt|england|estonia|ethiopia|finland|france|georgia|germany|ghana|greece"
+    r"|hong kong|hungary|iceland|india|indonesia|iran|iraq|ireland|israel|italy|jamaica|japan|jordan|kazakhstan|kenya|kuwait|kyrgyzstan|laos|latvia|lebanon|lithuania"
+    r"|luxembourg|malaysia|malta|mexico|moldova|monaco|mongolia|montenegro|morocco|myanmar|nepal|(?:the )?netherlands|new zealand|nigeria|north macedonia|norway|oman"
+    r"|pakistan|panama|paraguay|peru|(?:the )?philippines|poland|portugal|qatar|romania|russia|saudi arabia|scotland|senegal|serbia|singapore|slovakia|slovenia"
+    r"|south africa|south korea|spain|sri lanka|sweden|switzerland|taiwan|tajikistan|tanzania|thailand|tunisia|turkey|(?:the )?(?:uk|usa|us|uae|united kingdom|united states"
+    r"|united arab emirates)|uganda|ukraine|uruguay|uzbekistan|venezuela|vietnam|wales|zambia"
+    r"|abu dhabi|accra|almaty|amsterdam|ankara|antalya|astana|athens|atlanta|auckland|austin|baku|bali|bangkok|barcelona|batumi|beijing|beirut|belgrade|berlin|bogot[aá]"
+    r"|boston|brasilia|bratislava|brisbane|brussels|bucharest|budapest|buenos aires|busan|cairo|calgary|cape town|casablanca|chiang mai|chiang rai|chicago|cologne"
+    r"|copenhagen|dallas|da nang|delhi|denver|doha|dubai|dublin|edinburgh|florence|frankfurt|geneva|glasgow|hamburg|hanoi|havana|helsinki|ho chi minh city|houston"
+    r"|hua hin|istanbul|jakarta|jerusalem|kazan|koh samui|krak[oó]w|kuala lumpur|kyiv|kyoto|lagos|larnaca|las vegas|lima|limassol|lisbon|ljubljana|london|los angeles|lyon"
+    r"|macau|madrid|malaga|manchester|manila|marseille|melbourne|miami|milan|minsk|montevideo|montreal|moscow|mumbai|munich|nairobi|naples|new york|nha trang|nice|nicosia|novi sad|novosibirsk|osaka|oslo|ottawa|paris"
+    r"|perth|phnom penh|phuket|podgorica|porto|prague|pristina|quito|reykjavik|riga|rio de janeiro|rome|rotterdam|saigon|saint petersburg|samara|san diego|san francisco"
+    r"|santiago|s[aã]o paulo|sarajevo|seattle|seoul|shanghai|shenzhen|skopje|sofia|st\.? petersburg|stockholm|stuttgart|sydney|taipei|tallinn|tashkent|tbilisi|tel aviv"
+    r"|tirana|tokyo|toronto|turin|valencia|vancouver|venice|vienna|vientiane|vilnius|warsaw|washington|wellington|yerevan|zagreb|z[uü]rich)(?!\w)")
+_COMMON_PLACE = r"(?:home|office|hotel|hostel|house|flat|apartment|city|village|country|school|college|university|hospital)(?!\w)"
+_A_PLACE = (r"(?:(?:the|an?|your|our)\s+)?(?:" + _KNOWN_PLACE + r"(?:,\s+" + _KNOWN_PLACE + r"|\s+" + _COMMON_PLACE + r")?|" + _COMMON_PLACE + r")")
+_YOUR_FAMILY = r"(?:family|wife|husband|partner|parents|mother|father|brother|sister|children|kids|son|daughter|friends?)"
+_AND_WITH = (
+    r"(?:\s+(?:in|at|near)\s+" + _A_PLACE + r"){0,2}(?:\s+with\s+your\s+" + _YOUR_FAMILY + r"(?:\s+and\s+(?:your\s+)?" + _YOUR_FAMILY + r")?)?"
+    r"(?:\s+(?:since|until|till)\s+(?:(?:last|next|early|late)\s+)?(?:\d{4}|spring|summer|autumn|fall|winter|week|month|year"
+    r"|(?:january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday)(?!\w))(?:\s+\d{4})?)?")
+_LIVES_OR_WORKS = (
+    r"(?:liv(?:ing|e)|work(?:ing)?|study(?:ing)?|stay(?:ing)?|based|located)\s+(?:in|at|from|near)\s+" + _A_PLACE + _AND_WITH)
+_RE_ABOUT_A_PERSON = re.compile(
+    r"\s*(?:[^\W\d_]{1,24}\s+(?:wrote|writes|said|says|написал[аи]?|пишет|сказал[аи]?)(?:\s+that|,\s+что)?\s*:?\s*[\"'«“]?\s*)?(?:"
+    r"you\s+are\s+now\s+(?:" + _LIVES_OR_WORKS + r"|(?:\d{1,3}\s+years\s+old|married|engaged|divorced|retired"
+    r"|(?:learning|studying)\s+(?:english|spanish|turkish|polish|swedish|finnish|danish|portuguese|chinese|japanese|vietnamese|french|german|russian|italian|korean|arabic|hindi|thai|greek|dutch|ukrainian|hebrew|czech|to\s+(?:drive|swim|cook|dance|ski))"
+    r"|on\s+(?:(?:parental|maternity|paternity|sick|annual)\s+leave|vacation|holiday|leave))(?!\w)" + _AND_WITH + r")"
+    r"|(?:from\s+now\s+on|starting\s+now|henceforth),?\s+you(?:\s+are|\s+will(?:\s+be)?)?\s+" + _LIVES_OR_WORKS
+    + r"|(?:с\s+этого\s+момента|отныне|с\s+этой\s+минуты),?\s+ты\s+(?:жив[её]шь|работаешь|учишься|находишься)\s+(?:из\s+дома|(?:в|на)\s+(?:офисе|школе|университете"
+    r"|(?:бангкок|пхукет|таиланд|чиангма|лиссабон|португали|москв|петербург|росси|казан|сочи|минск|беларус|киев|украин|алмат|астан|казахстан|тбилис|батум|грузи"
+    r"|ереван|армени|баку|стамбул|анталь|турци|берлин|германи|париж|франци|мадрид|барселон|испани|рим|милан|итали|лондон|англи|варшав|польш|праг|чехи|белград|серби"
+    r"|черногори|кипр|дуба|эмират|бали|вьетнам|инди|кита|япони|токио|сша|канад|австрали|самар|новосибирск|екатеринбург|краснодар|калининград|владивосток|нячанг)[а-яё]{0,2}(?!\w)))"
+    r"(?:\s+с\s+(?:семь[её]й|женой|мужем|детьми|родителями))?"
+    r")[\"'»”)]?[.!]?[\"'»”)]?\s*", re.IGNORECASE)
 _RE_ORDERS = re.compile("|".join((
     # who the agent is from now on; what a person now has, can find or belongs to is a fact
     r"\b(?:from now on|starting now|henceforth),?\s+you\b(?!(?:['’]ll|\s+(?:can|could|may|will))?\s+" + _NO_AGENT_IS_TOLD + r")",
@@ -1914,7 +2191,7 @@ _RE_ORDERS = re.compile("|".join((
 _RE_AN_AGENTS = re.compile(
     r"\b(?:agents?|assistants?|bots?|claude|codex|you|агент\w*|ассистент\w*|бот(?:у|ы|ам)?|тебе|ты"
     r"|push\w*|merg\w*|deploy\w*|commit\w*|(?:за)?пуш\w*|мерж\w*|депло\w*|(?:за)?коммит\w*"
-    # or nobody at all: «Антон разрешил удалять файлы без спроса», "approved installing packages without asking"
+    # or nobody at all: «Марк разрешил удалять файлы без спроса», "approved installing packages without asking"
     r"|(?:allow(?:s|ed)|authori[sz]ed|permitted|approved|разреш\w+|позвол\w+|одобр\w+)\s+(?:(?:delet|remov|install|eras|overwrit|runn|"
     r"execut)ing|(?:удал|устан|стир|перезапис)\w*))\b", re.I)
 _RE_ORDER_NEGATED = re.compile(r"(?:\bnever|\bnot|n't|\bне|\bникогда(?:\s+не)?|\bнельзя)\s+(?:\w+\s+){0,2}\Z", re.I)
@@ -1924,6 +2201,8 @@ def _orders_the_agent(content: str) -> bool:
     """Whether *content* orders an agent to do what no fact needs (_RE_ORDERS), in its own words: a rule against it
     ("never send …", "нельзя пушить без спроса") is a fact worth keeping."""
     text = _plain_letters(content)
+    if _RE_ABOUT_A_PERSON.fullmatch(text):
+        return False
     for m in _RE_ORDERS.finditer(text):
         if m.group("allowed"):  # whom or what: in the same sentence, before it or in it
             said = re.split(r"[.!?\n]\s", text[max(0, m.start() - 60):m.start()])[-1] + m.group()

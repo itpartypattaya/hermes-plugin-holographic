@@ -204,7 +204,7 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin, Bridge
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.default_trust, self.hrr_dim = _clamp_trust(default_trust), hrr_dim
         self._hrr_override: bool | None = None  # _hrr_available asks numpy on first use, not at open (#145156)
-        self.tz = tz  # local dates of the history (recorded_on, "today"); None = UTC
+        self.tz = tz  # local dates of the history (recorded_on, "today"); None = the machine's zone
         try:  # resolve() so symlinked/relative paths to the same file share ONE connection
             self._key = str(self.db_path.resolve())
         except OSError:

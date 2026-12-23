@@ -304,7 +304,7 @@ class HistoryMixin:
     """The history half of MemoryStore. Expects _conn, _tx, _one, _write, _meta, _set_meta, _entry, default_trust, tz and the
     fact-row helpers of MemoryStore."""
 
-    tz = None  # tzinfo of Hermes's configured timezone; None = UTC
+    tz = None  # tzinfo of Hermes's configured timezone; None = the machine's own, as in hermes_time.now
 
     # -- clocks ----------------------------------------------------------------------------------------------------
 
@@ -313,7 +313,7 @@ class HistoryMixin:
         return datetime.now(timezone.utc).strftime(_TS)
 
     def _today(self) -> str:
-        return datetime.now(self.tz or timezone.utc).date().isoformat()
+        return datetime.now(self.tz).date().isoformat()
 
     def today(self) -> str:
         """Today in Hermes's timezone: the latest date a fact's history accepts (parse_day)."""
@@ -326,7 +326,10 @@ class HistoryMixin:
         except (TypeError, ValueError):
             return self._today()
         ts = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
-        return ts.astimezone(self.tz or timezone.utc).date().isoformat()
+        try:
+            return ts.astimezone(self.tz).date().isoformat()
+        except (OSError, OverflowError):  # no local clock holds it (Windows: before 1970; past the year 9999): its UTC day
+            return ts.date().isoformat()
 
     # -- set-up and reconciliation ---------------------------------------------------------------------------------
 

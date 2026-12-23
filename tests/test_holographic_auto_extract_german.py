@@ -68,7 +68,7 @@ def test_german_sentence_is_stored_verbatim_with_its_category(provider, sentence
     # A condition or a quote, not the person's own statement.
     "Wenn ich dunkle Themen bevorzuge, stelle ich sie ein.",
     "Wenn wir beschlossen haben zu warten, ändert sich nichts.",
-    "Marco sagt, ich bevorzuge dunkle Themen.",
+    "Paul sagt, ich bevorzuge dunkle Themen.",
     "Er bevorzugt dunkle Themen im Dashboard.",
     # A one-off intent, as "I want / need" in English.
     "Ich will die dunkle Darstellung ausprobieren.",

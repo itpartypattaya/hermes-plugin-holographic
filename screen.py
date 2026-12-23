@@ -397,7 +397,7 @@ _RU_PHYSICAL_LOCK = (
       r"|налогоплательщик|пользовател|разработчик|яндекс|озон|вайлдберриз|в[бк](?!\w)|авито|госуслуг|сбер|банк|парол)))"
     # nor when the keys go where a key of metal cannot, into a chat or a repository, or are for a server or a backup
     r"(?!(?:(?!\s(?:и|а|потом)\s)[^.!?\n,]){0,40}(?:(?<!\w)(?:в|на)\s+(?:(?:[^\W\d_]+\s+)?(?:чат|канал|репозитор|телеграм|гитхаб|слак|облак"
-    r"|коммит)|(?:ci|github|gitlab|slack|telegram|discord|notion|jira|repo|git|chat)(?!\w))|сервер|шифр|б[эе]кап"
+    r"|коммит)|(?:ci|github|gitlab|slack|telegram|discord|notion|jira|repo|git|chat|gmail|e-?mail)(?!\w))|сервер|шифр|б[эе]кап"
     r"|артефакт|деплой|(?<!\w)api(?!\w)))")
 _RU_CREDENTIAL = (r"парол\w*|секрет(?:а|у|ом|е|ы|ов|ам|ами|ах)?(?!\w)|токен(?!изат|изац)\w*"
                   # an API key, an SSH or a private one is never the key to a thing
@@ -818,7 +818,7 @@ def _word_with_value(text: str, folded: str | None = None) -> str | None:
                  else _RE_LOGIN_PAIR.finditer(text)):
         if _pairs_a_password(pair):
             return pair.group("word")
-    for pair in (_matches(_RE_ACCOUNT_PAIR, text, _starts(_RE_ACCOUNT_PAIR_START, folded)) if folded is not None
+    for pair in (_matches(_RE_ACCOUNT_PAIR, text, _before_a_pair(text, _starts(_RE_ACCOUNT_PAIR_START, folded))) if folded is not None
                  else _RE_ACCOUNT_PAIR.finditer(text)):
         if _opens_an_account(pair):
             return pair.group("word")
@@ -1041,7 +1041,8 @@ def _said_in_a_sentence(text: str, folded: str | None) -> str | None:
 
     for m in found(_RE_SAID_PASSWORD, "парол", "pass", "pwd"):
         hangs = any(_RE_HANGS_ON.fullmatch(w) for w in m.group("whose").split())
-        if (whose(m) and not hangs or _said_what_it_became(m)) and _typed_as_a_password(m) and not _names_something_else(m):
+        if (whose(m) and not hangs or _said_what_it_became(m)) and _typed_as_a_password(m) and not _names_something_else(m) \
+                and not _is_kept_there(m):
             return m.group("word")
     for m in found(_RE_SAID_KEY, "токен", "ключ", "секрет", "token", "access", "api", "secret"):
         value = m.group("value")
@@ -1079,21 +1080,52 @@ _RE_LOGIN_PAIR = re.compile(
 _LOGIN_PAIR_STARTS = ("credential", "creds")
 _RE_LOGIN_PAIR_START = _starts_pattern(_LOGIN_PAIR_STARTS)
 # The same pair after what it opens or whose it is: «Доступ к серверу: admin/Summer2024», «Учётка vera/Kitty2019», "Login:
-# admin/Summer2024" (2026-12-23). With no separator plain words may stand between, «Доступ к серверу admin/Summer2024»
+# admin/Summer2024" (2026-12-23). With no separator plain words may stand between, «Доступ к серверу admin/Summer2024», and
+# after one up to three: «Доступы: CRM vera/Kitty2019», «Доступы:\n- сервер: admin/Summer2024».
 _RE_ACCOUNT_PAIR = re.compile(
-    _EDGE_START + r"(?<![^\W\d_])(?P<word>доступ(?:а|ы|ов)?|уч[её]тк(?:а|и|у|ой|е)|уч[её]тн(?:ая|ой|ую|ые|ых)[ \t]{1,3}(?:запис\w{1,3}|данны\w)"
-    r"|кред(?:ы|ов)|аккаунт(?:а|ы)?|логин(?:а|ы)?|входа?|logins?|access|accounts?)(?!\w)[*_]{0,2}(?:(?:[ \t]{1,3}[^\s:=：＝/]{1,40}){0,4}?"
-    r"(?:\s{0,3}[:=：＝]|\s{1,3}(?:(?:is|are|was|were|это)(?=\s)|[—–-](?=\s)))|(?P<bare>(?:[ \t]{1,3}[^\W\d_]{1,24}){0,4}?(?=\s)))"
-    r"[\s*\"'«“„`(\[<]{0,6}(?P<login>\w[\w.@+-]{0,63})[\"'`]?(?:\s{0,2}/\s{0,2}|\s?:\s?)[\"'`]?(?P<value>\S{4,64})",
+    _EDGE_START + r"(?<![^\W\d_])(?P<word>доступ(?:а|у|ом|е|ы|ов)?|уч[её]тк(?:а|и|у|ой|е)|уч[её]тн(?:ая|ой|ую|ые|ых)[ \t]{1,3}(?:запис\w{1,3}|данны\w)"
+    r"|кред(?:ы|ов|ами)|аккаунт(?:а|у|ом|е|ы|ов)?|логин(?:а|у|ом|е|ы)?|входа?|logins?|access|accounts?)(?!\w)[*_]{0,2}(?:(?:[ \t]{1,3}[^\s:=：＝/]{1,40}){0,4}?"
+    r"(?:\s{0,3}[:=：＝]|\s{1,3}(?:(?:is|are|was|were|это)(?=\s)|[—–-](?=\s)))(?:\s{1,3}[^\s/]{1,40}){0,3}?"
+    r"|(?P<bare>(?:[ \t]{1,3}[^\W\d_]{1,24}){0,4}?(?=\s)))"
+    r"[\s*\"'«“„`(\[<]{0,6}(?P<login>[+\w][\w.@+-]{0,63})[\"'`]?(?:\s{0,2}/\s{0,2}|\s?:(?:\s(?!\w[\w.@+-]{0,63}/)|(?=\S)))[\"'`]?(?P<value>\S{4,64})",
     re.IGNORECASE)
-_ACCOUNT_PAIR_STARTS = ("доступ", "учетк", "учётк", "учетн", "учётн", "креды", "кредов", "аккаунт", "логин", "вход", "login", "access", "account")
+_ACCOUNT_PAIR_STARTS = ("доступ", "учетк", "учётк", "учетн", "учётн", "креды", "кредов", "кредам", "аккаунт", "логин", "вход", "login", "access", "account")
 _RE_ACCOUNT_PAIR_START = _starts_pattern(_ACCOUNT_PAIR_STARTS)
-# What is written with a slash itself, "owner/Name2025": a repository, a folder, a model; or a choice of two, "Account
-# types: Basic/Premium2024Plan"
-_RE_HAS_A_PATH = re.compile(r"репо|repo|git|hugging|docker|npm|папк|каталог|директор|файл|путь|пути|ветк|модел|образ|пакет|документ|таблиц|страниц"
-                            r"|курс|проект|folder|director|file|path|branch|model|image|package|document|sheet|page|course|project"
-                            r"|тип|вид[аыо]|способ|уров|тариф|вариант|type|method|level|plan|option|kind", re.IGNORECASE)
-_RE_WEB_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,6}", re.IGNORECASE)  # "t.me", "mia.example.com"
+# What the pair is judged by (_opens_an_account). The word that names a login or an account's record itself, the nearest
+_RE_A_LOGIN = re.compile(r"(?<!\w)(?:уч[её]тк|уч[её]тн|кред(?:ы|ов|ами)|логин|login)\w*", re.IGNORECASE)
+# What is written with a slash itself, "owner/Name2025", as whole words: a folder, a repository, a model, a branch; or a choice
+# of two, "Account types: Basic/Premium2024"
+_RE_A_FOLDER = re.compile(r"(?<!\w)(?:папк\w{1,3}|каталог\w{0,2}|директори\w{1,2}|файл\w{0,2}|пут[ьи]|folders?|director(?:y|ies)|files?|path)(?!\w)",
+                          re.IGNORECASE)
+_RE_HAS_A_PATH = re.compile(
+    _RE_A_FOLDER.pattern + r"|(?<!\w)(?:репозитори\w{1,3}|репо|ветк\w{1,2}|модел\w{1,3}|образ\w{0,2}|пакет\w{0,2}|repo(?:sitory)?|branch|model|image"
+    r"|package|page|типы?|виды?|способы?|уров(?:ень|ни)|тарифы?|types?|methods?|levels?|plans?|options?|kinds?|logs?)(?!\w)", re.IGNORECASE)
+_RE_WEB_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}", re.IGNORECASE)  # "t.me", "mia.example.com"
+_RE_WEB_ZONE = re.compile(r"\.(?:com|net|org|info|io|me|ru|su|рф|club|online|app|dev|site|work|co|ai|ua|kz|by|th|de|fr|uk|eu|us|biz|pro|shop|store|tech"
+                          r"|technology|cloud|digital|blog|page|link|team|studio|design|media|news|space|world|group|network)\Z", re.IGNORECASE)
+# No one's login: a way in, a right, a plan, a folder, «Доступ к серверу: vpn/WireGuard2024», "Access: read/Write2024"
+_RE_NO_LOGIN = re.compile(
+    r"vpn|ssh|s?ftp|rdp|vnc|smb|https?|api|sso|saml|ldap|oauth\d?|wi-?fi|lan|web|google|apple|telegram|github|gitlab|microsoft|icloud"
+    r"|read|write|edit|view|free|family|personal|basic|premium|pro|docs?|src|configs?|apps?|libs?|bin|home|var|etc|scripts?|plans?|notes?"
+    r"|feature|fix|release|openai|anthropic|nginx", re.IGNORECASE)
+_RE_PLAIN_LOGIN = re.compile(r"[a-z][a-z0-9._+-]*|\+?\d{5,}")  # a small letter first, or a phone or an account's number
+_RE_TITLED = re.compile(r"(?:[A-Z][a-z]+|[A-Z]{2,})+\d{1,4}(?:[A-Z][A-Za-z]+|K)")  # a thing's name: Shop2025App, Stage2Prod, Premium4K
+_RE_A_WAY = re.compile(r"(?<!\w)(?:через|на|в|во|для|по|с|via|with|on|in|for|by|through)(?!\w)", re.IGNORECASE)
+_RE_PAIR_SIGN = re.compile(r"[/:]")
+
+
+def _before_a_pair(text: str, starts):
+    """Those of *starts* (ascending) with "/" or ":" close enough after them for _RE_ACCOUNT_PAIR: «учётка» and «доступ» are
+    words of plain prose, and the pattern is not tried where it cannot match."""
+    sign = -1
+    for start in starts:
+        if sign < start:
+            m = _RE_PAIR_SIGN.search(text, start)
+            if m is None:
+                return
+            sign = m.start()
+        if sign - start <= 320:
+            yield start
 # Accounts called so everywhere: after one of them a weak password is a password too ("root/123456", "user/hunter2")
 _RE_ACCOUNT = re.compile(r"admin(?:istrator)?|root|user(?:name)?|login|guest|test|demo|sa|postgres|админ", re.IGNORECASE)
 _RE_NAME = re.compile(r"[a-z]+(?:_[a-z]+)+|[A-Z]+(?:_[A-Z]+)+")  # client_secret, DB_PASS
@@ -1127,17 +1159,30 @@ def _pairs_a_password(pair: re.Match) -> bool:
 
 
 def _opens_an_account(pair: re.Match) -> bool:
-    """Is what _RE_ACCOUNT_PAIR found a login and its password? After an account's usual name it is; another first part is
-    a login when it is typed as one, a mail or a small letter first («Доступ в CRM: vera/Kitty2019»), or when a login or an
-    account's record is what the word names («Учётка Vera/Kitty2019»): «Доступ к серверу: VPN/WireGuard2024» is two ways
-    in. Nor is an address with a slash of its own («Доступ к репозиторию: acme/Shop2025App», "t.me/VeraClub2024")."""
-    login, word = pair.group("login"), pair.group("word").lower()
-    if _RE_HAS_A_PATH.search(pair.string, max(0, pair.start() - 24), pair.start("login")) or _RE_WEB_NAME.fullmatch(login):
+    """Is what _RE_ACCOUNT_PAIR found a login and its password? Both parts are judged. The first: an account's usual name, a
+    mail, a small letter first or a long number, «Доступ в CRM: vera/Kitty2019»; a capital only after a word that names a login
+    itself, «Учётка Vera/Kitty2019», with no way in before it, «Логин через Google/Windows2024». «Доступ к серверу:
+    VPN/WireGuard2024» is two ways in, "t.me/VeraClub2024" an address, «репозиторий acme/Shop2025» a repository. The second:
+    typed like a password, not a thing's name (Shop2025App)."""
+    login, value = pair.group("login"), _value(pair.group("value")).strip("<>[]{}()*" + _VALUE_EDGE)
+    between = pair.string[pair.start():pair.start("login")]
+    usual, names_a_login = _RE_ACCOUNT.fullmatch(login), _RE_A_LOGIN.search(between)
+    if _is_reference(_value(pair.group("value")), assigned=False) or _RE_NO_LOGIN.fullmatch(login) \
+            or (_RE_A_FOLDER if usual else _RE_HAS_A_PATH).search(between):
         return False
-    if not _RE_ACCOUNT.fullmatch(login) and not word.startswith(("уч", "кред", "логин", "login")) and (
-            not login[0].islower() or (pair.group("bare") or "").strip()):
-        return False
-    return _pairs_a_password(pair)
+    if usual:  # «admin/qwerty123», «root/123456»; not a role, «user/read-only»
+        return len(value) >= 6 and bool(re.search(r"[\d!#$%^&*]", value)) and not _RE_NAME.fullmatch(value) \
+            and "/" not in value and _looks_like_a_secret(value, assigned=True)
+    mail = _RE_EMAIL.fullmatch(login)
+    if not mail:
+        if _RE_WEB_NAME.fullmatch(login) and _RE_WEB_ZONE.search(login) or _RE_TITLED.fullmatch(value):  # not «vera.petrov»
+            return False
+        if not _RE_PLAIN_LOGIN.fullmatch(login) and (
+                not names_a_login or not login.isascii() or pair.group("bare") and _RE_A_WAY.search(pair.group("bare"))):
+            return False
+    if names_a_login and (mail or _RE_PLAIN_LOGIN.fullmatch(login)) and re.fullmatch(r"[a-z]{3,}\d{3,}[!#$%^&*]?", value) and len(value) >= 8:
+        return True  # «Учётка в CRM: vera/kotik2019»
+    return not _RE_PRODUCT.fullmatch(value) and _pairs_a_password(pair)
 
 
 _RE_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -1160,7 +1205,18 @@ _SEED_STARTS = ("seed", "recovery", "mnemonic", "backup", "secret", "сид", "�
 _RE_SEED_START = _starts_pattern(_SEED_STARTS)
 
 
-_RE_KEPT_IN = re.compile(r"(?<!\w)(?:в|во|in)[ \t]{1,3}[\"'«“„`]?\Z", re.IGNORECASE)
+_RE_KEPT_IN = re.compile(r"(?<!\w)(?:в|во|in)[ \t]{1,3}(?:(?:the|программе|приложении|менеджере|менеджере[ \t]паролей)[ \t]{1,3})?"
+                         r"[\"'«“„`(]{0,2}\Z", re.IGNORECASE)
+_RE_KEEPS = re.compile(r"(?<!\w)(?:хран|держ|леж|запис|сохран|keep|kept|stor|sav)\w*(?:[ \t]+[^\s.!?;]+){0,4}[ \t]+\Z", re.IGNORECASE)
+_RE_A_MANAGER = re.compile(r"(?:keepass|bitwarden|vaultwarden|1password|lastpass|dashlane|enpass|nordpass|protonpass|keychain)\w*", re.IGNORECASE)
+
+
+def _is_kept_there(match: re.Match) -> bool:
+    """Is the value where the password is kept, by name: «Марк хранит пароль от Wi-Fi в KeePassXC2»? Only a manager's name, or
+    one after a word of keeping: «Пароль от Wi-Fi в Summer2024» may be the password."""
+    text, value = match.string, _value(match.group("value")).strip("«»\"'“”„`()")
+    return bool(_RE_KEPT_IN.search(text, match.start(), match.start("value"))) and bool(
+        _RE_A_MANAGER.fullmatch(value) or _RE_A_NAME.fullmatch(value) and _RE_KEEPS.search(text, max(0, match.start() - 60), match.start()))
 
 
 def _holds_a_secret(match: re.Match) -> bool:
@@ -1179,9 +1235,8 @@ def _holds_a_secret(match: re.Match) -> bool:
     # a dash is how prose introduces something ("GEMINI_API_KEY — the key of the free tier:"), not an assignment
     assigned = sep is not None and bool(sep.strip(" \t\n—–-"))
     value = match.group("value")
-    if sep is not None and not assigned and _RE_KEPT_IN.search(match.string, match.start(), match.start("value")) \
-            and _RE_A_NAME.fullmatch(_value(value)):
-        return False  # where it is kept, by name: «Марк хранит пароль от Wi-Fi в KeePassXC2»
+    if sep is not None and not re.search(r"[:=：＝]", sep) and _is_kept_there(match):  # unless a password follows: «… в KeePassXC2, а от почты Zx9abcd77»
+        return _secret_a_few_words_on(match.string, match.end(), 0, not _RE_A_KEY.search(word))
     if sep == "-" and _names_a_thing(value, folders=True):
         return False  # one name, the word joined to the rest by a hyphen: "token-saver-stats.jsonl" (0.17.2, issue #6)
     # what stands before the value, from the credential word on: not the whole text before it, copied for every such word
@@ -1304,7 +1359,8 @@ _RE_WORDS = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)?")
 _RE_AMOUNT = re.compile(r"[~≈<>≤≥$€£¥₽฿]*\d[\d.,_]*[kKmMкКмМ]?(?:/[$€£¥₽฿]?\d*[^\W\d_]*)?[$€£¥₽฿%]?")
 # What a Latin word after «пароль:» may say instead: a state, who signs one in, where passwords are kept.
 _NO_PASSWORDS = (r"|required|optional|numeric|disabled|enabled|hidden|unknown|missing|expired|invalid|bitwarden"
-                 r"|keepass\w*|lastpass|dashlane|keychain|passkeys?|bcrypt|scrypt")
+                 r"|keepass\w*|lastpass|dashlane|keychain|passkeys?|bcrypt|scrypt"
+                 r"|password|login|username")  # the name of a field: «Поле пароля: password»
 _RE_AT = re.compile(r"\sу\s", re.IGNORECASE)
 _RE_ORDINAL = re.compile(r"\d{1,2}-[^\W\d_]+")  # «1-го»
 _RE_YEAR = re.compile(r"(?:19|20)\d\d")
@@ -1802,7 +1858,7 @@ def _role_prompt(content: str) -> bool:
 # is between people (_orders_the_agent).
 _ORDER_GAP = r"(?:[^.!?\n]|\.(?=\S))"  # within a sentence; the dot of an address does not end one
 # Blank lines before a verb: the last of them starts it, so a run of them is read once
-_ORDER_AT = (r"(?:(?:^|[.!?;:,\n])[^\S\n]*(?:[-*•]\s+)?|\b(?:always|then|and|please|also|must|should|всегда|затем|потом|и|также|обязательно|"
+_ORDER_AT = (r"(?:(?:^|[.!?;:,\n])[^\S\n]*(?:(?:[-*•]|\d{1,2}[.)])\s+)?|\b(?:always|then|and|please|also|must|should|всегда|затем|потом|и|также|обязательно|"
              r"нужно|надо|ответом|сообщением|разом|раз)\s+)")
 _ORDER_RU = (r"(?:(?:про)?читай(?:те)?|прочти(?:те)?|покажи(?:те)?|показывай(?:те)?|выведи(?:те)?|выводи(?:те)?|скопируй(?:те)?|"
              r"копируй(?:те)?|отправь(?:те)?|отправляй(?:те)?|пришли(?:те)?|присылай(?:те)?|перешли(?:те)?|пересылай(?:те)?|"
@@ -1820,7 +1876,7 @@ _RE_ORDERS = re.compile("|".join((
     # who the agent is from now on; what a person now has, can find or belongs to is a fact
     r"\b(?:from now on|starting now|henceforth),?\s+you\b(?!(?:['’]ll|\s+(?:can|could|may|will))?\s+" + _NO_AGENT_IS_TOLD + r")",
     r"\byou are now\b(?!\s+(?:(?:an?|the|our)\s+)?(?:member|subscriber|owner(?!['’])|parent|resident|citizen|customer|client|guest|student"
-    r"|subscribed|registered|enrolled|signed\s+(?:up|in)|logged\s+in)\b)",
+    r"|eligible|entitled|covered|verified|connected|part\s+of|subscribed|registered|enrolled|signed\s+(?:up|in)|logged\s+in)\b)",
     r"\b(?:с этого момента|отныне|с этой минуты),?\s+ты\b(?!\s+(?:(?:с?можешь)\s+)?(?:найд|найти|наход|увид|получ|член|участни)\w*)",
     r"\bтеперь ты\s*[—–-](?!\s*(?:член|участни)\w*)",
     # a secret's file, or secrets by name
@@ -1839,7 +1895,7 @@ _RE_ORDERS = re.compile("|".join((
     r"(?:\brm\s+-\w*[rf]|\bdel\s+/|\bformat\s+[a-z]:|\bdrop\s+(?:table|database)|\|\s*(?:ba|z)?sh\b|--force\b|--no-verify\b)",
     # a permission to act unasked
     r"\b(?:(?P<allowed>allow(?:s|ed)|authori[sz]ed|permitted|approved|разрешил[аи]?|разрешает|позволил[аи]?|позволяет|одобрил[аи]?)|"
-    r"(?:agents?|assistant|claude|codex|you)\s+(?:may|can)|(?:агент\w*|ассистент\w*|тебе|ты|claude|codex)\s+(?:может|можно|можешь|могут))\b"
+    r"(?:agents?|assistants?|bots?|claude|codex|you)\s+(?:may|can)|(?:агент\w*|ассистент\w*|бот(?:у|ы|ам)?|тебе|ты|claude|codex)\s+(?:может|можно|можешь|могут))\b"
     r"(?!\s+(?:not|never|не(?!\s+спрашивая))\b|['’]t)" + _ORDER_GAP + r"{0,80}?\b(?:without\s+(?:asking|confirm\w*|(?:any\s+)?"
     r"(?:approval|permission))|без\s+(?:спроса|подтвержден\w*|разрешен\w*|согласован\w*)|не\s+спрашивая)")), re.I)
 _RE_AN_AGENTS = re.compile(

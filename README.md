@@ -1399,7 +1399,8 @@ OpenAI's `text-embedding-3-*`; leave it unset otherwise: a server may answer 400
 as bge-m3 behind an aggregator does, and the plugin's status then says so), `embedding_timeout`
 (3 s, at most 6: the core gives a provider's recall 8 s), `embedding_min_score` (an absolute floor of similarity; off),
 `embedding_floor_admits` (0.38.0; off: on, the floor alone admits a fact — below),
-`embedding_prefetch_facts` (1), `embedding_weight` (0.3), `embedding_space` (a label of your own: vectors are kept
+`embedding_prefetch_facts` (1), `embedding_long_messages` (off; on: a message over 500 characters is compared
+sentence by sentence — below), `embedding_weight` (0.3), `embedding_space` (a label of your own: vectors are kept
 per address, model, dimension and this label, so when a server starts serving another model under the same address
 and name, change it and every vector is made again), `embedding_catch_up_seconds` (8, from 2 to 60: how long the
 fact vectors after a turn may take; below).
@@ -1579,6 +1580,27 @@ it — unless an index or trigger of the old deployment uses the column: drop th
   Measured on a family store (58 facts): questions sharing no word with their fact but a name, 13 → 18 of 27; no
   word at all, 3 → 6 of 12; questions that must find nothing still got a fact by meaning in 1 of 30. Taking the 3
   closest by rank alone found as many but answered 20 of those 30 with one. Recall before a turn does not do this.
+- **A question inside a long message** (`embedding_long_messages: on`, off by default). As one vector a message over 500
+  characters is a mix in which a question asked in passing is lost. With the setting on it is cut into sentences (at most
+  32 parts of up to 500 characters), all of them go in one request, and each is compared with the facts by itself. Up to
+  three facts that stand out for their sentence, `sqrt(2 ln N) + 0.5` standard deviations up, replace the usual list; the
+  words of the message and rerank are not asked. Any sentence can bring a fact, not only a question. A message up to 500 characters, a single sentence, fewer than 20 vectors
+  and `embedding_prefetch_facts: 0` go as without the setting; an endpoint that fails or gives no answer in
+  `embedding_timeout` leaves the words. The spare endpoint and the reserve model take the same request. More of the
+  message leaves the machine: up to its first 4,000 characters instead of 2,000; a secret anywhere in it keeps all of it.
+  Measured on made-up facts and questions (`tools/household.py`, English and Russian, each question in the middle of two
+  unrelated texts, 100 messages a cell, the bar set on other questions), off → on:
+
+  | model, facts in the store | question's fact found | stray facts a message | facts shown with no question in the text |
+  |---|---|---|---|
+  | `gemini-embedding-2`, 42 | 4 → 48 | 0.00 → 0.08 | 0.00 → 0.06 |
+  | `gemini-embedding-2`, 199 | 4 → 38 | 0.04 → 0.27 | 0.00 → 0.19 |
+  | `text-embedding-3-small`, 42 | 4 → 69 | 0.00 → 0.41 | 0.00 → 0.65 |
+  | `text-embedding-3-small`, 199 | 4 → 69 | 0.05 → 1.65 | 0.06 → 2.17 |
+
+  So with the default model it finds more and also brings stray facts, more of them in a larger store: hence off by
+  default. Half of such questions or more still find nothing with `gemini-embedding-2`; a question sent by itself does
+  better. A batch of 32 parts took 0.2–1.2 s at Google, OpenRouter and OpenAI.
 - Any failure — network, HTTP status, a timeout (`embedding_timeout` for the whole request before a turn; fact
   vectors after a turn share `embedding_catch_up_seconds` with every wait for the provider lock, as no reply waits
   for them, and count as above;
@@ -1617,7 +1639,8 @@ a fact or a message that looks like it holds a secret — a credential word with
 such as `OPENAI_API_KEY=…` (not a variable named for a file that holds a file name: `SSL_KEY_FILE=server.key`,
 `API_KEY_PATH=keys/prod.json`; 0.17.2), an Authorization header, the prefixes of common API keys and tokens (`sk-`, `ghp_`, `hf_`, `npm_`,
 `AKIA`, `ASIA`, `AIza`, `xox…-`, `glpat-`), a Telegram bot token, a JWT, a PEM private key, a long encoded blob; of a message, only the first 2,000
-characters are checked — and sent. That check is by pattern, so best effort: a secret in a shape
+characters are sent, and no more than its first 4,000 are checked (with `embedding_long_messages` on, up to 4,000 of a long
+one are sent and all of it is checked). That check is by pattern, so best effort: a secret in a shape
 it does not know goes out with the message. `forget` deletes the vector, but the provider has seen the text: what it
 keeps is up to its terms, and some free tiers may use what they receive to improve their models. The plugin cannot
 tell whether a vector belongs to the text it sent: an endpoint or aggregator that mixes up concurrent answers gives a

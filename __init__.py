@@ -8,9 +8,10 @@ prefetch_max_hints (0 = off), prefetch_skip_phrases (none), graph_expansion (fal
 recall_source (off | short), cron_writes (true), compact_tools (false), scope (profile |
 user | chat | thread); search by meaning, online and off by default: embeddings (off | on), embedding_url,
 embedding_model, embedding_key_env, embedding_dimensions, embedding_timeout, embedding_min_score, embedding_floor_admits,
-embedding_prefetch_facts, embedding_weight, embedding_space, embedding_catch_up_seconds, embedding_fallback_url,
-embedding_fallback_model, embedding_fallback_key_env (a spare endpoint of the same model), embedding_reserve_url,
-embedding_reserve_model, embedding_reserve_key_env (a reserve model with vectors of its own) (embeddings.py, README).
+embedding_prefetch_facts, embedding_long_messages (off), embedding_weight, embedding_space,
+embedding_catch_up_seconds, embedding_fallback_url, embedding_fallback_model, embedding_fallback_key_env (a spare
+endpoint of the same model), embedding_reserve_url, embedding_reserve_model, embedding_reserve_key_env (a reserve
+model with vectors of its own) (embeddings.py, README).
 Rescoring by a cross-encoder (rerank.py, off by default; one mode — the pool is reordered, admission stays
 with coverage): rerank (off | on), rerank_url, rerank_model, rerank_top_k, rerank_weight, rerank_window,
 rerank_scale, rerank_timeout (README).
@@ -1558,6 +1559,10 @@ _CHOICES = (("scope", _SCOPES, "one of profile, user, chat, thread"), ("recall_s
 # banks and the write checks, so a chat_id column would need a filter in each of them; a file isolates by construction.
 _CHAT_SCOPES = frozenset({"chat", "thread"})
 _PREFETCH_CANDIDATES, _PREFETCH_FACTS, _ENTITY_FACTS = 15, 5, 2
+# embedding_long_messages: a message longer than the reranker takes is cut into at most this many parts (one request to
+# the embeddings endpoint), a fragment shorter than _PART_MIN joins the part before it; and brings this many facts
+_PARTS, _PART_CHARS, _PART_MIN, _LONG_FACTS = embeddings.BATCH, 500, 12, 3
+_RE_SENTENCE_END = re.compile(r"(?<=[.!?…;؟।])\s+|(?<=[。！？])|\n+")
 _CHANGES = 5  # lines about changed facts before one turn, over all stores together; the rest come with the next message
 _ENDED, _MERGED = "ended", "merged"  # _shown_as, in place of a text's hash (12 hex digits, so never one of these)
 _HISTORY_DAYS = 90  # recall_history: a change or correction older than this is no longer news (0.32.0)
@@ -1732,6 +1737,22 @@ def _own_words(message: str, author: str = "") -> str:
     if author and message.startswith(f"[{author}] ", start):
         start += len(author) + 3
     return message[start:]
+
+
+def _parts(text: str) -> list[str]:
+    """*text* as at most _PARTS sentences or lines, a short fragment with the one before it; of more, the shortest
+    neighbours are joined."""
+    out: list[str] = []
+    for part in _RE_SENTENCE_END.split(text):
+        part = part.strip()
+        if out and part and min(len(out[-1]), len(part)) < _PART_MIN:
+            out[-1] += " " + part
+        elif part:
+            out.append(part)
+    while len(out) > _PARTS:
+        k = min(range(len(out) - 1), key=lambda i: len(out[i]) + len(out[i + 1]))
+        out[k:k + 2] = [f"{out[k]} {out[k + 1]}"]
+    return [part[:_PART_CHARS] for part in out]
 
 
 def _skip_key(text: str) -> str:
@@ -2135,7 +2156,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 continue
             if key == "embedding_key_env" and not embeddings.valid_key_env_name(value):
                 continue  # old config.yaml files could contain a pasted key; keep it out of Desktop
-            if key in {"embeddings", "embedding_floor_admits"}:
+            if key in {"embeddings", "embedding_floor_admits", "embedding_long_messages"}:
                 value = "on" if embeddings._on(stored, key) else "off"
             values[key] = value
         return {"values": values}
@@ -2857,7 +2878,7 @@ class HolographicMemoryProvider(MemoryProvider):
         digest = _query_digest(query) if self._presence_gate else ""
         # the person's words, then the cut: a long quote no longer takes the window the ask comes after; a pasted log
         # of 60 KB took seconds under the provider lock
-        query = _own_words(query, self._author.get("name", ""))[:_PREFETCH_QUERY_CHARS]
+        whole, query = query, _own_words(query, self._author.get("name", ""))[:_PREFETCH_QUERY_CHARS]
         self._recall_error = ""
         try:
             key = f"{session_id or self._session_id or ''}|{self._scope_key or ''}"
@@ -2871,35 +2892,41 @@ class HolographicMemoryProvider(MemoryProvider):
                 return ""
             if self._skip_phrases and _skip_key(query) in self._skip_phrases:  # an approval: the turn counts as well
                 return ""
-            meaning = self._meaning_of(query, before_turn=True)
-            # Rescoring widens the first stage's pool so the cross-encoder sees several times the final need (a fact
-            # BM25 buried at 20-50 can be lifted to the top, RFC #9). The pool must reach at least rerank_top_k.
-            if self._rescorer:
-                width = max(_PREFETCH_CANDIDATES * _RERANK_WIDEN, int(self._rescorer.settings.top_k))
+            parts = self._parts_of(query)
+            meanings = self._meanings_of(parts, whole) if parts else None
+            if meanings is not None:
+                fresh, by_meaning = self._by_sentences(parts, meanings, key, turn)
             else:
-                width = _PREFETCH_CANDIDATES
-            candidates = self._retriever.search(query, min_trust=self._min_trust, limit=width, meaning=meaning)
-            self._observe("lexical_candidates", candidates)
-            # The fork: rerank on -> a single stream (block 3); off (rescorer None) -> the old path.
-            # Block 3: coverage admits the lexical, meaning/entity go through the same safety/dedup before the endpoint,
-            # ONE rerank ranks the union, top-5 strictly by rank; the window (rerank_window) and the weight are
-            # the only switches (point 6: override and the modes are gone; the rescorer exists
-            # for one mode only, and it goes through _unified_stream.
-            if self._rescorer is not None:
-                # Safety and de-dup BEFORE the endpoint can see them: a fact recall would refuse
-                # (_recall_problem: a credential, an instruction, hidden markup) or a fact injected within
-                # prefetch_repeat_turns is never sent out for scoring — rerank.py refuses a query holding a
-                # secret, the documents must be refused here for the same reason. Both checks are
-                # order-independent, so filtering here gives the same top-5 as filtering after the gate (the
-                # `fresh` re-check in _unified_stream stays as a backstop). ONLY on the rerank branch: the off path
-                # has no endpoint, and _recallable on ALL candidates would log a "fact #N is not recalled" warning
-                # about facts coverage would have dropped anyway — on main only the survivors were checked
-                # (maintainer 24:10, smaller; the outcome does not change, only the log is fixed).
-                candidates = [f for f in candidates
-                              if self._recallable(f) and self._not_recent(key, f, turn)]
-                fresh, by_meaning = self._unified_stream(query, meaning, candidates, key, turn)
-            else:
-                fresh, by_meaning = self._off_layout(query, meaning, key, turn, candidates)
+                # nothing came for the parts: the words alone, no second request for the message
+                meaning = None if parts else self._meaning_of(query, before_turn=True)
+                # Rescoring widens the first stage's pool so the cross-encoder sees several times the final need (a fact
+                # BM25 buried at 20-50 can be lifted to the top, RFC #9). The pool must reach at least rerank_top_k.
+                if self._rescorer:
+                    width = max(_PREFETCH_CANDIDATES * _RERANK_WIDEN, int(self._rescorer.settings.top_k))
+                else:
+                    width = _PREFETCH_CANDIDATES
+                candidates = self._retriever.search(query, min_trust=self._min_trust, limit=width, meaning=meaning)
+                self._observe("lexical_candidates", candidates)
+                # The fork: rerank on -> a single stream (block 3); off (rescorer None) -> the old path.
+                # Block 3: coverage admits the lexical, meaning/entity go through the same safety/dedup before the endpoint,
+                # ONE rerank ranks the union, top-5 strictly by rank; the window (rerank_window) and the weight are
+                # the only switches (point 6: override and the modes are gone; the rescorer exists
+                # for one mode only, and it goes through _unified_stream.
+                if self._rescorer is not None:
+                    # Safety and de-dup BEFORE the endpoint can see them: a fact recall would refuse
+                    # (_recall_problem: a credential, an instruction, hidden markup) or a fact injected within
+                    # prefetch_repeat_turns is never sent out for scoring — rerank.py refuses a query holding a
+                    # secret, the documents must be refused here for the same reason. Both checks are
+                    # order-independent, so filtering here gives the same top-5 as filtering after the gate (the
+                    # `fresh` re-check in _unified_stream stays as a backstop). ONLY on the rerank branch: the off path
+                    # has no endpoint, and _recallable on ALL candidates would log a "fact #N is not recalled" warning
+                    # about facts coverage would have dropped anyway — on main only the survivors were checked
+                    # (maintainer 24:10, smaller; the outcome does not change, only the log is fixed).
+                    candidates = [f for f in candidates
+                                  if self._recallable(f) and self._not_recent(key, f, turn)]
+                    fresh, by_meaning = self._unified_stream(query, meaning, candidates, key, turn)
+                else:
+                    fresh, by_meaning = self._off_layout(query, meaning, key, turn, candidates)
             if self._max_hints:  # BEFORE the budget: the budget is greedy in rank order, so a pointer ranked above a
                 # claim would take the claim's tokens and then be capped away, losing a fact that would have fit.
                 # The layouts already refill capped slots with eligible facts when available (_cap_slots);
@@ -3469,6 +3496,18 @@ class HolographicMemoryProvider(MemoryProvider):
         self._observe("rerank", [], outcome)
         return self._off_layout(query, meaning, key, turn)
 
+    def _by_sentences(self, parts: list[str], meanings: list, key: str, turn: int) -> tuple[list[dict], set[int]]:
+        """The layout of a long message (embedding_long_messages): up to _LONG_FACTS facts that stand out for one of its
+        sentences, in place of the layouts by words. Its words and names bring nothing by themselves: in a long text
+        most are said in passing, and a sentence about one of them is compared whole, name included."""
+        found = self._retriever.by_sentences(parts, meanings, min_trust=self._min_trust,
+                                             min_score=self._floor(meanings[0]))
+        self._observe("sentence_candidates", found)
+        fresh = [f for f in found if self._not_recent(key, f, turn) and self._recallable(f)][:_LONG_FACTS]
+        for fact in fresh:
+            fact["_why"] = "meaning"
+        return fresh, {f["fact_id"] for f in fresh}
+
     def _off_layout(self, query, meaning, key, turn, candidates: list[dict] | None = None) -> tuple[list[dict], set[int]]:
         """The recall layout with rerank off — and the same one for the fallback of a failed rerank stage
         (point 3 of the 19:39 review): the first 15 candidates through the coverage gate, then meaning/entity extras.
@@ -3508,6 +3547,46 @@ class HolographicMemoryProvider(MemoryProvider):
             self._recall_errors.add(what)
             logger.warning("holographic: recall before a turn failed (%s); the turn goes on without facts", what)
 
+    def _message_model(self) -> tuple:
+        """(settings, embedder, table of fact vectors) of the model a message is compared by now."""
+        if self._reserve is not None and not self._embedder.usable():
+            # Neither endpoint of the first model can answer (no key, or paused): the reserve model gives the message's
+            # vector, and it meets the reserve's own fact vectors only — another space (0.47.0). Asked only then: a
+            # first endpoint that fails on this very message is paused for the next one, so the reply waits for no
+            # third request.
+            return self._reserve_embedding, self._reserve, embeddings.RESERVE_VECTORS
+        return self._embedding, self._embedder, embeddings.VECTORS
+
+    def _parts_of(self, query: str) -> list[str]:
+        """The sentences of a long message to compare one by one (embedding_long_messages), or [] for a message that is
+        recalled as a whole: the setting off, no facts by meaning alone wanted, up to 500 characters, one sentence, or
+        too few vectors to say what stands out."""
+        if self._embedder is None or not self._embedding.long_messages or not self._embedding.recall_facts \
+                or len(query.strip()) <= rerank.RERANK_MAX_QUERY_CHARS:
+            return []
+        parts = _parts(query)
+        settings, _, table = self._message_model()
+        if len(parts) < 2 or self._retriever.vector_index(settings.tag, table).comparable() < embeddings.MIN_VECTORS_FOR_Z:
+            return []
+        return parts
+
+    def _meanings_of(self, parts: list[str], whole: str) -> list | None:
+        """_meaning_of for each of *parts*, from one request; None as there. *whole*: the message as it came, screened
+        to its end: the parts reach further than the one text _meaning_of sends, so a credential cut in two where the
+        message is cut could leave as a harmless fragment."""
+        if _secret_in(whole):
+            return None
+        try:
+            settings, embedder, table = self._message_model()
+            vectors = embedder.embed(parts) if embedder.usable() else None
+            found = self._retriever.meanings(vectors, settings.tag, settings.weight, settings.floor_admits,
+                                             settings.min_score, table) if vectors else None
+            # the endpoint began to answer in another size: only the vectors made since can be compared
+            return found if found and len(found[0].sims) >= embeddings.MIN_VECTORS_FOR_Z else None
+        except Exception as exc:  # noqa: BLE001 - as in _meaning_of
+            _warn_once("search by meaning skipped", exc)
+            return None
+
     def _meaning_of(self, query: str, *, before_turn: bool):
         """Closeness in meaning of every fact of the active store to *query* (embeddings.Meaning), or None: the feature
         off or unusable, a message not worth a call (embeddings.worth_asking) or holding a credential, or no fact
@@ -3518,13 +3597,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 or not embeddings.worth_asking(query, before_turn=before_turn):
             return None
         try:
-            settings, embedder, table = self._embedding, self._embedder, embeddings.VECTORS
-            if self._reserve is not None and not self._embedder.usable():
-                # Neither endpoint of the first model can answer (no key, or paused): the reserve model gives the
-                # message's vector, and it meets the reserve's own fact vectors only — another space (0.47.0).
-                # Asked only then: a first endpoint that fails on this very message is paused for the next one, so the
-                # reply waits for no third request.
-                settings, embedder, table = self._reserve_embedding, self._reserve, embeddings.RESERVE_VECTORS
+            settings, embedder, table = self._message_model()
             tag = settings.tag
             if not self._retriever.vector_index(tag, table).ready() or not embedder.usable():  # no vector, no numpy
                 return None

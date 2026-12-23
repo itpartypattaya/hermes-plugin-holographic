@@ -217,7 +217,7 @@ class Settings:
     """The plugin config's embedding_* keys, validated (see README, "Search by meaning")."""
 
     __slots__ = ("url", "model", "key_env", "key_option", "dimensions", "timeout", "min_score", "recall_facts", "weight", "space",
-                 "catch_up", "floor_admits")
+                 "catch_up", "floor_admits", "long_messages")
 
     def __init__(self, config: dict):
         self.url = str(config.get("embedding_url") or OPENAI_URL).strip()
@@ -242,6 +242,8 @@ class Settings:
         # a fact at or above the floor is offered on meaning alone and the z bar is not asked — for a model whose
         # similarities all sit high and close, where that bar is above even the fact asked for
         self.floor_admits = _on(config, "embedding_floor_admits")
+        # a message over 500 characters is compared sentence by sentence before a turn (Retriever.by_sentences)
+        self.long_messages = _on(config, "embedding_long_messages")
 
     @property
     def tag(self) -> str:
@@ -907,12 +909,21 @@ class WithSpare:
                 logger.info("holographic: embeddings from the first endpoint again")
 
     def query(self, text: str):
+        return self._ask(lambda endpoint, left: endpoint.query(text, left))
+
+    def embed(self, texts: list[str]) -> list | None:
+        """Vectors of the parts of one message (at most BATCH: one request to each endpoint asked)."""
+        return self._ask(lambda endpoint, left: endpoint.embed(texts, left))
+
+    def _ask(self, call):
+        """call(endpoint, the seconds left or None for all of embedding_timeout): what a message needs, of the first
+        endpoint, then of the spare."""
         chosen = self._pick()
         if chosen is None:
             return None
         started = _now()
-        vector = chosen.query(text)
-        if vector is None and chosen is self.first and self.spare.usable():
+        answer = call(chosen, None)
+        if answer is None and chosen is self.first and self.spare.usable():
             # One embedding_timeout for both (review of #209): a fresh one for the spare let a recall wait twice as
             # long, past the time Hermes gives a provider's recall. A first endpoint that failed at once leaves the
             # spare nearly all of it; one that used it up leaves none, and the next message goes to the spare.
@@ -920,8 +931,8 @@ class WithSpare:
             if left < MIN_REQUEST_SECONDS:
                 return None
             self._mark(self.spare)
-            vector = self.spare.query(text, left)
-        return vector
+            answer = call(self.spare, left)
+        return answer
 
     def fact_batch(self, sizes: list[int], budget: float, probe: bool = True) -> int:
         chosen = self._pick() or self.first
@@ -1092,6 +1103,11 @@ class VectorIndex:
                                         "WHERE e.model = ? AND LENGTH(e.vector) > 0 LIMIT 1", (self.tag,)))
         except sqlite3.OperationalError:
             return False
+
+    def comparable(self) -> int:
+        """How many current facts have a vector of this model made from their present text."""
+        with self._lock:
+            return sum(1 for _, _, _, digest, made_from, size, _ in self._state() if made_from == digest and size > 0)
 
     def matrix(self, dim: int) -> tuple[list[int], object]:
         """(fact ids, their unit vectors as rows) of the current facts whose vector was made from their present text

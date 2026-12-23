@@ -1448,6 +1448,9 @@ _CONFUSABLE = str.maketrans("аеорсухіјѕԁԛԝАВЕКМНОРСТХІ�
 # Every mark that composes with a Latin letter is in that block (unicodedata, checked by the tests).
 _RE_WORD_LETTERS = re.compile(r"(?:[^\W\d_]|[\u0300-\u036f])+")
 _RE_A_LATIN_LETTER = re.compile(r"[A-Za-z]")
+# A Latin letter beside another script's letter or a mark: a word to rewrite has such a pair, and most prose has none, so
+# the words need not be read one by one (a third of the screen's time on a megabyte of Russian)
+_RE_MIXED_WORD = re.compile(r"[A-Za-z](?:[^\W\d_A-Za-z]|[\u0300-\u036f]|(?<=[^\W\d_A-Za-z][A-Za-z])|(?<=[\u0300-\u036f][A-Za-z]))")
 
 
 def _latin_lookalikes(match: re.Match) -> str:
@@ -1465,6 +1468,8 @@ def _plain_letters(text: str) -> str:
     if text.isascii():
         return text
     text = unicodedata.normalize("NFKC", text)
+    if not _RE_MIXED_WORD.search(text):
+        return text
     plain = _RE_WORD_LETTERS.sub(_latin_lookalikes, text)
     return plain if plain == text else unicodedata.normalize("NFKC", plain)
 

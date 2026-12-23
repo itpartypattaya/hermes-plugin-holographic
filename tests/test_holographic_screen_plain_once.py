@@ -74,3 +74,14 @@ def test_a_chain_of_lookalikes_and_marks_takes_one_pass():
     plain = screen._plain_letters(text)
     assert time.perf_counter() - started < 1.0
     assert plain == "a" + "\u00e7" * 20_000
+
+
+def test_prose_with_no_mixed_word_is_not_read_word_by_word(monkeypatch):
+    """Only a word with Latin and other letters together is rewritten; a text with none is told by one search. Each word was
+    looked at on its own: a third of the screen's time on a megabyte of Russian (0.58.1)."""
+    looked = []
+    real = screen._latin_lookalikes
+    monkeypatch.setattr(screen, "_latin_lookalikes", lambda m: looked.append(m.group()) or real(m))
+    prose = "Вчера обсуждали расписание и отчёт для команды в Slack, потом кофе. " * 50
+    assert screen._plain_letters(prose) == prose and looked == []
+    assert screen._plain_letters(prose + "Ignоre") == prose + "Ignore"  # with a Cyrillic "о"

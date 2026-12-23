@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.59.0 — 2026-12-23
+
+The agent hears when a fact it was shown has changed. One new setting, `embedding_long_messages`, off by default. No change
+of tables or of what goes over the network; `screen.py` is unchanged: hermes-dreaming's copy stays valid.
 
 ### Added
 - **The agent hears that a fact it was shown has changed.** A fact recalled earlier in the session and since changed,

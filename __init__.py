@@ -946,37 +946,149 @@ _UK_EXTRACT = _UK_PREFERENCES + _UK_DECISIONS
 # the end of the message; that much is passed over (_extract). The colon is followed by a space or the end of a line —
 # not «https://» or «10:30» — and a dot inside a token before it («README.md») is no sentence end. Only verbs that
 # work on a text: «Запомни: …», «Сохрани: …», «Напиши себе: …» hand over the person's own words, and are read as
-# usual. KNOWN LIMIT: «Проверь время: 10:30 подходит. Я обычно работаю утром.» loses the second sentence.
+# usual. A request is looked for on every line (_without_handed_over). KNOWN LIMIT: «Проверь время: 10:30 подходит. Я обычно работаю утром.» loses the second sentence.
+# English, French, Spanish and German. A verb that does nothing but work on a text needs no object («Traduis :», «Übersetze:»); one
+# that may also correct the memory, the settings or the answers («Corrige la mémoire :», «Mejora las respuestas:», "Improve the
+# plan: we decided …") needs a text named after it, or only "this" and the end of the line. "Shorten your answers: …",
+# «Résume nos décisions : …» are the person's own wish. A German verb may close the request («Kannst du die E-Mail übersetzen:»).
+_TEXT_WORD = (
+    r"(?:text[eo]?|e-?mails?|mails?|letter|messages?|paragraph(?:e)?|sentence|article|draft|post|comment|document|courriel|lettre|phrase"
+    r"|brouillon|traduction|fautes|commentaire|mensajes?|correos?|carta|p[áa]rrafo|frase|art[íi]culo|borrador|traducci[óo]n|faltas"
+    r"|comentario|documento|nachricht|brief|absatz|satz|artikel|entwurf|beitrag|übersetzung|fehler|kommentar|dokument)")
+_NAMED_TEXT = (r"\s+(?:(?:[^\W\d_]+(?:['’]|\s+)){1,3}?" + _TEXT_WORD + r"\b"
+               r"|(?:ceci|ça|cela|est[eo]|es[eo]|das|dies|diese[ns]?)(?=[^:\n]{0,30}:\s*$))")
+_THE_PERSONS = (r"(?!\s+(?:your|our|my\s+(?!" + _TEXT_WORD + r")|every|nothing|all|always|never|toujours|jamais|rien|tout(?:es)?|tous|[mtsn]es|[nv]os"
+                r"|siempre|nunca|todo|nada|[mt]is|nuestr[ao]s?|immer|nie|alles|nichts|deine?|unsere?)\b)"
+                r"(?![^:\n]{0,60}\b(?:from\s+now\s+on|always|d[ée]sormais|dor[ée]navant|toujours|a\s+partir\s+de\s+ahora|siempre|ab\s+(?:jetzt|sofort)"
+                r"|immer|k(?:ü|ue)nftig)\b)")
+# "Bonjour, traduis …:", "Hi Mia, translate …:", «Мия, привет! Переведи …:»: a greeting, a name with a comma
+_HELLO = (
+    r"(?:(?:(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|bonjour|bonsoir|salut|coucou|hola|buen[oa]s(?:\s+(?:d[ií]as|tardes|noches))?"
+    r"|hallo|moin|guten\s+(?:tag|morgen|abend)|привет|здравствуй(?:те)?|привіт|вітаю"
+    r"|добр(?:ый|ое|ий|ого)\s+(?:день|дня|вечер|утро|вечір|ранку))(?:\s+[^\W\d_]+)?|[^\W\d_]{2,20})\s*[,.!]\s*"
+    r"|(?:hi|hello|hey|bonjour|bonsoir|salut|hola|hallo|привет|привіт)\s+){0,2}")
+_WORK_ON_TEXT = (
+    r"(?:(?:(?:please|can\s+you|could\s+you)[,\s]+){0,2}"
+    r"(?:translate" + _THE_PERSONS + r"|(?:rewrite|rephrase|summari[sz]e|proofread|shorten)"
+    r"(?=\s*:|\s+(?:this|that|these|it|to|into|in|for\s+me)\b|" + _NAMED_TEXT + r")" + _THE_PERSONS +
+    r"|(?:fix|edit|correct|improve|answer|reply\s+to|respond\s+to)\s+(?:this|the|that)\s+(?:[^\W\d_]+\s+)?" + _TEXT_WORD +
+    r"(?=\s*:|\s+(?:to|from|for|in|into|about|that|which|below|please|i|we|he|she)\b))"  # not "the message format:"
+    r"|(?:(?:s['’]il\s+(?:te|vous)\s+pla[iî]t|stp|svp|merci\s+de|est-ce\s+que|(?:tu\s+)?peux(?:[-\s]tu)?|pourrais[-\s]tu"
+    r"|(?:vous\s+)?pou(?:v|rri)ez(?:[-\s]vous)?)[,\s]+){0,3}(?:(?:me|nous)\s+)?"
+    r"(?:(?:tradui(?:s|sez|re)|reformule[rz]?|r[ée][ée]cri(?:s|vez|re)|résume[rz]?)(?:-(?:moi|nous|le|la|les))?" + _THE_PERSONS +
+    r"|(?:corrige[rz]?|r[ée]sume[rz]?|relis(?:ez)?|relire|am[ée]liore[rz]?|raccourci(?:s|ssez|r)|analyse[rz]?"
+    r"|r[ée]pond(?:s|ez|re)\s+[àa])(?:-(?:moi|nous))?" + _THE_PERSONS + _NAMED_TEXT + r")"
+    r"|(?:(?:por\s+favor|(?:¿\s?)?(?:me\s+)?(?:puedes?|podr[ií]as?))[,\s]+){0,2}"
+    r"(?:(?:trad[uú](?:ce|cí|zca|cir)|reescr[ií]b(?:e|a|ir)|reform[uú]l(?:a|e|ar))(?:me|nos)?(?:l[ao]s?)?" + _THE_PERSONS +
+    r"|(?:corr[ií](?:ge|ja|gir)|corregir|res[uú]m(?:e|a|ir)|rev[ií]s(?:a|e|ar)|mej[oó]r(?:a|e|ar)|ac[oó]rt(?:a|e|ar)|anal[ií](?:za|ce|zar)"
+    r"|respond(?:e|a|er)\s+a)(?:(?:me|nos)?l[ao]s?(?=\s*:\s*$)|(?:me|nos)?" + _THE_PERSONS + _NAMED_TEXT + r"))"
+    r"|(?:bitte\s+)?(?:(?:ü|ue)bersetz(?:e|en)?(?:\s+(?:bitte|mal|mir)){0,2}" + _THE_PERSONS +
+    r"|(?:(?:korrigier|analysier)(?:e|en\s+sie)?|verbesser(?:e|n\s+sie)?|(?:k(?:ü|ue)rz|(?:ü|ue)berarbeit|beantwort)e(?:n\s+sie)?"
+    r"|antworte(?:n\s+sie)?\s+auf)(?:\s+(?:bitte|mal|mir)){0,2}" + _THE_PERSONS + _NAMED_TEXT +
+    r"|(?:fass|formulier|schreib)(?:e|en\s+sie)?(?:\s+(?:bitte|mal|mir)){0,2}" + _THE_PERSONS + r"\s[^:.!?\n]{0,80}\b(?:zusammen|um)(?=\s*:))"
+    r"|(?:bitte|kannst\s+du|k(?:ö|oe)nntest\s+du|k(?:ö|oe)nnt?en\s+sie)(?![^:.!?\n]{0,80}\b(?:deine?|unsere?|erinnerung|ged(?:ä|ae)chtnis)\b)"
+    r"\s[^:.!?\n]{0,80}\b(?:(?:ü|ue)bersetzen|zusammenfassen|umformulieren|umschreiben|korrigieren|verbessern|k(?:ü|ue)rzen"
+    r"|(?:ü|ue)berarbeiten|beantworten)(?=\s*:))")
 _RE_MATERIAL = re.compile(
-    r'\s*(?:[-–—•*]\s*)?(?:(?:пожалуйста|будь\s+ласка|плиз|ну|а|и|і|ещё|ще)[,\s]+){0,2}'
+    r'\s*(?:[-–—•*]\s*)?' + _HELLO + r'(?:(?:пожалуйста|будь\s+ласка|плиз|ну|а|и|і|ещё|ще)[,\s]+){0,2}'
     r'(?:(?:перевед|перепиш|исправ|провер|сократ|перефразиру|переформулиру|отредактиру|улучш|поправ|подправ'
     r'|оформ|передела|доработа|перескаж|резюмиру|вычита|подытож|суммиру|обобщ)(?:и|ь|й)(?:те)?'
     r'|(?:переклад|перепиш|скорот|оформ|перероб|перекаж|узагальн)(?:и|іть)|(?:виправ|перевір|покращ|поправ|підправ)(?:те)?'
-    r'|(?:перефразу|переформулю|відредагу|доопрацю|підсуму|вичита)(?:й|йте))(?![^\W\d_])(?:[^:.!?\n]|\.(?=\S)){0,60}:(?=\s|$)',
+    r'|(?:перефразу|переформулю|відредагу|доопрацю|підсуму|вичита)(?:й|йте)|'
+    + _WORK_ON_TEXT + r')(?![^\W\d_])(?:[^:.!?\n]|\.(?=\S)){0,60}\??:(?=\s|$)',
     re.IGNORECASE)
 
 # Text handed over to work on — a customer's letter to translate, a quote — is somebody else's: "I prefer green tea" in it is
 # not the person's preference (review 2026-12-23). Fenced code and quoted lines, and all that follows a line that ends with a
 # colon and begins with a request to work on a text ("Translate this email:", _RE_MATERIAL) or says that somebody wrote it
-# ("The customer wrote:"). "Short answer:" hands nothing over. Code inside a sentence stays: "I prefer `uv` over pip" is theirs.
+# ("The customer wrote:", «Le client a écrit :»; not «J'ai écrit :», «Ich schrieb:»). "Short answer:" hands nothing over.
+# Code inside a sentence stays: "I prefer `uv` over pip" is theirs.
 _RE_FENCE = re.compile(r"^[ \t]*(```|~~~).*?(?:^[ \t]*\1[^\n]*$|\Z)", re.S | re.M)
 _RE_QUOTED_LINE = re.compile(r"^[ \t]*>.*$", re.M)
+# "… wrote to me yesterday at 10:": to whom and when, from a closed list ("The client wrote and I answered:" is no quote). Not what
+# the person wrote («J'ai écrit :», "I wrote yesterday:", «wie ich gestern schrieb:»), judged by the last verb of the line («Я написал
+# клиенту, а он написал:» is the client's), with only a few words let in between ("I think she wrote:" is hers).
+_WROTE_WHEN = (
+    r"(?:\s+(?:(?:to\s+)?(?:me|us)|back|again|earlier|yesterday|today|this(?:\s+(?:morning|afternoon|evening|week))?|last\s+(?:night|week)"
+    r"|the\s+following|мне|нам|вчера|сегодня|утром|вечером|недавно|только\s+что|следующее|мені|[ву]чора|сьогодні|вранці|[ву]вечері|нещодавно"
+    r"|щойно|таке|наступне|hier(?:\s+(?:soir|matin))?|aujourd['’]hui|ce\s+(?:matin|soir)|cet\s+après-midi|r[ée]cemment|ceci|cela|ça"
+    r"|ce\s+qui\s+suit|la\s+semaine\s+derni[èe]re|ayer|hoy|anoche|esta\s+(?:mañana|tarde|noche|semana)|esto|lo\s+siguiente"
+    r"|la\s+semana\s+pasada|mir|uns|(?:gestern|heute)(?:\s+(?:abend|morgen|früh))?|vorhin|k(?:ü|ue)rzlich|folgendes|letzte\s+woche"
+    r"|(?:at|à|a\s+las|um|в|о|об)\s+\d{1,2}(?:[:.h]\d{2})?(?:\s?(?:h|am|pm|uhr|час(?:а|ов)?))?)){0,3}\s*[:：]$")
+_I_WROTE = (
+    r"(?!.*\b(?:(?:i|we|я|мы|ми)\s+(?:(?:just|also|already|once|вчера|сегодня|уже|тоже|также|сам[аи]?|недавно|только\s+что|вчора|сьогодні|вже|також|щойно)\s+){0,2}"
+    r"(?:wrote|написал\w?|прислал\w?|написа(?:в|ли)|надісла(?:в|ла|ли)|прислав)"
+    r"|(?:ai|avais|avons|avions|on\s+a|est|par|comme)\s+(?:(?:déjà|deja|aussi|bien|encore|hier)\s+){0,2}[ée]crit"
+    r"|(?:ich|wir)\s+(?:(?:gestern|heute|dir|euch|ihnen|schon|auch|bereits)\s+){0,3}schrieb(?:en)?)" + _WROTE_WHEN + r")")
+_SOMEBODY_WROTE = (
+    _I_WROTE + r".{0,80}(?:\b(?:a|ont)\s+(?:[^\W\d_]+\s+)?envoyé|(?<=[^\W\d_]\s|[mnt]['’])[ée]crit|\b[ée]crivent"
+    r"|\b(?:escribi(?:[óo]|eron)|escriben|envi(?:ó|aron)|mand(?:ó|aron)|han?\s+(?:[^\W\d_]+\s+)?(?:escrito|enviado|mandado))"
+    r"|(?<=[^\W\d_]\s)(?<!\bfavor\s)(?<!\bahora\s)(?<!\bluego\s)(?<!\by\s)escribe|\bschrieb(?:en)?|(?<=[^\W\d_]\s)schreibt"
+    r"|\bhat\s+(?:[^\W\d_]+\s+){0,6}(?:geschrieben|geschickt)"
+    r"|\b(?:wrote|writes|пишет|написал\w?|прислал\w?|пише|пишуть|написа(?:в|ли)|надісла(?:в|ла|ли)|прислав))" + _WROTE_WHEN)
 _RE_HANDED_OVER = re.compile(
     r"(?:please\s+|can you\s+|could you\s+)?(?:translate|rewrite|rephrase|summari[sz]e|proofread|shorten|classify|analy[sz]e|"
     r"improve|(?:fix|edit|correct|answer|reply\s+to|respond\s+to)\s+(?:this|the|that))\b"
-    r"|.{0,80}\b(?:wrote|writes|пишет|написал\w?|прислал\w?)\s*[:：]$", re.I)
+    r"|" + _HELLO + r"(?:" + _WORK_ON_TEXT + r")(?![^\W\d_])|" + _SOMEBODY_WROTE, re.I)
 
 
 def _without_handed_over(text: str) -> str:
     """*text* without what the person quoted or handed over."""
     kept = []
     for line in _RE_QUOTED_LINE.sub("", _RE_FENCE.sub("", text)).splitlines(keepends=True):
-        said = line.strip()
-        # a line at a time, its end first: a pasted log of 200 KB in one line took half a minute
-        if said.endswith((":", "：")) and len(said) <= 200 and (_RE_HANDED_OVER.match(said) or _RE_MATERIAL.match(said)):
-            break
-        kept.append(line)
+        said = unicodedata.normalize("NFC", line.strip())  # macOS writes «é» in parts
+        request = _RE_MATERIAL.match(said)
+        # the end of the line first: a pasted log of 200 KB in one line took half a minute
+        if said.endswith((":", "：")) and len(said) <= 200 and (request or _RE_HANDED_OVER.match(said)):
+            break  # the text is on the lines below
+        if not request:  # else the text is on the line of the request, and ends with it
+            kept.append(line)
     return "".join(kept)
+
+
+# The dot of an abbreviation ends no sentence: "I prefer e.g. Vim and tmux." was stored as "I prefer e.g.". One that may close
+# a sentence too ("etc.", «и т. д.», «5 тыс.», "6 a.m.") goes on only before a digit, a price, a bracket or a small letter, and
+# "U.S." before a capital too, unless the person's next statement ("etc. i use vim", "in the U.S. We decided …") or a question
+# ("etc. can you …?") opens there. An initial is one of two ("J. K. Rowling") or stands after a name ("John F. Kennedy"): "over
+# C.", "size M.", "Series A." end the sentence. "Dr." goes on before a word, and "5 ms." is no "Ms.". Here and not in
+# _RE_SENTENCE: screen.py is copied word for word into hermes-dreaming. KNOWN LIMIT: what is not listed («в г. Казань»,
+# "J. Rowling" alone) still cuts, and "in the U.S. Vim is fine." is read as one sentence.
+_NOT_NEXT = (
+    r"(?![^\S\n]+(?:(?:i|we|my|je|j['’]\w+|nous|ich|wir|yo|я|мы|ми|мой|моя|мне|мені|мій|the\s+project)\b"
+    r"|(?:can|could|should|shall|would|will|do(?:es)?|did|is|are|was|were|ha(?:s|ve)|wh(?:ich|at|o|ose|ere|en|y)|how|any|ok(?:ay)?|right"
+    r"|и|а|это|как\w*|что|сколько|где|когда|почему|зачем|кто|можно|можешь|есть|норм\w*|ок|це|як\w*|що|скільки|де|коли|чому|хто|чи"
+    r"|est-ce|qu\w*|comment|pourquoi|où|combien|peux|c['’]est|ça|cu[áa]\w+|c[óo]mo|por\s+qu[ée]|d[óo]nde|puedes|es"
+    r"|was|wie|wer|wo|wann|warum|welche\w?|kannst|ist)\b[^.!?\n]*\?))")
+_SENTENCE_STARTS = (
+    r"(?:our|your|his|her|their|the|it|this|that|these|those|he|she|they|you|but|and|or|so|also|then|if|when|while|after|before|since|because"
+    r"|however|maybe|just|only|here|there|now|today|tomorrow|yesterday|always|never|usually|often|every|each|some|most|many|any|all|one|in"
+    r"|on|at|for|from|with|by|to|as|please|yes|no|thanks|what|which|who|where|why|how|can|could|should|would|will|do|does|did|is|are|was"
+    r"|were|has|have|let|наш\w?|а|но|и|это|он|она|они|в|на|у|если|когда|ещё|еще|потом|теперь|что|как|пожалуйста|давай|це|він|вона|вони|але"
+    r"|та|якщо|коли|потім|le|la|les|il|elle|on|ce|c['’]est|mais|et|pour|el|ella|los|las|pero|y|en|mi|es|das|die|der|er|sie|aber|und|mein)\b")
+_GOES_ON = r"(?=[^\S\n]+(?:[$€£¥₽₴~]|(?-i:[\da-zß-öø-ÿа-яёіїєґ(])))" + _NOT_NEXT
+_NAME_GOES_ON = (r"(?:" + _GOES_ON + r"|(?=[^\S\n]+(?-i:[A-ZÀ-ÖØ-ÞА-ЯЁІЇЄҐ]))(?![^\S\n]+" + _SENTENCE_STARTS + r")" + _NOT_NEXT + r")")
+_RE_ABBREVIATION = re.compile(
+    r"(?<![\w.°-])(?:(?:e\.\s?g|(?-i:eg|vs)|i\.\s?e|z\.\s?B|d\.\s?h|bzw|bspw|in[ck]l|p\.\s?ex|p\.\s?ej|напр|т\.\s?[екн])\."
+    r"|(?-i:Mr|Mrs|Ms|Dr|Prof|Sr|Sra)\.(?=[^\S\n]+[^\W\d_])"
+    r"|(?:etc|usw|approx|aprox|(?-i:ca)|env|прибл|т\.\s?[дп]|др|пр|ін|[ap]\.\s?m|тыс|тис|млн|млрд|руб|грн|мин|хв|сек|гг?|рр?)\."
+    + _GOES_ON +
+    r"|т\.(?=\s?[дп]\.)|[ap]\.(?=\s?m\.)"
+    r"|(?-i:[A-ZА-ЯЁІЇЄҐ]\.(?:[^\S\n]?[A-ZА-ЯЁІЇЄҐ]\.){1,4}"
+    r"|(?!(?:Plan|Option|Vitamin|Series|Type|Version|Variant|Team|Group|Class|План|Вариант|Варіант|Витамин|Вітамін|Тариф|Серия)\s)"
+    r"[A-ZÀ-ÖØ-ÞА-ЯЁІЇЄҐ][^\W\d_]+[^\S\n][A-HJ-ZА-ЮЁІЇЄҐ]\.)" + _NAME_GOES_ON + r")", re.IGNORECASE)
+
+
+def _sentences(text: str):
+    """The sentences of *text*, whole: one that breaks off at an abbreviation (the line ends there) is left out."""
+    inside = {i for m in _RE_ABBREVIATION.finditer(text) for i in range(m.start() + 1, m.end() + 1)}
+    start = end = None
+    for m in _RE_SENTENCE.finditer(text):
+        if start is None or m.start() != end:
+            start = m.start()
+        end = m.end()
+        if end not in inside:
+            yield text[start:end].strip()
+            start = None
 
 
 _EXTRACT_CATEGORIES = (
@@ -5427,14 +5539,8 @@ class HolographicMemoryProvider(MemoryProvider):
                 if not speaker or not content.startswith(f"[{speaker}] "):
                     continue
                 content = content[label.end():]
-            material = _RE_MATERIAL.match(content)
-            if material:  # a text handed over to translate or fix: its sentences are not the person's
-                line_end = content.find("\n", material.end())
-                if line_end < 0 or not content[material.end():line_end].strip():
-                    continue  # the text runs to the end, or starts on the next line: all of it
-                content = content[line_end:]
             content = _without_handed_over(content)
-            for sentence in (m.group(0).strip() for m in _RE_SENTENCE.finditer(content)):
+            for sentence in _sentences(content):
                 # read with one space and composed (macOS writes «й» and Hangul in parts); stored as written
                 said = _RE_SPACE_RUN.sub(" ", unicodedata.normalize("NFC", sentence))
                 if len(sentence) < _extract_floor(sentence) or len(sentence) > _EXTRACT_MAX_CHARS \

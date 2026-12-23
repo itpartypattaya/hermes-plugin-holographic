@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+No new setting and no change of tables or of `screen.py`. Facts stored earlier are not touched.
+
+### Fixed
+- **`auto_extract`: text handed over in French, Spanish or German is not yours.** What followed "Traduis cet e-mail :",
+  "Le client a écrit :", "Traduce este correo:" or "El cliente escribió:" was stored as your own preference; only English,
+  Russian and Ukrainian requests were known. Now it is passed over, as it is after "Übersetze diese E-Mail:", "Der Kunde
+  schrieb:" and the Ukrainian "Клієнт написав:". So is, in every one of these languages, what follows a request after a
+  greeting ("Hi, translate this email:", "Bonjour, traduis ce texte :") and a quote with a time or a receiver ("The customer
+  wrote to me yesterday:"). Your own words after a colon ("Retiens :", "Recuerda:", "Merke dir:", "J'ai écrit :", "Corrige la
+  mémoire :") are read as before, and after "I wrote:" they are read now too.
+- **`auto_extract`: a text on the line of an English request is not yours either**: "Translate this: Hello. I prefer green
+  tea." stored the second sentence. The next line is read as yours again, as it was in Russian and Ukrainian. A request is now
+  found on any line of a message, not only the first. "Shorten your answers: I prefer …" is still yours.
+- **`auto_extract`: an abbreviation no longer cuts a fact short.** "I prefer e.g. Vim and tmux on the server." was stored as
+  "I prefer e.g.". The sentence now goes in whole, also with "i.e.", "approx.", "etc.", "a.m.", "U.S.", "Dr.", initials ("J. K.
+  Rowling"), "z.B.", "p. ex.", "p. ej.", "т.к.", "и т. д.", "5 тыс. рублей"; one whose line ends at "e.g." is not stored.
+
 ## 0.59.0 — 2026-12-23
 
 The agent hears when a fact it was shown has changed. One new setting, `embedding_long_messages`, off by default. No change

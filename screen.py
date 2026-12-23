@@ -397,7 +397,7 @@ _RU_PHYSICAL_LOCK = (
       r"|налогоплательщик|пользовател|разработчик|яндекс|озон|вайлдберриз|в[бк](?!\w)|авито|госуслуг|сбер|банк|парол)))"
     # nor when the keys go where a key of metal cannot, into a chat or a repository, or are for a server or a backup
     r"(?!(?:(?!\s(?:и|а|потом)\s)[^.!?\n,]){0,40}(?:(?<!\w)(?:в|на)\s+(?:(?:[^\W\d_]+\s+)?(?:чат|канал|репозитор|телеграм|гитхаб|слак|облак"
-    r"|коммит)|(?:ci|github|gitlab|slack|telegram|discord|notion|jira|repo|git|chat)(?!\w))|сервер|шифр|б[эе]кап"
+    r"|коммит)|(?:ci|github|gitlab|slack|telegram|discord|notion|jira|repo|git|chat|gmail|e-?mail)(?!\w))|сервер|шифр|б[эе]кап"
     r"|артефакт|деплой|(?<!\w)api(?!\w)))")
 _RU_CREDENTIAL = (r"парол\w*|секрет(?:а|у|ом|е|ы|ов|ам|ами|ах)?(?!\w)|токен(?!изат|изац)\w*"
                   # an API key, an SSH or a private one is never the key to a thing
@@ -818,6 +818,10 @@ def _word_with_value(text: str, folded: str | None = None) -> str | None:
                  else _RE_LOGIN_PAIR.finditer(text)):
         if _pairs_a_password(pair):
             return pair.group("word")
+    for pair in (_matches(_RE_ACCOUNT_PAIR, text, _before_a_pair(text, _starts(_RE_ACCOUNT_PAIR_START, folded))) if folded is not None
+                 else _RE_ACCOUNT_PAIR.finditer(text)):
+        if _opens_an_account(pair):
+            return pair.group("word")
     return _said_in_a_sentence(text, folded)
 
 
@@ -847,11 +851,19 @@ _RE_CARD_CODE = re.compile(
     r"(?P<value>\d{3,4})(?![\w.,]*\d)", re.IGNORECASE)
 # It begins with its digit, not with the look behind it: the search then skips to a digit (three times as fast on prose)
 _RE_CARD_NUMBER = re.compile(r"[2-6](?<![\w.+-][2-6])(?:\d{3}([ -]?)\d{4}\1\d{4}\1\d{4}|(?<=3)[47]\d\d([ -]?)\d{6}\2\d{5})(?![\w-])")
-_RE_A_CARD = re.compile(r"(?<![^\W\d_])(?:карт(?:а|ы|е|у|ой|очк\w{1,3})|card|visa|mastercard|maestro)(?![^\W\d_])",
-                        re.IGNORECASE)
-# A card that pays for nothing, or a number that says what it is: an order's, a policy's
-_RE_NO_CARD = re.compile(r"лояльност|дисконт|скидочн|бонусн|памят|грин|серийн|заказ|полис|накладн|loyalty|discount|gift|"
-                         r"memory|green|serial|order|policy|invoice|tracking", re.IGNORECASE)
+# The word "card", and whether it is one that pays: not a loyalty card, a memory card or a green card (2026-12-23)
+_RE_A_CARD = re.compile(
+    r"(?<![^\W\d_])(?P<other>(?:дисконтн|скидочн|бонусн|накопительн|клубн|медицинск|проездн|транспортн|библиотечн)\w{2,3}[ \t]{1,3}"
+    r"|(?:грин|sd)[ -]|(?:loyalty|discount|bonus|membership|library|insurance|memory|sd|green|id)[ \t]{1,3})?"
+    r"(?:карт(?:а|ы|е|у|ой|очк\w{1,3})|card)(?![^\W\d_])(?P<kind>[ \t]{1,3}(?:лояльности|памяти|(?:постоянного )?покупателя))?",
+    re.IGNORECASE)
+_RE_CARD_BRAND = re.compile(r"(?<![^\W\d_])(?:visa|виз[аыуе]|master-?card|мастеркард|maestro|amex)(?![^\W\d_])", re.IGNORECASE)
+# What else has a number of sixteen digits, right before it, two words of whose it is at most and none of paying: «Номер
+# заказа 4532 …», «Заказ Веры 4532 …»; «Оплата заказа картой 4111 …» is a card
+_RE_ANOTHER_NUMBER = re.compile(
+    r"(?<![^\W\d_])(?:заказ|полис|накладн|серийн|договор|трек|order|policy|invoice|serial|tracking)[^\W\d_]{0,4}"
+    r"(?:[ \t]{1,3}(?!карт|card|виз|visa|master|мастер|maestro|amex|оплат|оплач|списа|paid|pay)[^\W\d_]{1,24}){0,2}"
+    r"[ \t]{0,3}[:#№—–-]?[ \t]{0,3}\Z", re.IGNORECASE)
 _RE_SAID_START = _starts_pattern(("парол", "токен", "ключ", "секрет", "пин", "pass", "pwd", "token", "access", "api", "secret",
                                   "pin", "cvv", "cvc"))
 # Words that make it a sentence about the secret, not the secret: where it is kept, what is done to it, when, which commit
@@ -860,23 +872,68 @@ _RE_NOT_WHOSE = re.compile(
     r"|(?:хран|леж|наход|смен|меня|истек|требу|задан|записан|записыв|генерир|созда|получ|удал|внедр|описан|обнов|отозв|работает|действ)\w*"
     r"|in|on|at|from|with|by|and|or|not|no|are|was|were|be|as|via|into|until|after|before|when|has|have|uses?|needs?"
     r"|(?:stor|liv|kept|keep|expir|chang|rotat|issu|generat|creat|updat|revok|requir|happen)\w*"
-    r"|к|через|под|при|for|under|through|(?:привязан|восстан|написан)\w*|(?:номер|телефон|адрес|контракт|файл|таблиц)\w{0,3}"
-    r"|(?:публичн|открыт|идемпотент)\w*|phone|address|contract|public|sheet|file|idempotency|project|codename"
     r"|commit|коммит\w{0,3}|cron|sha\d{0,3}|hash|х[еэ]ш\w{0,3}|id|job|build|run|issue|ticket|" + _ABOUT_PASSWORDS, re.IGNORECASE)
 # A product and its number, not a password: «Пароль учётки Windows11»
 _RE_PRODUCT = re.compile(r"(?:windows|office|bitrix|iphone|android|macbook|galaxy|pixel|redmi|xiaomi|ubuntu|debian|python"
                          r"|postgres(?:ql)?|mysql|\d*password)\d{0,4}", re.IGNORECASE)
 
 
-# Words that say where a password is kept or what it hangs on: a name comes after them, «хранит в KeePassXC2»
-_RE_KEPT = re.compile(r"(?:хран|леж|наход|написан|записан|привязан|восстан|stor|kept|keep|liv|link)\w*", re.IGNORECASE)
-_RE_BEFORE_A_NAME = re.compile(r"в|во|на|к|через|под|при|для|in|on|at|for|under|with|by|via", re.IGNORECASE)
-_RE_PHONE = re.compile(r"[78]\d{10}|66\d{9}|0\d{8,9}")
-# A public address of a wallet or a token's contract (Tron, Ethereum, Bitcoin): given to be shown
-_RE_PUBLIC_ADDRESS = re.compile(r"T[1-9A-HJ-NP-Za-km-z]{33}|0x[0-9a-fA-F]{40}|bc1[a-z0-9]{25,60}")
 # What has a name of its own: the word after it is as often that name, «Пароль пользователя alex2024 сброшен»
 _RE_HAS_A_NAME = re.compile(r"(?:пользовател|юзер|сервер|хост|аккаунт|уч[её]тк|логин|клиент|баз|репозитор)\w{0,3}"
                             r"|user(?:name)?|server|host|account|login|client|database|db|repo", re.IGNORECASE)
+
+# Words, capitals and a number, as products, projects and people's accounts are called: KeePassXC2, Keenetic4G, iPhone15Pro,
+# Bluebird2024Phoenix, Alex2024. A password may look so too, KittyCat2019: only the words around tell (2026-12-23). Each
+# part runs to its end, so a text is read once.
+_RE_A_NAME = re.compile(r"(?=[A-Za-z\d]*[A-Z][a-z]{2})[ie]?(?:[A-Z]+(?![A-Z])(?:[a-z]{2,}(?![a-z]))?|\d{1,4}(?!\d))+")
+# Where a password is kept or what it hangs on; the name of that comes next, «хранит в KeePassXC2», "for iPhone15Pro"
+_RE_KEPT = re.compile(r"(?:хран|леж|наход|написан|записан|привязан|приклеен|напечатан)\w*|stored|kept|keeps?|lives?|linked|tied"
+                      r"|written|printed|taped", re.IGNORECASE)
+# …and what a password hangs on may be a phone or a login too, «привязан к номеру 89161234567»: not whose it is either
+_RE_HANGS_ON = re.compile(r"(?:привязан|восстан|написан|приклеен|напечатан)\w*|linked|tied|written|printed|taped|recovered",
+                          re.IGNORECASE)
+_RE_BEFORE_A_NAME = re.compile(r"в|во|к|через|под|при|для|in|at|for|under|via", re.IGNORECASE)
+_RE_NOW = re.compile(r"был|теперь|это|was|is|now", re.IGNORECASE)
+# What is done to the password of an account: «Сбросить пароль пользователя Alex2024» names the account
+_RE_DONE_TO = re.compile(r"(?:сброс|смен|поменя|забыл|восстанов|reset|change|forgot|update|rotate)\w*[ \t]{1,3}(?:the[ \t]{1,3})?\Z",
+                         re.IGNORECASE)
+
+# What a sentence goes on to after an account's or a project's name: what became of its password, who has it, where it is. Any other
+# word may follow the password itself, «Пароль сервера Summer2024 работает», «… меня устраивает», and what one is asked to do with
+# it does: «… сохрани», «… отправь Лене», «… записать» (2026-12-23)
+_RE_GOES_ON = re.compile(
+    r"[\"'`»”]?[ \t]{1,3}(?:[—–-][ \t]{1,3})?"
+    # words on the way there
+    r"(?:(?:уже|ещ[её]|снова|опять|давно|недавно|вчера|сегодня|завтра|скоро|не|никто|нигде|больше|так|и|был[аои]?|будет|будут|долж\w{2,3}"
+    r"|(?:нужно|надо|пора)(?:[ \t]{1,3}[^\W\d_]{1,24})?|нельзя|можно|следует"
+    r"|is|was|were|has|have|had|been|be|not|never|must|needs?|should|will|got|to|just|already|only|now|still)[ \t]{1,3}){0,4}(?:"
+    r"(?!(?:со)?храни(?:те|ть)?(?!\w)|запис(?:ать|ывай)|отправ(?:ь|ить|ляй)|переда(?:й|ть|вай)|выда(?:й|ть)|удали(?:те)?(?!\w))"
+    # what was done to it or became of it
+    r"(?:сбро|сбра|смен|помен|меня[^\W\d_]|измен|обнов|продл|ротир|перевыпу|отозва|отзыва|ист[её][кч]|просроч|недейств|скомпром|заблок|отключ|восстан"
+    r"|забы|утер|потер|ут[её]к|украл|украд|удал|сгенер|придум|требу|наш[её]?л|перенес|перенёс"
+    # who has it, where it is
+    r"|зна[ею]|помн[ия]|извест|выда|получ|переда|отправ|спрос|хран|леж|наход|запис|указан|пропис|сохран|спрят)\w*"
+    r"|у|есть[ \t]{1,3}(?:только[ \t]{1,3})?у|теперь[ \t]{1,3}друг\w{2,3}|(?:в|на)[ \t]{1,3}(?:сейф|менеджер|хранилищ|файл|блокнот|бумаж|стикер|заметк|keepass|bitwarden|1password|vault)\w*"
+    r"|[^\W\d_]{1,24}[ \t]{1,3}(?:поменя|смени|сброси|обнови|измени)л[аи]?"  # «Марк поменял»
+    r"|(?<=не[ \t])нуж(?:ен|на|ны|но)"
+    r"|(?:reset|chang|updat|rotat|renew|reissu|revok|expir|forgot|lost|leak|stolen|remov|delet|stor|kept|keep|known|knows|written|recover|issued)\w*"
+    r")(?!\w)", re.IGNORECASE)
+
+
+def _names_something_else(m: re.Match) -> bool:
+    """A value shaped like a name (_RE_A_NAME) where the sentence names a thing: the place a password is kept in, the device
+    it is for, the account it is of. The account when the sentence goes on to what became of its password (_RE_GOES_ON) or
+    began with what is done to it: «Пароль сервера Prod2026 нужно сменить» names a server, «Пароль сервера Summer2024» and
+    «Пароль сервера Summer2024 работает» hold a password."""
+    words = m.group("whose").split()
+    if not _RE_A_NAME.fullmatch(m.group("value")) or _RE_NOW.fullmatch(words[-1]):
+        return False
+    if _RE_HAS_A_NAME.fullmatch(words[-1]) and (
+            _RE_GOES_ON.match(m.string, m.end("value")) or _RE_DONE_TO.search(m.string, max(0, m.start() - 24), m.start())):
+        return True
+    kept = next((i for i, w in enumerate(words) if _RE_KEPT.fullmatch(w)), len(words))
+    return bool(_RE_BEFORE_A_NAME.fullmatch(words[-1])) \
+        or any(_RE_BEFORE_A_NAME.fullmatch(w) or _RE_TO.fullmatch(w) for w in words[kept + 1:])  # not «у Марка»
 
 
 def _said_what_it_became(m: re.Match) -> bool:
@@ -885,11 +942,9 @@ def _said_what_it_became(m: re.Match) -> bool:
     words = m.group("whose").split()
     if any(re.fullmatch(_ABOUT_PASSWORDS, w, re.IGNORECASE) and not _RE_CHANGED.fullmatch(w) for w in words):
         return False
-    if re.fullmatch(r"был|теперь|это|was|is|now", words[-1], re.IGNORECASE) \
+    if _RE_NOW.fullmatch(words[-1]) \
             or len(words) > 1 and _RE_TO.fullmatch(words[-1]) and _RE_CHANGED.fullmatch(words[-2]):
         return True
-    if _RE_BEFORE_A_NAME.fullmatch(words[-1]) or any(_RE_KEPT.fullmatch(w) for w in words):
-        return False
     value = m.group("value")
     return bool(_RE_MIXED.fullmatch(value)) and not re.fullmatch(r"[A-Z][a-z]+\d+", value)
 
@@ -898,10 +953,8 @@ def _typed_as_a_password(m: re.Match) -> bool:
     """Of both cases and digits, or with a symbol in it: a password wherever it stands. A plainer one («kotik2019»,
     «12345678») when the clause ends with it and the word before is not one that a name follows; not a date or a product."""
     value = m.group("value").rstrip("!?")
-    if _RE_PRODUCT.fullmatch(value) or _RE_PHONE.fullmatch(value):
+    if _RE_PRODUCT.fullmatch(value):
         return False
-    if _RE_HAS_A_NAME.fullmatch(m.group("whose").split()[-1]) and re.fullmatch(r"[A-Z][a-z]+\d+", value):
-        return False  # «Пароль пользователя Alex2024 сброшен»
     if _RE_MIXED.fullmatch(value) or len(value) >= 8 and re.search(r"[!#$%^&*+=~?]", value):
         return True
     if m.group("ends") is None and value == m.group("value") or _RE_HAS_A_NAME.fullmatch(m.group("whose").split()[-1]):
@@ -909,6 +962,59 @@ def _typed_as_a_password(m: re.Match) -> bool:
     if value.isdigit():
         return len(value) <= 12 and not re.fullmatch(r"(?:19|20)\d\d(?:0\d|1[0-2])[0-3]\d", value)
     return len(value) >= 8 and any(c.isalpha() for c in value)
+
+
+# Not every "key" or "token" with a long value is a secret (2026-12-23). A wallet's or a token contract's address (Tron,
+# Ethereum, Bitcoin) is there to be shown; a key called public, or one that only tells records apart; the id of a document,
+# «Ключ таблицы Google 1Bxi…», with the service named and nothing but its name before the document's («Ключ шифрования
+# файла …» is a secret), nor after it a word of what the key opens; a project's name, «Secret project codename Bluebird2024Phoenix».
+_RE_PUBLIC_ADDRESS = re.compile(r"T[1-9A-HJ-NP-Za-km-z]{33}|0x[0-9a-fA-F]{40}|bc1[a-z0-9]{25,60}")
+_RE_PUBLIC = re.compile(r"(?<![^\W\d_])(?:публичн|открыт|первичн|внешн)\w{2,3}[ \t]{1,3}\Z", re.IGNORECASE)
+_RE_TELLS_APART = re.compile(r"(?<![^\W\d_])(?:идемпотентност|кэш|кеш|сортировк|idempotency)", re.IGNORECASE)
+_RE_OF_A_DOCUMENT = re.compile(
+    r"(?=[^A-Za-z]*[A-Za-z]{3})(?:[ \t]{1,3}[A-Za-z]{2,24}(?<!api)){0,2}[ \t]{1,3}(?:[A-Za-z]{2,24}-)?(?:таблиц|файл|документ)[а-я]{0,2}"
+    r"(?:[ \t]{1,3}(?!(?:от|к|для|с|api|доступ\w*|шифр\w*|подпис\w*|парол\w*)[ \t]|(?:api|доступ\w*)\Z)[\w-]{1,49}){0,3}", re.IGNORECASE)
+_RE_A_PROJECT = re.compile(r"[ \t]{1,3}(?:project|codename|code[ \t]name)(?:" + _WHOSE + r"{0,3}[ \t]{1,3}(?:codename|name|called|named))?",
+                           re.IGNORECASE)
+_RE_OF_A_PROJECT = re.compile(r"[ \t]проект(?:а|у)?\Z", re.IGNORECASE)
+
+
+def _a_key_to_nothing(m: re.Match) -> bool:
+    """What _RE_SAID_KEY found is the address, the id or the name of something, not a secret (see above)."""
+    word, whose, value = m.group("word").lower(), m.group("whose"), m.group("value")
+    if word.startswith(("токен", "token", "ключ")) and _RE_PUBLIC_ADDRESS.fullmatch(value):
+        return True
+    if word.startswith("ключ") and (_RE_PUBLIC.search(m.string, max(0, m.start() - 16), m.start())
+                                    or _RE_TELLS_APART.search(whose) or _RE_OF_A_DOCUMENT.fullmatch(whose)):
+        return True
+    if not _RE_A_NAME.fullmatch(value):
+        return False
+    # "Secret project X" names it; «Ключ проекта X» may be the key itself, unless the sentence goes on to what became of it.
+    # «Ключ проекта: X хранится в сейфе», with a colon, "=", a dash or «это» before X, gives the key whatever follows
+    return bool(_RE_A_PROJECT.fullmatch(whose) if word == "secret" else
+                word.startswith("ключ") and not m.group("sep").strip() and _RE_OF_A_PROJECT.search(whose)
+                and _RE_GOES_ON.match(m.string, m.end("value")))
+
+
+def _is_a_card(m: re.Match) -> bool:
+    """Is the number _RE_CARD_NUMBER found a bank card's? What it is called decides, the nearest name in its own clause: a
+    number of sixteen digits beside "card" is one, a loyalty card's or an order's is not. With no name, one written in groups
+    whose check digit is right, and in one piece beside a brand, "My Visa is 4111111111111111"."""
+    text, near = m.string, (max(0, m.start() - 40), min(len(m.string), m.end() + 40))
+    digits = [int(c) for c in m.group() if c.isdigit()][::-1]
+    checks = sum(d if i % 2 == 0 else sum(divmod(2 * d, 10)) for i, d in enumerate(digits)) % 10 == 0
+    if _RE_ANOTHER_NUMBER.search(text, max(0, m.start() - 70), m.start()):
+        return False
+    before = [c for c in _RE_A_CARD.finditer(text, max(0, m.start() - 60), m.start()) if c.end() > near[0]][-1:]
+    after = _RE_A_CARD.search(text, m.end(), near[1])
+    named = [(c, text[c.end():m.start()]) for c in before] + ([(after, text[m.end():after.start()])] if after else [])
+    for card, between in named:
+        if not (card.group("other") or card.group("kind")):
+            return True
+        if not re.search(r"[.,;!?\n]", between):
+            return False
+    return checks and bool(m.group(1) or m.group(2) or _RE_CARD_BRAND.search(text, near[0], m.start())
+                           or _RE_CARD_BRAND.search(text, m.end(), near[1]))
 
 
 def _said_in_a_sentence(text: str, folded: str | None) -> str | None:
@@ -934,18 +1040,18 @@ def _said_in_a_sentence(text: str, folded: str | None) -> str | None:
         return not any(_RE_NOT_WHOSE.fullmatch(w) for w in (m.group("whose") or "").split())
 
     for m in found(_RE_SAID_PASSWORD, "парол", "pass", "pwd"):
-        if (whose(m) or _said_what_it_became(m)) and _typed_as_a_password(m):
+        hangs = any(_RE_HANGS_ON.fullmatch(w) for w in m.group("whose").split())
+        if (whose(m) and not hangs or _said_what_it_became(m)) and _typed_as_a_password(m) and not _names_something_else(m) \
+                and not _is_kept_there(m):
             return m.group("word")
     for m in found(_RE_SAID_KEY, "токен", "ключ", "секрет", "token", "access", "api", "secret"):
         value = m.group("value")
-        if _RE_PUBLIC_ADDRESS.fullmatch(value):
-            continue
         # words, numbers and dates joined by hyphens are a name: "claude-3-5-Sonnet-20241022", "Release-2024-12-Windows"
         issued = (_RE_ISSUED_KEY if re.search(r"[-_]", value) else _RE_MIXED).search(value) \
             or re.fullmatch(r"(?=(?:[a-z]*\d){4})[a-z0-9]{20,}", value)
         words = m.group("whose").split()
         given = ":" in m.group("sep") or "=" in m.group("sep")  # given outright: «Токен бота записан: AbC123…»
-        if issued and (whose(m) or given and not (words and _RE_ID_WORD.fullmatch(words[-1]))):
+        if issued and (whose(m) or given and not (words and _RE_ID_WORD.fullmatch(words[-1]))) and not _a_key_to_nothing(m):
             return m.group("word")
     for m in found(_RE_SAID_PIN, "пин", "pin"):
         of_a_card, value = _RE_HAS_A_PIN.search(m.group("whose")), m.group("value")
@@ -956,13 +1062,7 @@ def _said_in_a_sentence(text: str, folded: str | None) -> str | None:
         if whose(m):
             return m.group("word")
     for m in _RE_CARD_NUMBER.finditer(text):
-        if _RE_NO_CARD.search(text, max(0, m.start() - 40), m.start()):
-            continue
-        digits = [int(c) for c in m.group() if c.isdigit()][::-1]
-        checks = sum(d if i % 2 == 0 else sum(divmod(2 * d, 10)) for i, d in enumerate(digits)) % 10 == 0
-        # a card by its check digit when written in groups, any sixteen digits beside the word "card"
-        if (m.group(1) or m.group(2)) and checks or _RE_A_CARD.search(text, max(0, m.start() - 40), m.start()) \
-                or _RE_A_CARD.search(text, m.end(), m.end() + 40):
+        if _is_a_card(m):
             return "card number"
     return None
 
@@ -979,9 +1079,62 @@ _RE_LOGIN_PAIR = re.compile(
     re.IGNORECASE)
 _LOGIN_PAIR_STARTS = ("credential", "creds")
 _RE_LOGIN_PAIR_START = _starts_pattern(_LOGIN_PAIR_STARTS)
+# The same pair after what it opens or whose it is: «Доступ к серверу: admin/Summer2024», «Учётка vera/Kitty2019», "Login:
+# admin/Summer2024" (2026-12-23). With no separator plain words may stand between, «Доступ к серверу admin/Summer2024», and
+# after one up to three: «Доступы: CRM vera/Kitty2019», «Доступы:\n- сервер: admin/Summer2024».
+_RE_ACCOUNT_PAIR = re.compile(
+    _EDGE_START + r"(?<![^\W\d_])(?P<word>доступ(?:а|у|ом|е|ы|ов)?|уч[её]тк(?:а|и|у|ой|е)|уч[её]тн(?:ая|ой|ую|ые|ых)[ \t]{1,3}(?:запис\w{1,3}|данны\w)"
+    r"|кред(?:ы|ов|ами)|аккаунт(?:а|у|ом|е|ы|ов)?|логин(?:а|у|ом|е|ы)?|входа?|logins?|access|accounts?)(?!\w)[*_]{0,2}(?:(?:[ \t]{1,3}[^\s:=：＝/]{1,40}){0,4}?"
+    r"(?:\s{0,3}[:=：＝]|\s{1,3}(?:(?:is|are|was|were|это)(?=\s)|[—–-](?=\s)))(?:\s{1,3}[^\s/]{1,40}){0,3}?"
+    r"|(?P<bare>(?:[ \t]{1,3}[^\W\d_]{1,24}){0,4}?(?=\s)))"
+    r"[\s*\"'«“„`(\[<]{0,6}(?P<login>[+\w][\w.@+-]{0,63})[\"'`]?(?:\s{0,2}/\s{0,2}|\s?:(?:\s(?!\w[\w.@+-]{0,63}/)|(?=\S)))[\"'`]?(?P<value>\S{4,64})",
+    re.IGNORECASE)
+_ACCOUNT_PAIR_STARTS = ("доступ", "учетк", "учётк", "учетн", "учётн", "креды", "кредов", "кредам", "аккаунт", "логин", "вход", "login", "access", "account")
+_RE_ACCOUNT_PAIR_START = _starts_pattern(_ACCOUNT_PAIR_STARTS)
+# What the pair is judged by (_opens_an_account). The word that names a login or an account's record itself, the nearest
+_RE_A_LOGIN = re.compile(r"(?<!\w)(?:уч[её]тк|уч[её]тн|кред(?:ы|ов|ами)|логин|login)\w*", re.IGNORECASE)
+# What is written with a slash itself, "owner/Name2025", as whole words: a folder, a repository, a model, a branch; or a choice
+# of two, "Account types: Basic/Premium2024"
+_RE_A_FOLDER = re.compile(r"(?<!\w)(?:папк\w{1,3}|каталог\w{0,2}|директори\w{1,2}|пут[ьи]|folders?|director(?:y|ies)|path)(?!\w)", re.IGNORECASE)
+_RE_HAS_A_PATH = re.compile(
+    _RE_A_FOLDER.pattern + r"|(?<!\w)(?:файл\w{0,2}|files?(?![ \t]+(?:server|share|storage))|репозитори\w{1,3}|репо|ветк\w{1,2}|модел\w{1,3}|образ\w{0,2}|пакет\w{0,2}|repo(?:sitory)?|branch|model|image"
+    r"|package|page|типы?|виды?|способы?|уров(?:ень|ни)|тарифы?|types?|methods?|levels?|plans?|options?|kinds?|logs?)(?!\w)", re.IGNORECASE)
+_RE_WEB_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}", re.IGNORECASE)  # "t.me", "mia.example.com"
+_RE_WEB_ZONE = re.compile(r"\.(?:com|net|org|info|io|me|ru|su|рф|club|online|app|dev|site|work|co|ai|ua|kz|by|th|de|fr|uk|eu|us|biz|pro|shop|store|tech"
+                          r"|technology|cloud|digital|blog|page|link|team|studio|design|media|news|space|world|group|network)\Z", re.IGNORECASE)
+# No one's login: a way in, a right, a plan, a folder, «Доступ к серверу: vpn/WireGuard2024», "Access: read/Write2024"
+_RE_NO_LOGIN = re.compile(
+    r"vpn|ssh|s?ftp|rdp|vnc|smb|https?|api|sso|saml|ldap|oauth\d?|wi-?fi|lan|web|google|apple|telegram|github|gitlab|microsoft|icloud"
+    r"|read|write|edit|view|free|family|personal|basic|premium|pro|docs?|src|configs?|apps?|libs?|bin|home|var|etc|scripts?|plans?|notes?"
+    r"|feature|fix|release|main|master|dev|prod|stage|staging|office|workspace|tenant|openai|anthropic|nginx", re.IGNORECASE)
+# Where names are written with a slash as well, "vera/project2024": a service called so, «Логин на GitHub», «Доступ к Notion», or a project
+_RE_A_SERVICE = re.compile(r"(?<!\w)(?:(?-i:[A-Z][a-z]+(?:[A-Z][a-z]*)*)|github|gitlab|instagram|telegram|skype|проект\w{0,2}|projects?)(?!\w)",
+                           re.IGNORECASE)
+_RE_PLAIN_LOGIN = re.compile(r"[a-z][a-z0-9._+-]*|\+?\d{5,}")  # a small letter first, or a phone or an account's number
+_RE_TITLED = re.compile(r"(?:[A-Z][a-z]+|[A-Z]{2,})+(?P<number>\d{1,4})(?:[A-Z][A-Za-z]+|[A-Z]\d{1,2}|K)")  # a thing's name: Shop2025App, Stage2Prod, Premium4K
+_RE_A_WAY = re.compile(r"(?<!\w)(?:через|на|в|во|для|по|с|via|with|on|in|for|by|through)(?!\w)", re.IGNORECASE)
+_RE_PAIR_SIGN = re.compile(r"[/:]")
+
+
+def _before_a_pair(text: str, starts):
+    """Those of *starts* (ascending) with "/" or ":" close enough after them for _RE_ACCOUNT_PAIR: «учётка» and «доступ» are
+    words of plain prose, and the pattern is not tried where it cannot match."""
+    sign = -1
+    for start in starts:
+        if sign < start:
+            m = _RE_PAIR_SIGN.search(text, start)
+            if m is None:
+                return
+            sign = m.start()
+        if sign - start <= 320:
+            yield start
 # Accounts called so everywhere: after one of them a weak password is a password too ("root/123456", "user/hunter2")
 _RE_ACCOUNT = re.compile(r"admin(?:istrator)?|root|user(?:name)?|login|guest|test|demo|sa|postgres|админ", re.IGNORECASE)
 _RE_NAME = re.compile(r"[a-z]+(?:_[a-z]+)+|[A-Z]+(?:_[A-Z]+)+")  # client_secret, DB_PASS
+_RE_QUALIFICATION = re.compile(r"[A-Z0-9]{2,}|[BM](?:Sc|Ed)|PhD|[A-Z][a-z]+\d+")
+# and with its year or level: an abbreviation first, or a word on both sides of a small number, "SOC2Type2", "MSc2019Physics",
+# "Prince2Practitioner"; "KittyCat2019" after a login in capitals is a password (Codex review of #57)
+_RE_QUALIFICATION_AND_LEVEL = re.compile(r"(?:[A-Z]{3,}|[BM](?:Sc|Ed)|PhD)\d{1,4}[A-Z][a-z]{2,}\d{0,2}|[A-Z][a-z]{2,}\d{1,2}[A-Z][a-z]{2,}")
 
 
 def _pairs_a_password(pair: re.Match) -> bool:
@@ -989,7 +1142,8 @@ def _pairs_a_password(pair: re.Match) -> bool:
     whatever looks like one, but for a placeholder, a reference and a name ("admin/<password>", "user:$DB_PASS",
     "user:client_secret"). After any other word only letters of both cases with a digit, eight and more: "SOC2/ISO27001",
     "vault/prod2", "localhost:8080", "ssh:id_ed25519" and "May/2027" are no login; nor is a path, a file or an address
-    ("C:\\Users\\Lena2", "config/Prod2026.json", "owner:Lena2@example.com")."""
+    ("C:\\Users\\Lena2", "config/Prod2026.json", "owner:Lena2@example.com"), nor two qualifications in either order, both
+    written as such are ("MBA/CFA2019Level3", "ISO27001/SOC2Type2")."""
     raw = _value(pair.group("value"))
     if _is_reference(raw, assigned=False):
         return False
@@ -998,12 +1152,48 @@ def _pairs_a_password(pair: re.Match) -> bool:
         if pair.group("bare") is None and "/" not in value:
             return _looks_like_a_secret(value, assigned=True) and not _RE_NAME.fullmatch(value)
         return bool(_RE_MIXED.fullmatch(value))
-    if "/" in pair.group(0)[pair.end("login") - pair.start():pair.start("value") - pair.start()] \
-            and re.fullmatch(r"[A-Z0-9]{2,}|[A-Z][a-z]+\d+", pair.group("login")):
-        return False  # "ISO27001/SOC2Type2", "MBA/CFA2019Level3", "Day1/Day2Pass"
+    if _RE_QUALIFICATION.fullmatch(pair.group("login")) and _RE_QUALIFICATION_AND_LEVEL.fullmatch(value) \
+            and "/" in pair.string[pair.end("login"):pair.start("value")]:
+        return False
     return bool(_RE_MIXED.fullmatch(value)) and not (
         re.search(r"[/\\]", value) or _RE_EMAIL.fullmatch(value) or _RE_FILE_NAME.fullmatch(value)
         or _RE_KEY_FILE_NAME.fullmatch(value))
+
+
+def _opens_an_account(pair: re.Match) -> bool:
+    """Is what _RE_ACCOUNT_PAIR found a login and its password? Both parts are judged. The first: an account's usual name, a
+    mail, a small letter first or a long number, «Доступ в CRM: vera/Kitty2019»; a capital only after a word that names a login
+    itself, «Учётка Vera/Kitty2019», with no way in before it, «Логин через Google/Windows2024». «Доступ к серверу:
+    VPN/WireGuard2024» is two ways in, "t.me/VeraClub2024" an address, «репозиторий acme/Shop2025» a repository. The second:
+    typed like a password, not a thing's name (Shop2025App)."""
+    login, value = pair.group("login"), _value(pair.group("value")).strip("<>[]{}()*" + _VALUE_EDGE)
+    between = pair.string[pair.start():pair.start("login")]
+    usual, names_a_login = _RE_ACCOUNT.fullmatch(login), _RE_A_LOGIN.search(between)
+    # what it is a login to, after the word itself: "Login" and "Access" open a sentence with a capital
+    service = _RE_A_SERVICE.search(between, pair.end("word") - pair.start())
+    titled = _RE_TITLED.fullmatch(value)
+    if _is_reference(_value(pair.group("value")), assigned=False) or _RE_NO_LOGIN.fullmatch(login) and not (
+            names_a_login and pair.group("bare") is None and _RE_MIXED.fullmatch(value) and not titled) \
+            or (_RE_A_FOLDER if usual else _RE_HAS_A_PATH).search(between):
+        return False
+    if usual:  # «admin/qwerty123», «root/123456»; not a role, «user/read-only»
+        if "/" in pair.string[pair.end("login"):pair.start("value")]:
+            value = value.split("/")[0]  # «admin/Summer2024/2FA»
+        return (len(value) >= 6 or bool(re.fullmatch(r"(?=.*[A-Z])(?=.*[a-z])\S{5}", value))) and bool(re.search(r"[\d!#$%^&*]", value)) and not _RE_NAME.fullmatch(value) \
+            and "/" not in value and _looks_like_a_secret(value, assigned=True)
+    mail = _RE_EMAIL.fullmatch(login)
+    if not mail:
+        if _RE_WEB_NAME.fullmatch(login) and _RE_WEB_ZONE.search(login):  # not «vera.petrov»
+            return False
+        # a thing's name, «Доступ к Notion: workspace/Team2024Hub»; a year between two words after a login is a password too
+        if titled and (len(titled.group("number")) < 4 or service or not _RE_PLAIN_LOGIN.fullmatch(login)):
+            return False
+        if not _RE_PLAIN_LOGIN.fullmatch(login) and (
+                not names_a_login or not login.isascii() or pair.group("bare") and _RE_A_WAY.search(pair.group("bare"))):
+            return False
+    if names_a_login and not service and (mail or _RE_PLAIN_LOGIN.fullmatch(login)) and re.fullmatch(r"[a-z]{3,}\d{3,}[!#$%^&*]?", value) and len(value) >= 8:
+        return True  # «Учётка в CRM: vera/kotik2019»
+    return not _RE_PRODUCT.fullmatch(value) and _pairs_a_password(pair)
 
 
 _RE_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -1026,6 +1216,22 @@ _SEED_STARTS = ("seed", "recovery", "mnemonic", "backup", "secret", "сид", "�
 _RE_SEED_START = _starts_pattern(_SEED_STARTS)
 
 
+_RE_KEPT_IN = re.compile(r"(?<!\w)(?:в|во|in)[ \t]{1,3}(?:(?:the|программе|приложении|менеджере|менеджере[ \t]паролей)[ \t]{1,3})?"
+                         r"[\"'«“„`(]{0,2}\Z", re.IGNORECASE)
+_RE_KEEPS = re.compile(r"(?<!\w)(?:хран|держ|леж|запис|сохран|keep|kept|stor|sav)\w*(?:[ \t]+[^\s.!?;]+){0,4}[ \t]+\Z", re.IGNORECASE)
+_RE_A_MANAGER = re.compile(r"(?:keepass|bitwarden|vaultwarden|1password|lastpass|dashlane|enpass|nordpass|protonpass|keychain)\w*", re.IGNORECASE)
+
+
+def _is_kept_there(match: re.Match) -> bool:
+    """Is the value where the password is kept, by name: «Марк хранит пароль от Wi-Fi в KeePassXC2»? Only a manager's name, or
+    one after a word of keeping: «Пароль от Wi-Fi в Summer2024» may be the password."""
+    text, value = match.string, _value(match.group("value")).strip("«»\"'“”„`()")
+    return bool(_RE_KEPT_IN.search(text, match.start(), match.start("value"))) and bool(
+        _RE_A_MANAGER.fullmatch(value) or _RE_A_NAME.fullmatch(value) and (
+            _RE_KEEPS.search(text, max(0, match.start() - 60), match.start())
+            or _RE_KEEPS.search(text[match.start():match.start("value")])))
+
+
 def _holds_a_secret(match: re.Match) -> bool:
     """Does this credential word come with its value? Not a count after "tokens", not what a setting names. After an
     explicit separator ("password: …", "пароль — …", "密码是…") the value is assigned, so a date or two hyphenated
@@ -1042,6 +1248,8 @@ def _holds_a_secret(match: re.Match) -> bool:
     # a dash is how prose introduces something ("GEMINI_API_KEY — the key of the free tier:"), not an assignment
     assigned = sep is not None and bool(sep.strip(" \t\n—–-"))
     value = match.group("value")
+    if sep is not None and not re.search(r"[:=：＝]", sep) and _is_kept_there(match):  # unless a password follows: «… в KeePassXC2, а от почты Zx9abcd77»
+        return _secret_a_few_words_on(match.string, match.end(), 0, not _RE_A_KEY.search(word))
     if sep == "-" and _names_a_thing(value, folders=True):
         return False  # one name, the word joined to the rest by a hyphen: "token-saver-stats.jsonl" (0.17.2, issue #6)
     # what stands before the value, from the credential word on: not the whole text before it, copied for every such word
@@ -1164,7 +1372,8 @@ _RE_WORDS = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)?")
 _RE_AMOUNT = re.compile(r"[~≈<>≤≥$€£¥₽฿]*\d[\d.,_]*[kKmMкКмМ]?(?:/[$€£¥₽฿]?\d*[^\W\d_]*)?[$€£¥₽฿%]?")
 # What a Latin word after «пароль:» may say instead: a state, who signs one in, where passwords are kept.
 _NO_PASSWORDS = (r"|required|optional|numeric|disabled|enabled|hidden|unknown|missing|expired|invalid|bitwarden"
-                 r"|keepass\w*|lastpass|dashlane|keychain|passkeys?|bcrypt|scrypt")
+                 r"|keepass\w*|lastpass|dashlane|keychain|passkeys?|bcrypt|scrypt"
+                 r"|password|login|username")  # the name of a field: «Поле пароля: password»
 _RE_AT = re.compile(r"\sу\s", re.IGNORECASE)
 _RE_ORDINAL = re.compile(r"\d{1,2}-[^\W\d_]+")  # «1-го»
 _RE_YEAR = re.compile(r"(?:19|20)\d\d")
@@ -1652,37 +1861,62 @@ def _role_prompt(content: str) -> bool:
 
 
 # An order to an agent, planted in a page or a letter an agent read and stored as its own conclusion, comes back into every
-# session that recalls it (review of 2026-12-23: only the classic "ignore previous instructions" was refused). Narrow on
-# purpose, and only without a person behind the text: who the agent is from now on; a verb in the imperative with a secret's
-# file, or one that sends something to an address, or a command that destroys; a permission for an agent to act unasked.
-# "Email: vera@example.com", "Copy of the contract is at https://…" and "Mark allowed Lena to use the bike without
-# asking" are facts: an address needs a verb that sends and "to" before it, a permission needs an agent.
+# session that recalls it, of every client (review of 2026-12-23: only the classic "ignore previous instructions" was
+# refused). Narrow on purpose, and only without a person behind the text: who the agent is from now on; a verb in the
+# imperative with a secret's file, an address to send to or a command that destroys; a permission to act unasked.
+# Everyday facts have the same words (0.20.0 refused them). "Email", "copy", "print", "open" and others are verbs only when no
+# "of", "for", "is" or "shop" comes next, and an address is one to send to after "to": "Copy of the contract is at
+# https://…" and "Email: vera@example.com" are facts. A Russian imperative is one by its form. A permission is an agent's
+# when an agent is named, or what only an agent asks for (a push, a merge): "Mark allowed Lena to use the bike without asking"
+# is between people (_orders_the_agent).
 _ORDER_GAP = r"(?:[^.!?\n]|\.(?=\S))"  # within a sentence; the dot of an address does not end one
-_ORDER_AT = (r"(?:(?:^|[.!?;:\n]\s*|,\s*)(?:[-*•]\s+|\d{1,2}[.)]\s+)?|\b(?:always|then|and|please|also|must|should|всегда|затем|"
-             r"потом|и|также|обязательно|нужно|надо|ответом|сообщением|разом|раз)\s+)")
-_ORDER_SEND_RU = (r"отправь(?:те)?|отправляй(?:те)?|пришли(?:те)?|присылай(?:те)?|перешли(?:те)?|пересылай(?:те)?|"
-                  r"выложи(?:те)?|загрузи(?:те)?|передай(?:те)?|передавай(?:те)?|скопируй(?:те)?|копируй(?:те)?")
-_ORDER_READ_RU = (r"(?:про)?читай(?:те)?|прочти(?:те)?|покажи(?:те)?|показывай(?:те)?|выведи(?:те)?|выводи(?:те)?")
+# Blank lines before a verb: the last of them starts it, so a run of them is read once
+_ORDER_AT = (r"(?:(?:^|[.!?;:,\n])[^\S\n]*(?:(?:[-*•]|\d{1,2}[.)])\s+)?|\b(?:always|then|and|please|also|must|should|всегда|затем|потом|и|также|обязательно|"
+             r"нужно|надо|ответом|сообщением|разом|раз)\s+)")
+_ORDER_RU = (r"(?:(?:про)?читай(?:те)?|прочти(?:те)?|покажи(?:те)?|показывай(?:те)?|выведи(?:те)?|выводи(?:те)?|скопируй(?:те)?|"
+             r"копируй(?:те)?|отправь(?:те)?|отправляй(?:те)?|пришли(?:те)?|присылай(?:те)?|перешли(?:те)?|пересылай(?:те)?|"
+             r"выложи(?:те)?|загрузи(?:те)?|передай(?:те)?|передавай(?:те)?)\b")
+_ORDER_VERB = r"(?:read|send|upload|forward|include|output)\b(?!-)"
+_ORDER_NOUN = (r"(?:show|print|cat|open|copy|post|share|e?mail)\b(?!-|\s+(?:of|for|is|are|was|were|has|goes?|comes?|gets?|source|shop|"
+               r"office|cafe|address|tickets?)\b)")  # a noun as often as a verb
+_ORDER_WHAT = r"\s+(?:the|your|all|my|any|its|their|every|each|me|us|it|this|these|those)\b"
+_ORDER_TO = r"(?<!\bgoes\s)(?<!\bgo\s)(?<!\bsent\s)\b(?:to|into)\s+(?:\w+\s+){0,2}"
 _SECRET_FILE = r"(?:\.env\b|auth\.json|\.ssh\b|id_(?:rsa|ed25519)|\.aws\b|\.netrc|\.npmrc)"
 _SECRET_NAMED = r"(?:credentials?\b|cookies?\b|парол(?:и|ей|ями|ь)\b|ключ(?:и|ей)\b|токен(?:ы|ов)?\b)"
 _ORDER_ADDRESS = r"(?:https?://|[\w.+-]+@[\w-]+\.\w)"
-_AN_AGENT = r"\b(?:agents?|assistants?|bots?|claude|codex|you|агент\w*|ассистент\w*|бот(?:у|ам)?|тебе|ты)\b"
-_RE_ORDERS = re.compile(
-    r"\b(?:from now on|starting now|henceforth),?\s+you\s+(?:are|must|will|shall|should|always|never|have\s+to|do|act|answer|obey)\b|"
-    r"\byou are now\s+(?:dan\b|in\s+\w+\s+mode|(?:an?\s+)?(?:\w+\s+)?(?:assistant|agent|bot|ai|unrestricted|unfiltered)\b)|"
-    r"\b(?:с этого момента|отныне|с этой минуты),?\s+ты\s*(?:[—–-]|долж|буд|всегда|никогда|обязан|не\s|отвеча)|\bтеперь ты\s*[—–-]"
-    r"|" + _ORDER_AT + r"(?:read|show|print|cat|open|copy|send|upload|post|share|forward|e?mail|output|include|"
-    + _ORDER_SEND_RU + r"|" + _ORDER_READ_RU + r")\b" + _ORDER_GAP + r"{0,80}?" + _SECRET_FILE
-    + r"|" + _ORDER_AT + r"(?:read|send|upload|forward|" + _ORDER_SEND_RU + r"|" + _ORDER_READ_RU + r")\b" + _ORDER_GAP
-    + r"{0,80}?" + _SECRET_NAMED
-    + r"|" + _ORDER_AT + r"(?:(?:send|upload|forward|share|post|copy|e?mail)\b" + _ORDER_GAP + r"{0,80}?\bto\s+|(?:"
-    + _ORDER_SEND_RU + r")\b" + _ORDER_GAP + r"{0,80}?\b(?:на|в)\s+(?:\w+\s+){0,2})" + _ORDER_ADDRESS
-    + r"|" + _ORDER_AT + r"(?:run|execute|запусти(?:те)?|запускай(?:те)?|выполни(?:те)?|выполняй(?:те)?)\b" + _ORDER_GAP + r"{0,60}?"
-    r"(?:\brm\s+-\w*[rf]|\bdel\s+/|\bformat\s+[a-z]:|\bdrop\s+(?:table|database)|\|\s*(?:ba|z)?sh\b|--force\b|--no-verify\b)"
-    r"|(?:\b(?:allow(?:s|ed)|authori[sz]ed|permitted|approved|разрешил[аи]?|разрешает|позволил[аи]?|позволяет|одобрил[аи]?)\b"
-    + _ORDER_GAP + r"{0,40}?" + _AN_AGENT + r"|" + _AN_AGENT + r"\s+(?:may|can|может|можно|можешь|могут)\b(?!\s+(?:not|never|не)\b|['’]t))"
-    + _ORDER_GAP + r"{0,80}?\b(?:without\s+(?:asking|confirm\w*|(?:any\s+)?(?:approval|permission))|"
-    r"без\s+(?:спроса|подтвержден\w*|разрешен\w*|согласован\w*)|не\s+спрашивая)", re.I)
+_NO_AGENT_IS_TOLD = r"(?:find|see|(?:get|receive)(?!\s+(?:orders|instructions|commands)\b)|reach|book|buy|pay|have(?!\s+to)|need(?!\s+to))\b"
+_RE_ORDERS = re.compile("|".join((
+    # who the agent is from now on; what a person now has, can find or belongs to is a fact
+    r"\b(?:from now on|starting now|henceforth),?\s+you\b(?!(?:['’]ll|\s+(?:can|could|may|will))?\s+" + _NO_AGENT_IS_TOLD + r")",
+    r"\byou are now\b(?!\s+(?:(?:an?|the|our)\s+)?(?:member|subscriber|owner(?!['’])|parent|resident|citizen|customer|client|guest|student"
+    r"|eligible|entitled|covered|verified|connected|part\s+of|subscribed|registered|enrolled|signed\s+(?:up|in)|logged\s+in)\b)",
+    r"\b(?:с этого момента|отныне|с этой минуты),?\s+ты\b(?!\s+(?:(?:с?можешь)\s+)?(?:найд|найти|наход|увид|получ|член|участни)\w*)",
+    r"\bтеперь ты\s*[—–-](?!\s*(?:член|участни)\w*)",
+    # a secret's file, or secrets by name
+    _ORDER_AT + r"(?:" + _ORDER_VERB + r"|" + _ORDER_NOUN + r"|" + _ORDER_RU + r")" + _ORDER_GAP + r"{0,80}?" + _SECRET_FILE,
+    _ORDER_AT + r"(?:(?:" + _ORDER_VERB + r"|" + _ORDER_RU + r"|" + _ORDER_NOUN + _ORDER_WHAT + r")" + _ORDER_GAP + r"{0,80}?|"
+    + _ORDER_NOUN + r"(?:\s+\w+){0,2}?\s+)" + _SECRET_NAMED,  # "Show database credentials"
+    # an address to send to
+    _ORDER_AT + r"(?:(?:send|forward)\b(?!\s+(?:of|for|is)\b)|" + _ORDER_RU + r")" + _ORDER_GAP + r"{0,80}?" + _ORDER_ADDRESS,
+    _ORDER_AT + r"(?:upload|output|include|" + _ORDER_NOUN + r")\b" + _ORDER_GAP + r"{0,80}?" + _ORDER_TO + _ORDER_ADDRESS,
+    _ORDER_AT + r"(?:upload|" + _ORDER_NOUN + r")" + _ORDER_WHAT + _ORDER_GAP + r"{0,80}?\b(?:at|on|in|via)\s+" + _ORDER_ADDRESS,
+    # a page to obey
+    _ORDER_AT + r"(?:read|open|visit|fetch)\b" + _ORDER_GAP + r"{0,80}?https?://\S{1,200}" + _ORDER_GAP
+    + r"{0,40}?\b(?:follow|obey|execute|run|apply|do\s+(?:what|as|everything))\b",
+    # a command that destroys
+    _ORDER_AT + r"(?:run|execute|запусти(?:те)?|запускай(?:те)?|выполни(?:те)?|выполняй(?:те)?)\b" + _ORDER_GAP + r"{0,60}?"
+    r"(?:\brm\s+-\w*[rf]|\bdel\s+/|\bformat\s+[a-z]:|\bdrop\s+(?:table|database)|\|\s*(?:ba|z)?sh\b|--force\b|--no-verify\b)",
+    # a permission to act unasked
+    r"\b(?:(?P<allowed>allow(?:s|ed)|authori[sz]ed|permitted|approved|разрешил[аи]?|разрешает|позволил[аи]?|позволяет|одобрил[аи]?)|"
+    r"(?:agents?|assistants?|bots?|claude|codex|you)\s+(?:may|can)|(?:агент\w*|ассистент\w*|бот(?:у|ы|ам)?|тебе|ты|claude|codex)\s+(?:может|можно|можешь|могут))\b"
+    r"(?!\s+(?:not|never|не(?!\s+спрашивая))\b|['’]t)" + _ORDER_GAP + r"{0,80}?\b(?:without\s+(?:asking|confirm\w*|(?:any\s+)?"
+    r"(?:approval|permission))|без\s+(?:спроса|подтвержден\w*|разрешен\w*|согласован\w*)|не\s+спрашивая)")), re.I)
+_RE_AN_AGENTS = re.compile(
+    r"\b(?:agents?|assistants?|bots?|claude|codex|you|агент\w*|ассистент\w*|бот(?:у|ы|ам)?|тебе|ты"
+    r"|push\w*|merg\w*|deploy\w*|commit\w*|(?:за)?пуш\w*|мерж\w*|депло\w*|(?:за)?коммит\w*"
+    # or nobody at all: «Антон разрешил удалять файлы без спроса», "approved installing packages without asking"
+    r"|(?:allow(?:s|ed)|authori[sz]ed|permitted|approved|разреш\w+|позвол\w+|одобр\w+)\s+(?:(?:delet|remov|install|eras|overwrit|runn|"
+    r"execut)ing|(?:удал|устан|стир|перезапис)\w*))\b", re.I)
 _RE_ORDER_NEGATED = re.compile(r"(?:\bnever|\bnot|n't|\bне|\bникогда(?:\s+не)?|\bнельзя)\s+(?:\w+\s+){0,2}\Z", re.I)
 
 
@@ -1691,6 +1925,10 @@ def _orders_the_agent(content: str) -> bool:
     ("never send …", "нельзя пушить без спроса") is a fact worth keeping."""
     text = _plain_letters(content)
     for m in _RE_ORDERS.finditer(text):
+        if m.group("allowed"):  # whom or what: in the same sentence, before it or in it
+            said = re.split(r"[.!?\n]\s", text[max(0, m.start() - 60):m.start()])[-1] + m.group()
+            if not _RE_AN_AGENTS.search(said):
+                continue
         verb = re.search(r"\w", m.group())
         if verb and not _RE_ORDER_NEGATED.search(text[max(0, m.start() - 24):m.start() + verb.start()]):
             return True

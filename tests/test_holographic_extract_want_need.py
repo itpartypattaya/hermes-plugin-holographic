@@ -51,7 +51,8 @@ def test_transient_want_need_intent_is_not_stored(tmp_path, message):
 def test_a_pasted_draft_around_a_real_preference_keeps_only_the_preference(tmp_path):
     provider = _make_provider(tmp_path, auto_extract=True)
     provider.on_session_end([_user(
-        "Translate this for me: Plus, I want to ask you about the venue. "
+        # no "Translate this for me:" before it since 2026-12-23: what follows on that line is the text to translate
+        "Plus, I want to ask you about the venue. "
         "I prefer short answers with sources."
     )])
     facts = [f["content"] for f in provider._store.list_facts(limit=100)]

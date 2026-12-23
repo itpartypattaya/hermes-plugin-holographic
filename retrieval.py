@@ -40,13 +40,28 @@ _ROLE_ENTITY, _ROLE_CONTENT = hrr.ROLE_ENTITY, hrr.ROLE_CONTENT
 # tokens unicode61 indexed, adjacent (deleting them gave "pve01", which matches nothing).
 _FTS_OPERATORS = str.maketrans({c: " " for c in '"()*^:-+'})
 _RE_UNSEGMENTED = UNSEGMENTED
-# A count or a year ("3", "2026"), a time ("15:30", "9.30", "5pm") or a date ("17.11", "17.11.2026", "20/06",
-# "2026-11-17"): is_identifier keeps it exact, but it says when or how many, not what a message is about. In relevant()
-# it is one of the message's words, never required of a fact nor enough on its own (review 2026-11-17, H1: "Сегодня
-# 17.11, на каком байке ездит Леон?" recalled nothing, "Wake me up at 15:30" a ballet class at 15:30). A longer
-# number (a phone, an order) and the other shapes ("10.0.0.5", "3.8.6", "pve-01") stay identifiers.
-_PLAIN_NUMBER = re.compile(r"\d{1,4}|\d{1,2}(?:[:.]\d{2})?(?:am|pm)|\d{1,2}:\d{2}"
-                           r"|\d{1,2}[./]\d{1,2}(?:[./](?:\d{2}|\d{4}))?|\d{4}-\d{2}-\d{2}")
+
+
+
+def _says_little(number: str) -> bool:
+    """A number too common to pick a fact out: of one digit or two, or a year. "443", "3.12", "8095" are not."""
+    digits = "".join(c for c in number if c.isdigit())
+    return len(digits) < 3 or bool(re.fullmatch(r"(?:19|20)\d\d", digits))
+
+
+def _numbered(text: str) -> list[tuple[str, str]]:
+    """The numbers of *text* that name one thing (_names_one_thing), each with the first four letters of the word before
+    it, whatever its case form: ("tick", "4521"), («тике», "4999"); "" for a short word or none («за 5000»)."""
+    return [((m[1] or "")[:4].casefold(), m[2]) for m in re.finditer(
+        r"(?:(?<![^\W\d_])([^\W\d_]{4,24})[ \t]{1,3}[#№]?)?(?<![\w.,:/-])(\d{4,})(?![\w:/-])", text) if _names_one_thing(m[2])]
+
+
+def _names_one_thing(number: str) -> bool:
+    """Four digits and more in a row that are not a year: a port, a ticket, an order. A fact that holds it is what a
+    message of any length asks about (seven and more are identifiers: text.is_plain_number)."""
+    return bool(re.fullmatch(r"\d{4,}", number)) and not _says_little(number)
+
+
 # A letter or digit written against unsegmented script ("用keyring保存"): FTS5 holds the two as one token (_glued).
 # One character of that script, not a run (Codex review on GitHub: UNSEGMENTED's runs made a long run with no letter
 # after it n² steps, 16 s for 30,000 characters).
@@ -1100,8 +1115,26 @@ class FactRetriever:
                         (char_cov >= max(0.5, min_coverage) and two):
                     gram_kept.append(f)
         terms = [t for t in query_terms(_RE_UNSEGMENTED.sub(" ", query or "")) if t.word]
-        numbers = {t for t in terms if t.identifier and _PLAIN_NUMBER.fullmatch(t.word)}  # words, not identifiers
+        # A count, a time or a date ("3", "15:30", "17.11.2026", "16gb") is kept exact by is_identifier, but it says when
+        # or how many, not what a message is about: never required of a fact nor enough on its own (review 2026-11-17,
+        # H1: "Сегодня 17.11, на каком байке ездит Леон?" recalled nothing), and it lowers no coverage: a message with a
+        # number recalls what it recalls without it (2026-12-23). A message of numbers alone is about them.
+        numbers = {t for t in terms if t.identifier and _text.is_plain_number(t.word)}
+        if len(numbers) == len(terms):
+            numbers = set()
         identifiers = [t for t in terms if t.identifier and t not in numbers]
+        # "What is ticket 4521 about?" is not about ticket 4522: while a candidate holds the number asked about, those that
+        # hold another of its kind and not it are left out. A fact without such a number stays: the number may be an amount.
+        # When no candidate holds it, only those that number the same kind of thing go: "ticket 4999" is not ticket 4521
+        # (Codex review of #262).
+        asked = [t for t in numbers if _names_one_thing(t.word)]
+        if asked:
+            held_by = {f["fact_id"]: any(t.found_in(analyze(_fact_text(f))) for t in asked) for f in candidates}
+            kinds, known = {k for k, n in _numbered(query or "")}, any(held_by.values())
+            candidates = [f for f in candidates if held_by[f["fact_id"]] or not any(
+                known or (k and k in kinds) for k, n in _numbered(_fact_text(f)))]
+            stay = {f["fact_id"] for f in candidates}
+            gram_kept = [f for f in gram_kept if f["fact_id"] in stay]
         if identifiers:  # "qx-vps" inside Chinese text: the character overlap must not stand in for the host
             gram_kept = [f for f in gram_kept
                          if any(t.found_in(analyze(_fact_text(f))) for t in identifiers)]
@@ -1128,7 +1161,9 @@ class FactRetriever:
             return gram_kept
         # A word no fact contains still says what the message is about: it counts against coverage, weighted like the
         # most common known word, so "do submarines deploy on Jupiter?" is not "about" a fact that mentions deploy.
-        total = sum(weights.values()) + len(unknown) * min(weights.values())
+        # Numbers are left out: each counts for the facts that hold it (below).
+        total = sum(w for t, w in weights.items() if t not in numbers) \
+            + sum(t not in numbers for t in unknown) * min(weights.values())
         # keys of the words that may be names: compared by keys, as "José" is "jose" and "Peter's" "peter" to a term
         name_keys = {k for name in _inner_capitals(query or "") for w in analyze(name).words for k in w.keys}
         held: dict = {}  # term -> facts that hold the word itself (the FTS count also takes "carpet" for "car")
@@ -1165,9 +1200,13 @@ class FactRetriever:
             # recall, 87 % of Hindi and 80 % of Arabic questions about facts the store does not hold recalled one); a
             # known entity's facts the message mentions come by the entity (prefetch).
             matched = [t for t, s in strength.items() if s]
-            lone = len(terms) > 1 and len(matched) == 1 and freq[matched[0]] > 1 \
-                and (any(c.lower() != c.upper() for c in matched[0].word) or (name_forms(matched[0].word) | {matched[0].word}).isdisjoint(safe_names)) \
-                and matched[0].keys.isdisjoint(name_keys) and held_by_others(matched[0])
+            # Numbers count neither as words of the message ("router 99" is a message of one word) nor, small ones and
+            # years, as a shared word ("3 posts" and "3 rooms", two things of one year).
+            telling = [t for t in matched if not (t in numbers and _says_little(t.word))]
+            lone = len(terms) - len(numbers) > 1 and len(telling) == 1 and freq[telling[0]] > 1 \
+                and (any(c.lower() != c.upper() for c in telling[0].word) or (name_forms(telling[0].word) | {telling[0].word}).isdisjoint(safe_names)) \
+                and telling[0].keys.isdisjoint(name_keys) and held_by_others(telling[0])
+            held_numbers = sum(weights[t] for t in matched if t in numbers)
             # A keyword alone usually does not recall a fact (plan P12 (a), 2026-12-02): when no word of the message is in the
             # fact's own text, only in its keywords, the fact needs two words of the message — two words, not two
             # forms of one ("музыку", "музыкальное"), not numbers; a root in its own text counts as one — or the whole
@@ -1182,9 +1221,11 @@ class FactRetriever:
                 # #193: an English fact may hold the Estonian topic only in its keywords. It still fills spare
                 # slots only, and must pass the usual exact-match, coverage and shared-word checks.
                 exact = estonian_query and _only_latin_language(fact.get("content") or "", "en")
-            if any(t.identifier and t not in numbers and s for t, s in strength.items()) or fact in gram_kept:
+            if any(t.identifier and s for t, s in strength.items() if t not in numbers or _names_one_thing(t.word)) \
+                    or fact in gram_kept:
                 kept.append(fact)
-            elif exact and not lone and sum(weights[t] * s for t, s in strength.items()) / total >= min_coverage:
+            elif exact and not lone \
+                    and sum(weights[t] * s for t, s in strength.items()) / (total + held_numbers) >= min_coverage:
                 (by_keyword_only if by_keywords else kept).append(fact)
             elif self.clause_coverage and exact and not grams and not by_keywords:
                 left_out.append((fact, strength))

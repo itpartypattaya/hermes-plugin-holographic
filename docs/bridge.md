@@ -449,6 +449,7 @@ rules and tombstones are read in **one snapshot**. For every fact asked for or a
 | `newer_unapproved` | linked, but its revision moved on and the new one is not approved | no |
 | `changed_since_approval` | approved, never sent, and it changed since | no |
 | `excluded` | a rule or an `exclude` decision covers it | no |
+| `screened` | approved, but a field of it holds a password, a key or a token by the store's screen of today; held back by the source, since the receiver's screen (8.3) would see it only after it was sent | no |
 | `merged_into` | merged into another fact; `into` = address | no |
 | `forgotten` | tombstone; `digests` = its tombstone digests | no |
 | `unknown` | no such fact and no tombstone | no |

@@ -140,9 +140,11 @@ def _facts(count: int) -> str:
 
 
 _RE_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
-_RE_KEY_PREFIX = re.compile(r"(?:sk|pk|rk)[-_]|AIza|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA[0-9A-Z]{8}")
+_RE_KEY_PREFIX = re.compile(r"(?:sk|pk|rk)[-_]|AIza|gh[pousr]_|github_pat_|xox[abprs]-|glpat-|AKIA[0-9A-Z]{8}"
+                            r"|(?:hf|npm)_[A-Za-z0-9]{20,}")
 
 
+OPENAI_URL, OPENAI_KEY = "https://api.openai.com/v1", "OPENAI_API_KEY"
 KEY_ENV_NAME_ERROR = "embedding_key_env must be the name of an environment variable, not the key itself"
 
 
@@ -202,16 +204,28 @@ def _on(config: dict, key: str) -> bool:
     return value is True or str(value).strip().lower() in {"on", "true", "yes", "1"}
 
 
+def _is_openai(url: str) -> bool:
+    """https://api.openai.com itself: the one address OPENAI_API_KEY belongs to without being named for it."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+        return parts.scheme == "https" and parts.hostname == "api.openai.com" and parts.port in (None, 443)
+    except ValueError:
+        return False
+
+
 class Settings:
     """The plugin config's embedding_* keys, validated (see README, "Search by meaning")."""
 
-    __slots__ = ("url", "model", "key_env", "dimensions", "timeout", "min_score", "recall_facts", "weight", "space",
+    __slots__ = ("url", "model", "key_env", "key_option", "dimensions", "timeout", "min_score", "recall_facts", "weight", "space",
                  "catch_up", "floor_admits")
 
     def __init__(self, config: dict):
-        self.url = str(config.get("embedding_url") or "https://api.openai.com/v1").strip()
+        self.url = str(config.get("embedding_url") or OPENAI_URL).strip()
         self.model = str(config.get("embedding_model") or "text-embedding-3-small").strip()
-        self.key_env = str(config.get("embedding_key_env") or "OPENAI_API_KEY").strip()
+        # "" when no variable is named and the address is not OpenAI's: no key is sent then. The OpenAI key used to go
+        # to whatever embedding_url named, a local server on plain http too (2026-12-23)
+        self.key_env = str(config.get("embedding_key_env") or "").strip() or (OPENAI_KEY if _is_openai(self.url) else "")
+        self.key_option = "embedding_key_env"  # the option that names it, for messages; the spare and the reserve have their own
         self.dimensions = _number(config, "embedding_dimensions", None, 1, 65536, int)
         # under the core's bound on an external provider's prefetch (8 s), with room for the words
         self.timeout = _number(config, "embedding_timeout", 3.0, 0.5, 6.0)
@@ -272,8 +286,11 @@ def _endpoint(url: str) -> tuple[str | None, bool, str]:
     try:
         parts = urllib.parse.urlsplit(url)
         host = (parts.hostname or "").lower()
+        parts.port  # noqa: B018 - raises ValueError when it is no port number
     except ValueError:
         return None, False, "embedding_url is not a valid address"
+    if "@" in parts.netloc:
+        return None, False, "embedding_url must not carry a user name or a password"
     if parts.scheme not in ("https", "http") or not host:
         return None, False, "embedding_url is not an http(s) address"
     local = _local(host)
@@ -415,6 +432,9 @@ class Embedder:
             return KEY_ENV_NAME_ERROR
         key = self._key()
         if not key and not self._local:
+            if not name:
+                return (f"{self.settings.key_option} is not set: name the variable that holds this address's key "
+                        f"({OPENAI_KEY} goes by itself only to https://api.openai.com)")
             return f"{self.settings.key_env} is not set"
         if any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in key):
             return f"the value of {self.settings.key_env} has a space or a control character inside"
@@ -810,14 +830,19 @@ class Embedder:
 def spare_settings_from(config: dict, settings: Settings | None) -> Settings | None:
     """The spare endpoint (embedding_fallback_url, _model, _key_env), or None: not set, embeddings off, or the same
     address and model as the first. Everything else — dimensions, timeout, space — is the first endpoint's: the spare
-    serves the same vectors, and they are stored and compared under the first one's tag."""
+    serves the same vectors, and they are stored and compared under the first one's tag. The key's variable too, unless
+    it holds OpenAI's key (by its name, or by the first address): that one goes to OpenAI only."""
     url = str(config.get("embedding_fallback_url") or "").strip()
     if settings is None or not url:
         return None
+    # upper(): Windows reads a variable by its name in any case
+    first_key = ("" if settings.key_env.upper() == OPENAI_KEY or (_is_openai(settings.url) and not _is_openai(url))
+                 else settings.key_env)
     spare = Settings({**config, "embedding_url": url,
                       "embedding_model": str(config.get("embedding_fallback_model") or "").strip() or settings.model,
                       "embedding_key_env": str(config.get("embedding_fallback_key_env") or "").strip()
-                      or settings.key_env})
+                      or first_key})
+    spare.key_option = "embedding_fallback_key_env"
     return None if spare.tag == settings.tag else spare
 
 
@@ -931,6 +956,7 @@ def reserve_settings_from(config: dict, settings: Settings | None) -> Settings |
     reserve = Settings({**{key: config[key] for key in _RESERVE_SHARED if key in config}, "embedding_url": url,
                         "embedding_model": config.get("embedding_reserve_model"),
                         "embedding_key_env": config.get("embedding_reserve_key_env")})
+    reserve.key_option = "embedding_reserve_key_env"
     if reserve.tag == settings.tag:
         logger.warning("holographic: embedding_reserve_url and embedding_reserve_model name the first model at its "
                        "own address; no reserve")

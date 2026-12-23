@@ -221,6 +221,7 @@ def test_the_derivation_sees_a_missing_start():
     ("_RE_EXFILTRATION", "_EXFILTRATION_STARTS", True),
     ("_RE_INJECTION", "_INJECTION_STARTS", False),
     ("_RE_SEED_PHRASE", "_SEED_STARTS", False),  # 2026-11-17, H6
+    ("_RE_LOGIN_PAIR", "_LOGIN_PAIR_STARTS", False),
 ])
 def test_every_start_a_pattern_can_have_is_listed(name, listed, capitals):
     """A guard: a match can begin only where a listed start is (in the folded text) or, in the patterns with a
@@ -260,7 +261,8 @@ def test_a_token_and_a_secrets_shape_begin_where_they_are_looked_for():
     address's scheme, both looked for by what follows them (screen._token_shape_in); _RE_SECRET_SHAPE's with a name of
     capitals, digits and "_" at an edge (screen._RE_SECRET_NAME_START), or "bearer" / "basic"."""
     listed = ("sk-", "sk_", "rk_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "xoxa-", "xoxb-", "xoxp-",
-              "xoxr-", "xoxs-", "AKIA", "ASIA", "AIza", "glpat-", "whsec_", "eyJ", "-----BEGIN ")
+              "xoxr-", "xoxs-", "AKIA", "ASIA", "AIza", "glpat-", "whsec_", "eyJ", "-----BEGIN ", "hf_",
+              "npm_")
     assert all(screen._RE_TOKEN_START.fullmatch(prefix) for prefix in listed)
     branches = sre_parse.parse(screen._RE_TOKEN_SHAPE.pattern, screen._RE_TOKEN_SHAPE.flags).data[0][1][1]
     left = [{s for s, _ in _Starts(listed, exact=True).seq({("", True)}, list(branch), False)} - {COVERED}
@@ -284,7 +286,8 @@ CHANGED_ON_PURPOSE = {
     "_RE_EXFILTRATION": "review 2026-11-17, H7: keys to a flat, a bike or a door are things; 0.54.3: whose, not where",
     "_RE_IMAGE_EXFIL": "review 2026-11-17, H10: linear time, the same matches (test_holographic_screen_linear.py)",
     "_RE_ROLE_MARKUP": "review 2026-11-17, H10: linear time, the same matches (test_holographic_screen_linear.py)",
-    "_RE_TOKEN_SHAPE": "review 2026-11-17, H6: Stripe keys and webhook secrets, Slack and Discord webhooks",
+    "_RE_TOKEN_SHAPE": "review 2026-11-17, H6: Stripe keys and webhook secrets, Slack and Discord webhooks; "
+                       "2026-12-23: Hugging Face and npm tokens",
 }
 
 
@@ -576,7 +579,13 @@ CHANGED_DECISIONS = (TESTS / "test_holographic_screen_gaps.py",
                      # the reviews of holographic-memory 0.18.0 (0.54.3)
                      TESTS / "test_holographic_screen_review_0180.py",
                      # the Codex reviews of hermes-dreaming#82 and holographic-memory#39 (0.54.4)
-                     TESTS / "test_holographic_screen_bot_threads.py")
+                     TESTS / "test_holographic_screen_bot_threads.py",
+                     # Hugging Face and npm tokens, a login pair, an address in Alaska, a sort key (2026-12-23)
+                     TESTS / "test_holographic_screen_pairs.py",
+                     # a secret said in a sentence without a separator, a bank card (2026-12-23)
+                     TESTS / "test_holographic_secret_phrases.py",
+                     # a card's number beside the name of its brand (2026-12-23); its everyday facts are checked there
+                     TESTS / "test_screen_everyday_facts.py")
 
 
 def _differences(texts, ref=REF):

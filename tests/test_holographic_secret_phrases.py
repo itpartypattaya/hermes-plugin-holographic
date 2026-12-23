@@ -10,6 +10,8 @@ import pytest
 
 from hermes_plugin_holographic import HolographicMemoryProvider, screen
 
+from test_holographic_screen_speed import _Counted
+
 HEX = "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
 SECRETS = [
     "Пароль почты Веры kotik2019", "Пароль админки сайта клуба Zx9abcd77", "Пароль учётной записи Веры Zx9abcd77.",
@@ -103,3 +105,20 @@ def test_the_three_origins_are_stored(call, origin):
 
 def test_a_fact_without_an_origin_is_stored(call):
     assert call("add", content="The database uses a local account.")[0]["status"] == "added"
+
+
+def test_a_secret_said_in_a_sentence_is_looked_for_once(monkeypatch):
+    """Prose without a secret: its names («пароль», "token", «пин», "cvv") are looked for in one pass over the text, not in
+    one for each kind (0.58.0 took a fifth longer on a megabyte: Codex review of hermes-dreaming#90)."""
+    look = _Counted(screen._RE_SAID_START)
+    monkeypatch.setattr(screen, "_RE_SAID_START", look)
+    text = "Вчера обсуждали ключевые задачи и расписание пинг-понга на неделю. " * 200
+    assert screen._word_with_value(text) is None
+    assert look.calls == 2 * 200 + 1  # each name found («ключ», «пин») and the end, once
+
+
+def test_a_secret_said_at_the_start_leaves_the_rest_unread(monkeypatch):
+    look = _Counted(screen._RE_SAID_START)
+    monkeypatch.setattr(screen, "_RE_SAID_START", look)
+    assert screen._word_with_value("Пароль почты Веры Zx9abcd77. " + "пин " * 100_000)
+    assert look.calls <= 2

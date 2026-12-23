@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.58.1 — 2026-12-23
+
+No change of behaviour: the secret screen gives the same answers as 0.58.0's, faster.
+
+### Fixed
+- **The rules 0.58.0 added read a long text once, not four times**, and the search for lookalike letters ("Ignоre" with a
+  Cyrillic "о") no longer looks at each word of a text that has none. A megabyte of prose took the screen up to a fifth
+  longer than with 0.57.0; it takes less than it took then. Compared with 0.58.0's screen on 18,266 strings of the tests
+  and 75,000 mixtures of them: no answer differs. `screen.py` changed: hermes-dreaming's copy has to be updated.
+
 ## 0.58.0 — 2026-12-23
 
 What the review of holographic-memory 0.20.0 found and this plugin had too. No new setting and no change of tables. One

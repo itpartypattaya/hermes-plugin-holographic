@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.59.8 — 2026-12-25
+
+Two turns that start at the same moment no longer spoil each other's recall. No new setting, no change of tables, and `screen.py` is
+the same.
+
+### Fixed
+- **Recall before a turn no longer fails when two turns run at once in one process** (#274, reported by balfabb87), as when several
+  cron jobs start in the same minute. The turn went on without facts: "recall before a turn failed (IndexError)". A Snowball stemmer
+  keeps the word it works on on itself, and the plugin has one per language for the whole process, so two threads wrote over each
+  other's word. Now one word is stemmed at a time.
+- **A wrong stem from the same race**, which gave no error and stayed in memory until it was pushed out or the process restarted: a
+  question could miss a fact it should have found. Stems are not stored, so a restart with this version clears them.
+- **The same turns could also meet in one read of the database**: "recall before a turn failed (InterfaceError (SQLITE_MISUSE))", or a
+  read that answered with nothing and no error. The stores of one file share one connection in a process, and some short reads
+  did not take the store's lock: whether the store has a history, its tables, the origin of a fact, the facts merged into one.
+  `fact_store` calls could fail the same way, and a check whether a text was forgotten could answer no, so that `auto_extract`
+  might store it again. Seen on Python 3.12 and 3.14, not on 3.11; found by the test of the first fix. Every read and write now
+  takes the lock.
+
+### After the update
+- A fact written at such a moment may have been stored without its link to a name the store knows, mostly one in lower case
+  («бухгалтерия») or of several words, in Cyrillic, Arabic or Hindi. `rebuild_entities` adds such links; run it once if turns run at
+  the same time in your gateway. A link to the wrong name, which is rarer, stays: remove the fact and add it again.
+
 ## 0.59.7 — 2026-12-25
 
 A password in one German or Dutch word with what it is for is refused like the bare word. No new setting and no change of tables.

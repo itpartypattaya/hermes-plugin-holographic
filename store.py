@@ -388,11 +388,17 @@ class MemoryStore(EntityMixin, GraphMixin, HistoryMixin, ExperienceMixin, Bridge
         self._set_meta("hrr_dim", str(self.hrr_dim))
 
     def _one(self, sql: str, params=()):
-        return self._conn.execute(sql, params).fetchone()
+        """The first row of a read, under the store lock like read(): recall asks through it outside any transaction
+        (history_ready), and two turns at once in one statement of the shared connection failed with SQLITE_MISUSE
+        (0.59.8). The lock is re-entrant, so a write asks through it too."""
+        with self._lock:
+            return self._conn.execute(sql, params).fetchone()
 
     def _write(self, sql: str, params=()) -> sqlite3.Cursor:
-        """One write statement: autocommitted on its own, or part of the enclosing _tx()."""
-        return self._conn.execute(sql, params)
+        """One write statement: autocommitted on its own, or part of the enclosing _tx(). Under the store lock, so that
+        it never joins a transaction another thread has open."""
+        with self._lock:
+            return self._conn.execute(sql, params)
 
     @contextlib.contextmanager
     def _tx(self):

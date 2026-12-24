@@ -588,7 +588,7 @@ class BridgeMixin:
         A store the bridge never identified is left as it is."""
         if self._meta(STORE_ID) is None:
             return
-        if "purpose" in {r[1] for r in self._conn.execute("PRAGMA table_info(bridge_batches)")}:
+        if "purpose" in {r[1] for r in self.read("PRAGMA table_info(bridge_batches)")}:
             return
         with self._tx():
             self._bridge_tables()

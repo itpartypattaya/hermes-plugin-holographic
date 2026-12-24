@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.59.10 — 2026-12-25
+
+A request to the embeddings or rerank endpoint that is given up while the secure connection is still being set up ends within a tenth of a second. No new
+setting, no change of tables, and `screen.py` is the same.
+
+### Fixed
+- **A request given up during the TLS handshake ends within a tenth of a second**, not when the server answers or the socket times out. The caller never
+  waited longer than its own limit, but the worker it left behind did, up to the socket timeout, and the next rerank could then be
+  refused with "an earlier request is still running" and paused. The connection can now be reached before the
+  handshake starts. The time limits and the check of the server's certificate and name are as before.
+
+### Known limits
+- On Windows, a request that has passed the handshake and waits for a server that sends nothing still ends with the socket timeout.
+
 ## 0.59.9 — 2026-12-25
 
 A new fact that names another value for the same person or thing is listed in `possible_conflicts` also when both values are entities.

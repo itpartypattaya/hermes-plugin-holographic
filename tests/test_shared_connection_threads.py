@@ -3,7 +3,7 @@
 Requirement, in the person's words: my turn gets its facts whatever other turns of the gateway do with the store at that
 moment. All stores of one file in a process share one connection, and sqlite3 does not keep two threads apart inside one
 statement of it: on Python 3.14 recall failed with InterfaceError (SQLITE_MISUSE), or a read answered with nothing, and
-no error said so. What keeps them apart is the store's lock, so nothing may use the connection without it."""
+no error said so (3.12 too). What keeps them apart is the store's lock, so nothing may use the connection without it."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import json
 import sqlite3
 import sys
 import threading
+from datetime import date
 
 import pytest
 
@@ -102,32 +103,35 @@ def test_a_turn_uses_the_shared_connection_only_under_the_lock(provider):
 def test_a_tool_call_uses_the_shared_connection_only_under_the_lock(provider):
     first = _call(provider, action="add", content="Vera Lind likes plum juice", entities=["Vera Lind"])["fact_id"]
     second = _call(provider, action="add", content="Vera Lind likes plum juice best", entities=["Vera Lind"])["fact_id"]
+    day = date.today().isoformat()
     alone = _watch(provider)
     asked = [{"action": "add", "content": "Vera Lind lives in Vela", "entities": ["Vera Lind"], "origin": "said"},
              {"action": "merge", "fact_id": first, "from": [second]},
              *({"action": a, "fact_id": f} for a in ("history", "end") for f in (first, second) if a != "end" or f == first),
-             {"action": "search", "query": "plum juice"}, {"action": "search", "query": "juice", "as_of": "today"},
+             {"action": "search", "query": "plum juice"}, {"action": "search", "query": "juice", "as_of": day},
              {"action": "probe", "entity": "Vera Lind"}, {"action": "related", "entity": "Vera Lind"},
-             {"action": "alias", "entity": "Vera Lind", "aliases": ["Verunya"]},
+             {"action": "alias", "entity": "Vera Lind", "content": "Verunya"},
              *({"action": a} for a in ("list", "stats", "review", "export", "entities", "contradict", "rebuild_entities")),
-             {"action": "delete_entity", "entities": ["Verunya"]}, {"action": "forget", "fact_id": first}]
+             {"action": "delete_entity", "entities": ["Vera Lind"]}, {"action": "forget", "fact_id": first}]
     for args in asked:
-        _call(provider, **args)
+        assert "error" not in _call(provider, **args), args  # a refused call reads next to nothing
+    assert provider._store.beside_their_tombstone() == []
     assert alone == {}
 
 
 def test_two_threads_asking_the_same_question_both_get_the_answer(tmp_path):
-    """The race itself, with nothing watched. Before the fix it failed on Python 3.14 every time, never on 3.11."""
-    store, seen, before = MemoryStore(str(tmp_path / "memory_store.db"), hrr_dim=64), collections.Counter(), sys.getswitchinterval()
+    """The race itself, with nothing watched. Before the fix it failed on Python 3.12 and 3.14, never on 3.11."""
+    store, before = MemoryStore(str(tmp_path / "memory_store.db"), hrr_dim=64), sys.getswitchinterval()
+    seen = [collections.Counter(), collections.Counter()]  # one per thread: += on a shared one loses counts itself
 
-    def ask():
+    def ask(mine):
         for _ in range(5000):
             try:
-                seen[store.history_ready()] += 1
+                mine[store.history_ready()] += 1
             except sqlite3.Error as exc:
-                seen[type(exc).__name__] += 1
+                mine[type(exc).__name__] += 1
 
-    threads = [threading.Thread(target=ask) for _ in range(2)]
+    threads = [threading.Thread(target=ask, args=(mine,)) for mine in seen]
     sys.setswitchinterval(1e-6)
     try:
         for t in threads:
@@ -136,5 +140,6 @@ def test_two_threads_asking_the_same_question_both_get_the_answer(tmp_path):
             t.join(timeout=60)
     finally:
         sys.setswitchinterval(before)
+    assert not any(t.is_alive() for t in threads), "a thread never came back"
     store.close()
-    assert seen == {True: 10000}
+    assert seen == [{True: 5000}, {True: 5000}]

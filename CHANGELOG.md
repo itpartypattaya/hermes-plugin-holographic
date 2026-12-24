@@ -15,7 +15,9 @@ the same.
 - **The same turns could also meet in one read of the database**: "recall before a turn failed (InterfaceError (SQLITE_MISUSE))", or a
   read that answered with nothing and no error. The stores of one file share one connection in a process, and some short reads
   did not take the store's lock: whether the store has a history, its tables, the origin of a fact, the facts merged into one.
-  Seen on Python 3.14, not on 3.11; found by the test of the first fix. Every read and write now takes the lock.
+  `fact_store` calls could fail the same way, and a check whether a text was forgotten could answer no, so that `auto_extract`
+  might store it again. Seen on Python 3.12 and 3.14, not on 3.11; found by the test of the first fix. Every read and write now
+  takes the lock.
 
 ### After the update
 - A fact written at such a moment may have been stored without its link to a name the store knows, mostly one in lower case

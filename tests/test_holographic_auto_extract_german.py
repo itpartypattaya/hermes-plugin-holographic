@@ -42,8 +42,10 @@ def provider(tmp_path):
     ("Ich mag es, morgens zu programmieren.", "user_pref"),
     ("Ich liebe es, morgens zu programmieren.", "user_pref"),
     ("Ich mag es, wenn Antworten kurz sind.", "user_pref"),
+    ("Ich mag es, wenn es regnet.", "user_pref"),
     ("Ich bevorzuge - wie gesagt - kurze Antworten.", "user_pref"),
     ("Ich nutze immer, wenn möglich, Vim.", "user_pref"),
+    ("Ich nutze dieses Tool seit letztem Jahr.", "user_pref"),
     # A preference named by its favourite or preferred tool, with a hyphen or without.
     ("Mein bevorzugtes Werkzeug ist Neovim.", "user_pref"),
     ("Meine Lieblingssprache ist Go.", "user_pref"),
@@ -66,6 +68,9 @@ def provider(tmp_path):
     ("Wir stellen ab sofort auf PostgreSQL um.", "project"),
     ("Wir haben uns auf PostgreSQL geeinigt.", "project"),
     ("Wir haben gestern beschlossen, SQLite zu behalten.", "project"),
+    ("Wir haben letzte Woche beschlossen, SQLite zu behalten.", "project"),
+    ("Wir haben uns gestern für PostgreSQL entschieden.", "project"),
+    ("Wir haben uns heute auf PostgreSQL geeinigt.", "project"),
     ("Wir haben uns fuer PostgreSQL entschieden.", "project"),
     ("Wir nutzen kuenftig Proxmox Backup Server fuer alle Clients.", "project"),
     # A decision with a later limit still decides something; only the negation of the decision is none.
@@ -118,6 +123,11 @@ def test_german_sentence_is_stored_verbatim_with_its_category(provider, sentence
     "Ich hasse das.",
     "Ich mag nicht, wie du antwortest.",
     "Ich mag dich nicht.",
+    "Ich nutze es heute nicht mehr.",
+    "Ich nutze es jetzt nicht mehr.",
+    "Ich mag das heute nicht.",
+    "Ich mag das jetzt nicht.",
+    "Ich mag das einfach nicht.",
     # A one-off decision of the person, as "j'ai décidé" in French and "I decided" in English.
     "Ich habe beschlossen, morgen früher anzufangen.",
     # A reply to the assistant's proposal, no decision anyone could recall later.
@@ -127,6 +137,10 @@ def test_german_sentence_is_stored_verbatim_with_its_category(provider, sentence
     # A sentence that decides nothing: the decision is negated or names no object, the vote has no outcome,
     # and "immer noch", "weiter unten" and "ab morgen" do not make a decision lasting.
     "Wir haben uns für PostgreSQL noch nicht entschieden.",
+    "Wir haben uns für PostgreSQL nie entschieden.",
+    "Wir haben uns für PostgreSQL niemals entschieden.",
+    "Wir haben uns nie für PostgreSQL entschieden.",
+    "Wir haben uns nicht gestern für PostgreSQL entschieden.",
     "Wir haben uns entschieden.",
     "Wir haben uns geeinigt.",
     "Wir haben abgestimmt, aber ohne Ergebnis.",
@@ -163,6 +177,11 @@ def test_german_extraction_stays_opt_in(tmp_path):
     "Ich liebe es!",
     "Ich hasse das.",
     "Ich mag nicht, wie du antwortest.",
+    "Ich nutze es heute nicht mehr.",
+    "Ich nutze es jetzt nicht mehr.",
+    "Ich mag das heute nicht.",
+    "Ich mag das jetzt nicht.",
+    "Ich mag das einfach nicht.",
 ])
 def test_german_reply_to_the_assistant_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])

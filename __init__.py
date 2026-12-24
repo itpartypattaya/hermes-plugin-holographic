@@ -463,7 +463,8 @@ _DE_POINTER = (r'(?:das|dies|es|das\s+da|so\s+was'
 _DE_CLAUSE_NO_REPLY = (r'(?!\s*,\s*(?:(?:wenn|dass|ob|wie)\s+(?!du\b|dir\b|dich\b|ihr\b|euch\b|ihnen\b|Sie\b)'
                        r'|[^,;:.!?\n]*?\bzu\s+[a-zäöüß]\w*))')
 _DE_REACTION_END = (r'(?:\s+(?:auch|sehr|wirklich|total|echt|ganz|besonders|definitiv|auf\s+jeden\s+Fall|'
-                    r'ab\s+(?:jetzt|sofort)|weiterhin|gern|gerne|'
+                    r'ab\s+(?:jetzt|sofort)|weiterhin|heute|jetzt|derzeit|momentan|noch|einfach|halt|eben|ja|doch|'
+                    r'gern|gerne|'
                     r'(?:gar|überhaupt)\s+nicht|nicht(?:\s+mehr)?)\b)*\s*'
                     r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$)')
 _DE_PREFERENCES = (
@@ -495,7 +496,7 @@ _DE_DECISIONS = (
     # haben gestern beschlossen, …»), never a negation. «Ich habe beschlossen …» is the person's one-off and
     # is not matched, as «j'ai décidé» is not in French.
     re.compile(r'^wir\s+(?:haben\s+(?:uns\s+)?|hatten\s+(?:uns\s+)?)?'
-               r'(?:(?!(?:nicht|nie|niemals|noch|kein\w*|nichts)\b)\w+\s+)?'
+               r'(?:(?!(?:nicht|nie|niemals|noch|kein\w*|nichts)\b)\w+\s+){0,2}'
                r'(?:beschlossen|entschieden|vereinbart|festgelegt|festgehalten|geeinigt)\b'
                r'(?:\s*[,:]\s*\S|\s+\S)',
                re.IGNORECASE),
@@ -507,9 +508,12 @@ _DE_DECISIONS = (
     # uns gegen …». A bare «Wir haben uns dafür entschieden» names nothing (a reply to the assistant's
     # proposal, as «On a choisi ça» in French), and a negation between object and participle («… für
     # PostgreSQL noch nicht entschieden») is no decision either.
-    re.compile(r'^wir\s+(?:haben|hatten)\s+uns\s+(?:für|fuer|gegen|auf)\s+'
+    re.compile(r'^wir\s+(?:haben|hatten)\s+uns\s+'
+               r'(?:(?!(?:nicht|nie|niemals|noch|kein\w*|nichts)\b)\w+\s+){0,2}'
+               r'(?:für|fuer|gegen|auf)\s+'
                r'(?!(?:das|dies|es)\s+(?:entschieden|entscheiden|geeinigt)\b)'
-               r'\S+(?:\s+(?!(?:nicht|noch|kein\w*)\b)\S+){0,8}?\s+(?:entschieden|entscheiden|geeinigt)\b',
+               r'\S+(?:\s+(?!(?:nicht|noch|nie|niemals|kein\w*|nichts)\b)\S+){0,8}?'
+               r'\s+(?:entschieden|entscheiden|geeinigt)\b',
                re.IGNORECASE),
     re.compile(r'^wir\s+entscheiden\s+uns\s+(?:für|fuer|gegen)\s+(?!(?:das|dies|es)\b)\S', re.IGNORECASE),
     # «Wir nutzen künftig …», «Wir setzen ab sofort auf …», «Wir bleiben weiterhin bei …», «Wir stellen ab sofort

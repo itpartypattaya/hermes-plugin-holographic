@@ -13,13 +13,14 @@ So the connection publishes its socket to the request's holder the moment the so
 publication and :func:`cut` share the holder's lock, so a cut landing before the socket exists is RETAINED: a
 socket that appears afterwards is closed and refused instead of read from, and no request starts after its
 caller gave up. At the TLS wrap the fd moves into the ``SSLSocket`` (``wrap_socket`` detaches it from the TCP
-socket), so ``connect()`` re-publishes and the holder always holds what the request reads from.
+socket), so the wrapped socket is published in its place, and before the handshake: ``http.client`` does both in one
+``wrap_socket`` call, and until that call returned a cut found only the detached socket (fd -1). It ended nothing,
+and the worker waited for as long as the server took to answer the handshake, or for the socket timeout.
+:class:`_StagedTLS` wraps, publishes and shakes hands as three steps. A cut between the wrap and the publication is
+retained and refuses the socket there.
 
-One interval is *retained but not interrupted* (the maintainer's note on #42): at the wrap the raw socket is
-already detached while the SSLSocket is not yet published, so a cut landing exactly there reaches neither object.
-The handshake then continues until its own socket timeout — bounded, not unbounded — and the retained
-cancellation refuses the connection the moment the wrapped socket is published. Every phase is therefore bounded
-by the cut, by the socket timeout, or by both; none of them promises an immediate interruption.
+The handshake itself runs in slices of :data:`HANDSHAKE_SLICE`: on Windows a shutdown does not wake a thread waiting
+for bytes that do not come (see :func:`cut`), so the worker looks for the cut between the slices.
 
 The worker then ends with the caller's deadline *because the read under it ends*, not because several defences
 hold: in the header phase — where ``http.client`` has no overall deadline and every byte resets the socket
@@ -42,18 +43,21 @@ import http.client
 import ipaddress
 import logging
 import socket
+import ssl
 import threading
 import time
 import urllib.request
 
 logger = logging.getLogger(__name__)
 
+HANDSHAKE_SLICE = 0.1  # seconds: how long a TLS handshake can go on after a cut where the shutdown does not wake it
+
 
 def _publish(holder: dict | None, sock: socket.socket | None) -> None:
     """Hand the request's socket over — the one place where a socket becomes reachable by :func:`cut`.
 
-    Called twice per connection: at creation (the socket exists; the CONNECT read and the TLS handshake have not
-    run yet) and after ``connect()`` returns (the fd then belongs to the wrapped socket). Both calls take the
+    Called at creation (the socket exists; the CONNECT read and the TLS handshake have not run yet), after the TLS
+    wrap (the fd then belongs to the wrapped socket) and after ``connect()`` returns. Every call takes the
     holder's lock — the lock :func:`cut` takes — so no order loses the cancellation: a socket published after
     the caller's deadline is closed and refused, and the connection stops instead of sending anything.
     """
@@ -97,9 +101,8 @@ class _Keeper:
 
     def connect(self):
         super().connect()
-        # Re-publish: at the TLS wrap the fd moved into the SSLSocket (the TCP socket got detached), so the
-        # holder must follow it — cut() on the old object would find fd=-1 and do nothing, in the very phase
-        # #26 is about. For plain http this publishes the same object again.
+        # Once more, the same object: a cut that came while connecting refuses the connection here, before the
+        # request goes out.
         _publish(self.holder, self.sock)
         if self.holder is not None:
             # Connected (TCP, a proxy's CONNECT, TLS): the request goes out next, so from here on the time is the
@@ -111,7 +114,39 @@ class _Conn(_Keeper, http.client.HTTPConnection):
     """Plain http."""
 
 
-class _TLSConn(_Keeper, http.client.HTTPSConnection):
+class _StagedTLS(http.client.HTTPSConnection):
+    """``HTTPSConnection`` whose ``connect()`` publishes the wrapped socket before the handshake, not after it."""
+
+    holder: dict | None  # _Keeper's
+
+    def connect(self):
+        http.client.HTTPConnection.connect(self)  # TCP and a proxy's CONNECT; HTTPSConnection's own would shake hands
+        self.sock = self._context.wrap_socket(self.sock, server_hostname=self._tunnel_host or self.host,
+                                              do_handshake_on_connect=False)
+        _publish(self.holder, self.sock)
+        _handshake(self.sock, self.holder)
+
+
+def _handshake(sock: ssl.SSLSocket, holder: dict | None) -> None:
+    """``do_handshake()`` within the socket's own timeout, as the standard library bounds it, in slices: a handshake
+    that timed out waiting for bytes goes on from the same place when it is called again."""
+    timeout = sock.gettimeout()
+    deadline = None if timeout is None else time.monotonic() + timeout
+    while True:
+        left = HANDSHAKE_SLICE if deadline is None else deadline - time.monotonic()
+        sock.settimeout(min(HANDSHAKE_SLICE, max(left, 0.001)))  # 0 would make the socket non-blocking
+        try:
+            sock.do_handshake()
+            break
+        except TimeoutError:
+            if holder is not None and holder.get("cancelled"):
+                raise ConnectionAbortedError("the caller's deadline passed during the TLS handshake") from None
+            if deadline is not None and time.monotonic() >= deadline:
+                raise
+    sock.settimeout(timeout)
+
+
+class _TLSConn(_Keeper, _StagedTLS):
     """https."""
 
 
@@ -184,10 +219,8 @@ def cut(holder: dict | None) -> None:
     is refused by :func:`_publish` instead of read from. Only DNS itself stays out of reach: no socket exists
     there to shut down.
 
-    The one interval this call cannot end is the TLS wrap (see the module docstring): the raw socket is already
-    detached while the SSLSocket is not yet published, so there is no object here to shut down — the handshake
-    runs to its socket timeout, and the retained cancellation closes the connection when the wrapped socket
-    appears.
+    A cut during the TLS handshake ends it: at once where the shutdown wakes the worker (Linux), within
+    :data:`HANDSHAKE_SLICE` where it does not (Windows), as the handshake looks at ``cancelled`` between its slices.
 
     A socket the worker has already closed raises, and is logged rather than silently ignored: it ended on its
     own between the caller's ``is_alive()`` and this call.
@@ -211,6 +244,8 @@ def cut(holder: dict | None) -> None:
         logger.debug("net: cut with no socket yet — the cancellation is retained for a late one")
         return
     try:
-        sock.shutdown(socket.SHUT_RDWR)
+        # The OS-level shutdown only: SSLSocket.shutdown() first drops its TLS object, and a worker between two calls on
+        # the socket would find none (AttributeError in the handshake) or go on without encryption in send().
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
     except OSError as exc:
         logger.debug("net: cut found the socket already gone: %r", exc)

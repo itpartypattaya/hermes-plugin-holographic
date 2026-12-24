@@ -28,6 +28,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import pytest
+
 from hermes_plugin_holographic import net
 
 _CERT = Path(__file__).parent / "fixtures" / "tls_cert.pem"
@@ -119,6 +121,7 @@ class _TLSServer:
         self.answer_len = 0
         self.stop = threading.Event()
         self.received = threading.Event()
+        self.hello = threading.Event()  # the client's first handshake bytes came: it waits for ours from here on
         self.ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.ctx.load_cert_chain(_CERT, _KEY)
         self.srv = socket.socket()
@@ -137,6 +140,8 @@ class _TLSServer:
             except socket.timeout:
                 continue
             try:
+                if conn.recv(1, socket.MSG_PEEK):
+                    self.hello.set()
                 if self.handshake_delay:
                     self.stop.wait(self.handshake_delay)
                 tls = self.ctx.wrap_socket(conn, server_side=True)
@@ -153,6 +158,14 @@ class _TLSServer:
                         if not chunk:
                             break
                         data += chunk
+                    head, _, body = data.partition(b"\r\n\r\n")
+                    length = next((int(line.split(b":")[1]) for line in head.split(b"\r\n")
+                                   if line.lower().startswith(b"content-length:")), 0)
+                    while len(body) < length:  # closing with the body unread resets the connection, the answer with it
+                        chunk = tls.recv(4096)
+                        if not chunk:
+                            break
+                        body += chunk
                     self.received.set()
                     answer = (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                               b"Content-Length: 13\r\nX-Slow: " + b"a" * 200 + b"\r\n\r\n" + b'{"results":[]}')
@@ -356,22 +369,104 @@ def test_the_connect_response_is_inside_the_cuts_reach():
 
 
 def test_a_cut_during_the_tls_handshake_stops_the_request():
-    """Between the TCP connection and the finished handshake lies a window in which connect() has not returned and
-    nothing is published yet; a cut there was lost. Publishing at creation makes the socket reachable while the
-    handshake is still running on it."""
-    server = _TLSServer("drip", drip=0.03, handshake_delay=0.5)
+    """The caller's wait can end while the server is still silent in the TLS handshake; the request must end with it,
+    not when the server answers or the socket times out. The server here stays silent for longer than both the wait
+    below and the 2 s socket timeout of ``_read``, so only the cut can end the request in time. With a server that
+    answered after 0.5 s this test passed without the cut doing anything, and failed on a slow Windows runner."""
+    server = _TLSServer("drip", drip=0.03, handshake_delay=10)
     try:
         request = _https_request(server.port)
         held = net.wire(request)
         box = {}
         t = threading.Thread(target=_read, args=(_https_opener(), request, box), daemon=True)
         t.start()
-        time.sleep(0.2)  # the deadline: TCP is up (localhost), the handshake waits on the server
-        assert "sock" in held, "the socket must be reachable while the handshake runs (issue #26)"
+        assert server.hello.wait(2.0), "the client has started the handshake"
+        assert t.is_alive() and "sock" in held, "the socket must be reachable while the handshake runs (issue #26)"
         net.cut(held)
         t.join(1.0)
         assert not t.is_alive(), "the cut must end the handshake"
         assert isinstance(box.get("error"), _BROKEN), f"got {box.get('error')!r}"
+    finally:
+        server.close()
+
+
+def test_a_cut_between_two_steps_of_the_handshake_is_an_ordinary_broken_connection():
+    """The cut can land when the worker has just looked for it and goes on with the handshake. What the worker then
+    meets must be a broken connection, as in every other phase: SSLSocket.shutdown() takes the TLS object away, and
+    the worker died of an AttributeError there."""
+    class _CutRightAfterTheLook(dict):
+        done = False
+
+        def get(self, key, default=None):
+            value = super().get(key, default)
+            if key == "cancelled" and not self.done and not self["lock"].locked():
+                self.done = True
+                net.cut(self)
+            return value
+
+    server = _TLSServer("drip", drip=0.03, handshake_delay=10)
+    try:
+        request = _https_request(server.port)
+        held = request.holder = _CutRightAfterTheLook(net.wire(request))
+        box = {}
+        t = threading.Thread(target=_read, args=(_https_opener(), request, box), daemon=True)
+        t.start()
+        t.join(1.5)
+        assert held.done, "the cut has landed in the handshake"
+        assert not t.is_alive(), "the cut must end the handshake"
+        assert isinstance(box.get("error"), _BROKEN), f"got {box.get('error')!r}"
+    finally:
+        server.close()
+
+
+def test_a_slow_handshake_nobody_cut_still_gets_its_answer():
+    """A server that takes several of our slices to answer the handshake is slow, not broken: the request goes on to
+    its answer, and the socket keeps the caller's timeout for the reads that follow."""
+    server = _TLSServer("answer", handshake_delay=4 * net.HANDSHAKE_SLICE)
+    try:
+        request = _https_request(server.port)
+        held = net.wire(request)
+        with _https_opener().open(request, timeout=5.0) as response:
+            timeout = held["sock"].gettimeout()
+            assert response.status == 200 and response.read().startswith(b'{"results"')
+        assert timeout == 5.0
+    finally:
+        server.close()
+
+
+def test_a_silent_handshake_ends_at_the_socket_timeout():
+    """Nobody cuts and the server never answers: the timeout bounds the whole handshake, not each slice of it."""
+    server = _TLSServer("answer", handshake_delay=10)
+    try:
+        t0 = time.perf_counter()
+        with pytest.raises(urllib.error.URLError) as caught:
+            _https_opener().open(_https_request(server.port), timeout=0.5)
+        took = time.perf_counter() - t0
+        assert isinstance(caught.value.reason, TimeoutError), f"got {caught.value!r}"
+        assert 0.4 < took < 2.0, f"ended after {took:.2f} s with a timeout of 0.5 s"
+    finally:
+        server.close()
+
+
+@pytest.mark.parametrize("case", ["not trusted", "another name"])
+def test_a_wrong_certificate_is_refused_before_the_request_goes_out(case, monkeypatch):
+    """The handshake is started by our code now, so the check of the certificate has to stay in it: neither a
+    certificate nobody vouches for nor one made out to another host may receive the request."""
+    server = _TLSServer("answer")
+    real_create = socket.create_connection
+    monkeypatch.setattr(socket, "create_connection",  # stands for the DNS: every name leads to the test's server
+                        lambda address, *args, **kwargs: real_create(("127.0.0.1", server.port), *args, **kwargs))
+    try:
+        if case == "not trusted":
+            opener, request = urllib.request.OpenerDirector(), _https_request(server.port)
+            opener.add_handler(net._HTTPS())  # the default context: the system CAs, no proxy of this machine
+        else:
+            opener = _https_opener()
+            request = urllib.request.Request(f"https://other.example:{server.port}/v1", data=b"{}", method="POST")
+        with pytest.raises(urllib.error.URLError) as caught:
+            opener.open(request, timeout=2.0)
+        assert isinstance(caught.value.reason, ssl.SSLCertVerificationError), f"got {caught.value!r}"
+        assert not server.received.is_set()
     finally:
         server.close()
 

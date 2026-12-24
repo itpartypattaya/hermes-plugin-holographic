@@ -11,8 +11,12 @@ the same.
   keeps the word it works on on itself, and the plugin has one per language for the whole process, so two threads wrote over each
   other's word. Now one word is stemmed at a time.
 - **A wrong stem from the same race**, which gave no error and stayed in memory until it was pushed out or the process restarted: a
-  question could miss a fact it should have found. Stems are not stored, so nothing has to be rebuilt; a restart with this version is
-  enough.
+  question could miss a fact it should have found. Stems are not stored, so a restart with this version clears them.
+
+### After the update
+- A fact written at such a moment may have been stored without its link to a name the store knows, mostly one in lower case
+  («бухгалтерия») or of several words, in Cyrillic, Arabic or Hindi. `rebuild_entities` adds such links; run it once if turns run at
+  the same time in your gateway. A link to the wrong name, which is rarer, stays: remove the fact and add it again.
 
 ## 0.59.7 — 2026-12-25
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.59.7 — 2026-12-25
+
+A password in one German or Dutch word with what it is for is refused like the bare word. No new setting and no change of tables.
+hermes-dreaming's copy of `screen.py` has to be made again.
+
+### Security
+- **«Das Adminpasswort ist …» was stored, recalled and sent to the embeddings endpoint with its value.** The screen knew «Passwort»
+  and «WLAN-Passwort», not the word joined to another one: «Standardpasswort», «WLANpasswort», «Benutzerkennwort»,
+  «Gästepasswörter», the Dutch «wifiwachtwoord». Now such a word is read as the bare one is, also where the password is given
+  later in the text («Das Adminpasswort liegt im Tresor, es ist …») and in a request to send it. «Passwortmanager» and
+  «Passwortformat» stay facts, and so do a reference in code («$adminpasswort») and the name of a variable
+  («neues_passwort = generate(16)»). A fact stored before with such a password is no longer recalled or sent; delete it and
+  change the password.
+
+### Known limits
+- A name with "_" is read as before: `admin_passwort: …` and `admin_passwort = …` are refused with their value, «Das admin_passwort
+  ist …» is not.
+- An English word joined so, `masterpassword is …` or `dbpassword: …`, is not known. Nor are a German PIN in one word
+  («Handypin»), «Passwoerter», and a value before the word («… ist das Passwort»).
+
 ## 0.59.6 — 2026-12-24
 
 The number of a ticket beside a password is no longer taken for the password. No new setting and no change of tables.

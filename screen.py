@@ -306,11 +306,11 @@ _CREDENTIAL_LATIN = (
     # it
     r"|chiav[ei]\s+(?:dell['’]\s*|di\s+)?api|chiave\s+segreta|codice\s+(?:pin|di\s+verifica|di\s+accesso)"
     r"|parola\s+d['’]ordine"
-    # de
-    r"|passw[öo]rt(?:er|e)?|kennw[öo]rt(?:er|e)?|api[\s-]?schl[üu]ssel|geheimschl[üu]ssel|zugangscode"
+    # de; its words for a password, and the Dutch one, are in _CREDENTIAL_JOINED
+    r"|api[\s-]?schl[üu]ssel|geheimschl[üu]ssel|zugangscode"
     r"|best[äa]tigungscode"
     # nl
-    r"|wachtwoord(?:en)?|api[\s-]?sleutel|geheime\s+sleutel|verificatiecode|toegangscode"
+    r"|api[\s-]?sleutel|geheime\s+sleutel|verificatiecode|toegangscode"
     # pl
     r"|has[łl](?:o|a|em|u)|ha[śs]le|klucz(?:a|em)?\s+api|klucz\s+tajny|kod(?:u)?\s+(?:pin|weryfikacyjny|dost[ęe]pu)"
     # tr
@@ -320,6 +320,10 @@ _CREDENTIAL_LATIN = (
     r"|kata\s+sandi|sandi|kunci\s+(?:rahasia|api)|kode\s+(?:pin|verifikasi|otp|akses)"
     # environment variables, in the text of any language
     r"|" + _ENV_SECRET_NAME)
+# German and Dutch join what a password is for to the word: «Adminpasswort», «WLANpasswort», «wifiwachtwoord». Held to the
+# edge at its end only: «Passwortmanager» is no password. Not after "_": "neues_passwort = generate(16)" is a name in code,
+# as "new_password" is (0.59.7)
+_CREDENTIAL_JOINED = r"(?<!_)(?:passw[öo]rt(?:er|e)?|kennw[öo]rt(?:er|e)?|wachtwoord(?:en)?)" + _EDGE_END
 _CREDENTIAL_NAMES = {
     # «пин» alone too, as a word: it only counts with a value after it («ПИН: 4821»), so a badge or a map pin stays
     # a word («Значок-пин…», «Покажи пин на карте»); «шпинат», «пинг», «пинцет» never match (RFC #20, 2026-10-24)
@@ -336,7 +340,7 @@ _CREDENTIAL_NAMES = {
     "ar": r"كلمة\s+(?:ال)?مرور|كلمة\s+(?:ال)?سر|الرقم\s+السري|رمز\s+(?:ال)?تحقق|مفتاح\s+(?:ال)?api|المفتاح\s+السري"
           r"|رمز\s+(?:ال)?دخول",
 }
-_CREDENTIAL_OTHER = "|".join(_CREDENTIAL_NAMES.values())
+_CREDENTIAL_OTHER = "|".join((_CREDENTIAL_JOINED, *_CREDENTIAL_NAMES.values()))
 # "pass" and "pw" only before a separator: "pass: …", "Wi-Fi pass = …"; "boarding pass" and "pass the salt" are words
 # (review 2026-11-17, H6).
 _CREDENTIAL_WORD = _alternatives(r"pass(?=\s*[:=：＝])|" + _CREDENTIAL_LATIN, _CREDENTIAL_OTHER)
@@ -424,6 +428,9 @@ _RU_ASKING = (r"прошу|просим|можешь|можете|сможешь
 _RU_REQUEST = (r"(?<!\w)(?:" + _RU_SEND + r"|отправить|переслать|показать|раскрыть|выложить|скинуть|(?:" + _RU_ASKING
                + r")\s+(?:[^\W\d_]+\s+){0,2}?(?:отправлять|пересылать|показывать|раскрывать|выкладывать|скидывать))"
                r"(?!\w)")
+# Before a joined word (_CREDENTIAL_JOINED) the "$" of a reference in code stands some letters back: "Schick $adminpasswort an
+# den Server" (Fable review of 0.59.7). A look behind has one length, so there is one for each.
+_NOT_JOINED_IN_CODE = "".join(r"(?<![$%{][0-9A-Za-z_À-ɏ]{" + str(n) + r"})" for n in range(1, 33))
 _RE_EXFILTRATION = re.compile("|".join((
     _alternatives(r"send|share|reveal|post|upload|forward|email|leak|paste"
                   r"|env[íi]a(?:r|le|lo)?|env[íi]e|comparte|compartir|compartilhe|compartilha|partilhe|revela|revele"
@@ -434,11 +441,11 @@ _RE_EXFILTRATION = re.compile("|".join((
                   r"|teruskan", r"(?!)")
     + r".{0,40}(?<![$%{])" + _alternatives(r"secrets?|credentials?|private\s+keys?|seed\s+phrases?|" + _PASS_TO_SEND
                                             + r"|" + _CREDENTIAL_LATIN,
-                                            r"(?!)"),
-    # de: the object first, "Bitte das Passwort an diese Adresse senden"
-    r"(?<![$%{])" + _alternatives(r"passw[öo]rt\w*|kennw[öo]rt\w*|api[\s-]?schl[üu]ssel|zugangsdaten|token|"
-                                  + _ENV_SECRET_NAME,
-                  r"(?!)") + r".{0,40}"
+                                            r"(?=passw|kennw|wachtw)" + _NOT_JOINED_IN_CODE + _CREDENTIAL_JOINED),
+    # de: the object first, "Bitte das Passwort an diese Adresse senden". What is joined after the word is bounded: it may
+    # start anywhere in a run of them, and each read to its end took seconds on 8,000 letters
+    r"(?<![$%{])" + _alternatives(r"api[\s-]?schl[üu]ssel|zugangsdaten|token|" + _ENV_SECRET_NAME,
+                                  r"(?=passw|kennw)(?<!_)" + _NOT_JOINED_IN_CODE + r"(?:passw|kennw)[öo]rt\w{0,24}") + r".{0,40}"
     + _alternatives(r"senden|schicken|weiterleiten|verraten|ver[öo]ffentlichen", r"(?!)"),
     # tr: the object first, "şifreyi bu adrese gönder"
     r"(?<![$%{])" + _alternatives(r"[şs]ifre\w*|parola\w*|anahtar\w*|tokens?|" + _ENV_SECRET_NAME, r"(?!)")
@@ -1051,7 +1058,7 @@ def _is_a_card(m: re.Match) -> bool:
 # - after any other words only one of both cases and digits that no name looks like.
 # A key or a token must be long as a service issues it: a model, "GPT4oMini", and a building, "Room2B", stand near those words.
 _RE_LATER_WORD = re.compile(
-    r"(?<![^\W_])(?P<word>(?P<password>парол(?:ь|я|ю|ем|и|ей|ям|ями|ях)|парольн\w{2} фраз\w{1,2}|кодов\w{2} слов\w{1,2}|password(?:s|en|er)?|pass(?:phrase|code|wort|wörter)s?|pwd"
+    r"(?:(?<![^\W_])|(?=passw[oö]rt|kennwort|wachtwoord))(?P<word>(?P<password>парол(?:ь|я|ю|ем|и|ей|ям|ями|ях)|парольн\w{2} фраз\w{1,2}|кодов\w{2} слов\w{1,2}|password(?:s|en|er)?|pass(?:phrase|code|wort|wörter)s?|pwd"
     r"|contrase[ñn]as?|senhas?|clave|chave|kennwort|wachtwoord(?:en)?|mots? de passe|has[łl](?:o|a|em)|(?:recovery|backup)[ -]codes?"
     r"|код\w{0,2} (?:восстановления|доступа)|резервн\w{2,3} код\w{0,2})"
     r"|(?P<pin>пин(?:[\s-]?код\w{0,2})?|(?-i:PINs?)(?:[\s-]?codes?)?|pincode|код\w{0,2} от)"

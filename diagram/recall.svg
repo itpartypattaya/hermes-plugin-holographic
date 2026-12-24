@@ -154,7 +154,7 @@
   <text x="300" y="1300" class="name" text-anchor="middle">Into the turn</text>
   <text x="300" y="1320" class="sub" text-anchor="middle">before the model answers</text>
   <text x="30" y="1356" class="note">Defaults: prefetch_min_coverage 0.3, prefetch_repeat_turns 6, min_trust_threshold 0.3, embedding_prefetch_facts 1 (with embeddings: on),</text>
-  <text x="30" y="1369" class="note">recall_history on, rerank off (when on, the three streams are reranked together, 5 in all), feedback_hint off. Version 0.59.6.</text>
+  <text x="30" y="1369" class="note">recall_history on, rerank off (when on, the three streams are reranked together, 5 in all), feedback_hint off. Version 0.59.7.</text>
   <line x1="440" y1="126" x2="578" y2="126" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow)"/>
   <text x="509" y="120" class="yes" text-anchor="middle">a skip phrase</text>
   <rect x="580" y="86" width="290" height="82" rx="6" fill="#0f172a"/>

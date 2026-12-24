@@ -12,6 +12,10 @@ the same.
   other's word. Now one word is stemmed at a time.
 - **A wrong stem from the same race**, which gave no error and stayed in memory until it was pushed out or the process restarted: a
   question could miss a fact it should have found. Stems are not stored, so a restart with this version clears them.
+- **The same turns could also meet in one read of the database**: "recall before a turn failed (InterfaceError (SQLITE_MISUSE))", or a
+  read that answered with nothing and no error. The stores of one file share one connection in a process, and some short reads
+  did not take the store's lock: whether the store has a history, its tables, the origin of a fact, the facts merged into one.
+  Seen on Python 3.14, not on 3.11; found by the test of the first fix. Every read and write now takes the lock.
 
 ### After the update
 - A fact written at such a moment may have been stored without its link to a name the store knows, mostly one in lower case

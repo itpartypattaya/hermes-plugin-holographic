@@ -470,7 +470,7 @@ class HistoryMixin:
         """The ids merged into *keep* (chains are rebound to the root, so one level is the whole group)."""
         if not self._merges_ready():
             return []
-        return [r[0] for r in self._conn.execute(
+        return [r[0] for r in self.read(
             "SELECT from_fact_id FROM fact_merges WHERE into_fact_id = ? ORDER BY from_fact_id", (keep,))]
 
     def merged_copies(self, fact_id: int) -> dict[int, int | None]:
@@ -1418,14 +1418,14 @@ class HistoryMixin:
         """The source columns this file has: a reader may open a file an older writer created, without newer source columns."""
         cols = self._entry.get("source_columns")
         if cols is None or len(cols) < len(_SOURCE_COLUMNS):  # a writer elsewhere may have added it since
-            have = {r[1] for r in self._conn.execute("PRAGMA table_info(fact_versions)")}
+            have = {r[1] for r in self.read("PRAGMA table_info(fact_versions)")}
             cols = self._entry["source_columns"] = tuple(c for c in _SOURCE_COLUMNS if c in have)
         return cols
 
     def _version_names_ready(self) -> bool:
         if not self._entry.get("version_names"):  # with closed_by: a table without it is not one this code writes
             self._entry["version_names"] = {"closed_by", "d_fold"} <= {
-                r[1] for r in self._conn.execute("PRAGMA table_info(version_names)")}
+                r[1] for r in self.read("PRAGMA table_info(version_names)")}
         return self._entry["version_names"]
 
     def _record_version_names(self, version_id: int, fact_id: int, closed_by: int) -> None:
@@ -1467,7 +1467,7 @@ class HistoryMixin:
             return []
         digests = sorted(self._name_digests(name))
         marks = ",".join("?" * len(digests))
-        return sorted({r[0] for r in self._conn.execute(
+        return sorted({r[0] for r in self.read(
             "SELECT name FROM version_names WHERE " + self._COVERED.format(m=marks), digests * 3)})
 
     def _drop_version_names(self, names) -> int:

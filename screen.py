@@ -1109,6 +1109,34 @@ _RE_LABEL = re.compile(r"(?:ticket|тикет|заявк|order|заказ|invoic
 _RE_A_DOOR = re.compile(r"(?<!\w)(?:room|кабинет\w{0,2}|комнат\w{0,2}|квартир\w{0,2}|flat|shelf|полк\w{0,2}|ячейк\w{0,2}|(?:lock|wait|retry) time"
                         r"|(?:apt|ext|no|tel|кв|оф|каб|доб|стр|тел)\.)\s*[:(]?\s*\Z", re.IGNORECASE)
 _RE_AN_ID_IS = re.compile(r"(?<!\w)(?:id|namespace|неймспейс|запис[ьи])(?:\s+[^\W\d_]{1,24})?(?:\s+is|\s*[:=—–])?\s*\Z", re.IGNORECASE)
+# The number or the id of a request, in two words right before it: "ticket number: INC0045321", "the request ID is AbC123xyz789",
+# «ID заявки: …», «заявка №: …» (Codex review of PR #272). Only where the sentence says that the password was reset or changed
+# and goes on to that number, "Vera reset the password, ticket number: …", or is about a reset, "For password resets, the request
+# ID is …": in "the PIN is the ticket number: 482190" and "The PIN is easy, the ticket number: 482190" the number is the secret or
+# may be. Nor of an order or a booking, "I changed the door PIN, order number: 482190": people take those for a password
+# (reviews by Fable). _tracks_a_request
+_A_REQUEST = r"(?:(?:support|service|change|jira)\s+)?(?:ticket|request|case|incident|reference)"
+_A_REQUEST_RU = r"(?:заявк|запрос|обращени|тикет|инцидент)\w{0,3}"
+_RE_TRACKED = re.compile(r"(?<!\w)(?:(?:" + _A_REQUEST + r"\s+){1,2}(?:number|no\.?|id)|(?:номер|id|№)\s*" + _A_REQUEST_RU + r"(?:\s+в\s+(?:тех)?поддержк\w)?|" + _A_REQUEST_RU
+                         + r"\s*(?:номер|id|№))(?:\s+(?:is|was|это))?\s*[:=—–-]?\s*[\"'`«“„(]{0,2}\Z", re.IGNORECASE)
+_RE_TRACKED_VALUE = re.compile(r"[A-Za-z0-9_-]+")
+_WAS_RESET = r"(?:reset|changed|rotated|revoked|replaced|reissued|updated|(?:сброс|смен|обнов|замен|измен|поменя|перевыпуст|отозва)\w{0,2}л[аио]?|сброшен\w?|(?:смен|замен|измен|обновл)[её]н\w?|отозван\w?|перевыпущен\w?)"
+_THE = r"(?:(?:the|a|its|my|our|your|his|her|его|её|мой|наш|see|см\.)\s+){0,2}"
+# what follows the secret's name, up to the label: what was done to it, with no word that may say what it is now
+_NOT_WHAT_IT_IS = r"(?:(?!(?<!\w)(?:is|are|it|to|as|same|now|new|one|temporary|usual|default|это|он|она|теперь|как|нов\w{2}|временн\w{2,3}|обычн\w{2,3}|заводск\w{2,3}|на(?!\s+(?:прошл|эт|той|следующ|днях|выходн)))(?!\w))[^:=])*"
+_RE_THEN_ITS_NUMBER = r"(?:[,;(.!?\n]|\s[—–-]\s|\s(?:and|и)\s)\s*" + _THE + r"\Z"
+_RE_WAS_RESET = re.compile(r"\s+(?:(?!(?:is|it|now|same|one|это|теперь|как)\s)[^\s,;:.!?()—–=-]+\s+){0,5}?(?:(?:was|were|been|got|has|had)\s+(?:\w+\s+)?)?" + _WAS_RESET + r"(?!\w)" + _NOT_WHAT_IT_IS + _RE_THEN_ITS_NUMBER, re.IGNORECASE)
+_RE_RESET_THE = re.compile(r"(?<!\w)" + _WAS_RESET + r"\s+(?:[^\s,;:.!?()]+\s+){0,3}\Z", re.IGNORECASE)
+_RE_THEN = re.compile(_NOT_WHAT_IT_IS + _RE_THEN_ITS_NUMBER, re.IGNORECASE)
+_RE_A_RESET = re.compile(r"\s+(?:(?:reset|change|recovery|rotation|update)\s+|(?:resets|changes|rotations|updates|recovery)\s*,\s*" + _THE + r")\Z", re.IGNORECASE)
+_RE_NOTHING_BUT_A_DASH = re.compile(r"\s*[:=—–-]\s*(?:(?:это|the|a|its)\s+)?", re.IGNORECASE)
+# …and nothing right after it says that it is the password, "ticket number: Zx9abcd77 is the new password", or what to do with
+# it, "… works for everyone", «… им и входить»; «номер заявки: 482190, она во входящих» is about the ticket
+_RE_IS_THE_SECRET = re.compile(r"\W{0,6}(?:(?:(?:which|that|it|this|is|and|also|now|the|a|my|our|your|his|her|new|это|он|она|и|есть|теперь|наш|новый|новая)\W{1,3}){0,6}"
+                               r"(?:password|passcode|pwd|pin|code|key|token|login|парол\w{1,2}|пин|код|ключ|токен)(?:[\s-]код)?"
+                               r"|(?:\w{1,24}\s+){0,2}(?:works?|enter|use|type|подход\w{1,3}|вводи\w{0,3}|введ\w{1,3}|входит[еь]|входи|войти|использ\w{1,5}))(?!\w)",
+                               re.IGNORECASE)
+_RE_OF_A_RESET = re.compile(r"\s+(?:reset|change|recovery|rotation|update)\s+(?:" + _A_REQUEST + r"\s+){1,2}(?:number|no|id)(?:\s+(?:is|was))?\s*", re.IGNORECASE)
 _RE_A_DEVICE = re.compile(r"nas|routers?|laptop|phone|camera|printer|(?:роутер|ноутбук|телефон|камер|принтер)\w{0,2}", re.IGNORECASE)
 _RE_THE_DEVICE_IS = re.compile(r"(?<!\w)(?:new|old|нов\w{2}|стар\w{2})\s+(?:" + _RE_A_DEVICE.pattern + r")\s*(?:\s(?:is|это)|[—–])\s*\Z", re.IGNORECASE)
 _RE_UNDER_A_DEVICE = re.compile(r"(?<!\w)(?:" + _RE_A_DEVICE.pattern + r"),\s(?:it\s+is|it['’]s|он|это)\s+\Z", re.IGNORECASE)
@@ -1164,6 +1192,9 @@ def _of_something_else(m: re.Match, found: re.Match, value: str, lead: str) -> b
         return True  # "is under the router, it is WR841N", "…, the new NAS is DS923plusX"
     if _RE_LOWER_KEY.fullmatch(value) and _RE_AN_ID_IS.search(lead):
         return True
+    tracked = _tracks_a_request(m, found, value, lead)
+    if tracked is not None:
+        return tracked
     if gives:
         return False
     said = lead.rstrip(" \t:=：([\"'«“„`—–-")
@@ -1181,6 +1212,24 @@ def _of_something_else(m: re.Match, found: re.Match, value: str, lead: str) -> b
     return bool(brought) and len(parts) > 1 and 0 < len(clause) <= 4 and bool(
         _RE_LABEL.fullmatch(clause[-1]) and clause[0].lower() not in ("in", "on", "for", "at", "в", "во", "на", "для", "по")
         or len(clause) == 2 and re.fullmatch(r"id|модел\w|model", clause[0], re.IGNORECASE))
+
+
+def _tracks_a_request(m: re.Match, found: re.Match, value: str, lead: str) -> bool | None:
+    """Is *value* the number of a ticket or a request, named right before it as such (_RE_TRACKED)? False when that number is what
+    the secret itself is, «Пин-код — номер заявки: 482190»; None when nothing here tells."""
+    text, label = m.string, _RE_TRACKED.search(lead)
+    if label is None or not _RE_TRACKED_VALUE.fullmatch(value):
+        return None
+    start, until = m.end(), found.start() - len(lead) + label.start()
+    was_reset = _RE_RESET_THE.search(text, max(0, m.start() - 60), m.start())
+    if _RE_NOTHING_BUT_A_DASH.fullmatch(text, start, until):
+        return None if was_reset else False  # «Я сменил пин-код — номер заявки: 482190» may be either
+    if _RE_IS_THE_SECRET.match(text, found.end()):
+        return None
+    if _RE_A_RESET.match(text, start, until) or _RE_WAS_RESET.match(text, start, until) \
+            or was_reset and _RE_THEN.match(text, start, until):
+        return True
+    return None
 
 
 def _a_secret_there(m: re.Match, found: re.Match, value: str, lead: str, sentence: int, about: bool) -> bool:
@@ -1270,7 +1319,8 @@ def _said_in_a_sentence(text: str, folded: str | None) -> str | None:
     for m in found(_RE_SAID_PASSWORD, "парол", "pass", "pwd"):
         hangs = any(_RE_HANGS_ON.fullmatch(w) for w in m.group("whose").split())
         if (whose(m) and not hangs or _said_what_it_became(m)) and _typed_as_a_password(m) and not _names_something_else(m) \
-                and not _is_kept_there(m):
+                and not _is_kept_there(m) \
+                and not (_RE_OF_A_RESET.fullmatch(m.group("whose")) and not _RE_IS_THE_SECRET.match(m.string, m.end("value"))):
             return m.group("word")
     for m in found(_RE_SAID_KEY, "токен", "ключ", "секрет", "token", "access", "api", "secret"):
         value = m.group("value")

@@ -68,7 +68,8 @@ def test_a_number_of_a_request_after_a_word_about_the_password():
 
 @pytest.mark.parametrize("text", [
     "Passwort " + "ü" * 20_000, "Passwort " + "ü1-" * 7_000, "The password is stored with KeePassXC2 " + "May 12 " * 4_000,
-    "The password is stored with KeePassXC2 " + "synced to " * 3_000, "The PIN was reset, ticket number: 482190" + " the" * 7_000])
+    "The password is stored with KeePassXC2 " + "synced to " * 3_000, "The PIN was reset, ticket number: 482190" + " the" * 7_000],
+    ids=["one run", "digits and marks", "dates", "copied to", "after the number"])  # pytest puts an id in the environment
 def test_a_long_text_is_read_in_a_moment(text):
     start = time.perf_counter()
     screen._recall_problem(text)

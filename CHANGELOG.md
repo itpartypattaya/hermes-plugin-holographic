@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.59.9 — 2026-12-25
+
+A new fact that names another value for the same person or thing is listed in `possible_conflicts` also when both values are entities.
+No new setting, no change of tables, and `screen.py` is the same.
+
+### Fixed
+- **«Nina works at Orin» after «Nina works at Vela» came back with no `possible_conflicts`** when the agent had given the workplace
+  in `entities` or the store knew it (found through #269, reported by magicbluesmoke). The check compares two facts without the
+  names of their entities, so the two looked like the same claim. Now, where that comparison finds nothing, a second one counts the
+  names that differ as words of the claim. It runs only when both texts name the shared entity first, and what it finds stands after
+  the conflicts found as before, inside the same limit of 3. The answer stays a hint: nothing is refused or changed.
+
+### Known limits
+- Two values that are both true are listed as well: «Vela hired Tom» and «Vela hired Nina». Of 26 pairs of our own where both facts
+  hold, 14 are listed now, 11 before.
+- The three pairs of #269 are still not listed: long facts with several claims in each share too few words.
+- A Korean name with a particle joined to it is not found in the text, and `contradict` compares as before.
+
+### Documentation
+- README in Russian and Chinese, short; the English one names every tool and action.
+
 ## 0.59.8 — 2026-12-25
 
 Two turns that start at the same moment no longer spoil each other's recall. No new setting, no change of tables, and `screen.py` is

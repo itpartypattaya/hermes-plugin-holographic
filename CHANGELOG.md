@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.59.6 — 2026-12-24
+
+The number of a ticket beside a password is no longer taken for the password. No new setting and no change of tables.
+hermes-dreaming's copy of `screen.py` has to be made again.
+
+### Fixed
+- **The number or the id of a request is a fact again** (Codex review of #272 and of hermes-dreaming#92): "The password was reset by
+  Vera, ticket number: INC0045321", "Vera reset my PIN, ticket number: 482190", "For password resets, the request ID is
+  AbC123xyz789", «Пароль сбросила Вера, ID заявки: …», «…, номер запроса: …» were refused, and hidden from recall when stored
+  before. Only where the text says that the password was reset or changed, with the label right before the number, and
+  nothing after it says that it is the password.
+- **A PIN that is a request's number is refused**: «Пин-код — номер заявки: 482190» was stored.
+
+### Known limits
+- An order's or a booking's number after a changed password, "I changed the door PIN, order number: 482190", is refused as before:
+  people take such a number for the password. So is a label the screen does not know ("the password reset is tracked as request
+  number …"). Put it in a fact of its own.
+- "The password was changed, the ticket number: …" is stored, also when the writer meant that the ticket's number is the new password.
+
 ## 0.59.5 — 2026-12-24
 
 The screen reads on after the place a password is kept in. No new setting and no change of tables. hermes-dreaming's copy of

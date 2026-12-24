@@ -274,7 +274,8 @@ _SECRET_ENV_NAMES = (
     # an application's own
     "SECRET_KEY", "DJANGO_SECRET_KEY", "FLASK_SECRET_KEY", "JWT_SECRET", "JWT_SECRET_KEY", "SESSION_SECRET",
     "NEXTAUTH_SECRET", "AUTH_SECRET", "ENCRYPTION_KEY", "MASTER_KEY", "WEBHOOK_SECRET", "CLIENT_SECRET", "APP_SECRET",
-    "ADMIN_PASSWORD", "ROOT_PASSWORD", "API_KEY", "API_TOKEN", "ACCESS_TOKEN", "REFRESH_TOKEN", "AUTH_TOKEN",
+    "ADMIN_PASSWORD", "ROOT_PASSWORD", "ADMIN_PASSWORT", "ROOT_PASSWORT", "DB_PASSWORT", "WLAN_PASSWORT", "ADMIN_KENNWORT",
+    "ROOT_KENNWORT", "DB_KENNWORT", "ADMIN_WACHTWOORD", "ROOT_WACHTWOORD", "DB_WACHTWOORD", "WIFI_WACHTWOORD", "API_KEY", "API_TOKEN", "ACCESS_TOKEN", "REFRESH_TOKEN", "AUTH_TOKEN",
     "PRIVATE_KEY", "SSH_PRIVATE_KEY", "GPG_PASSPHRASE", "VAULT_TOKEN", "NGROK_AUTHTOKEN", "TAILSCALE_AUTHKEY",
 )
 # Any other name in capitals that is or ends like a secret: SECRET, …_KEY, …_TOKEN, …_SECRET, …_PASSWORD, …_CREDENTIALS,
@@ -910,10 +911,18 @@ _RE_PUT_AWAY = re.compile(r"stored|kept|saved|written|wrote|noted|printed|taped|
 _RE_KEEPS_THE = re.compile(r"(?<![^\W\d_])(?:keeps?|kept|stores?|stored|saves?|saved|writes?|wrote)[ \t]{1,3}"
                            r"(?:[^\W\d_]{1,24}(?:['’]s)?[ \t]{1,3}){0,4}\Z", re.IGNORECASE)
 _RE_SAYS_IT_NEXT = re.compile(
-    r"[:=：＝]|(?<!\w)it(?:\s+(?:is|was)|['’]s)(?!\w|\s+(?:in|on|at|under|near|behind|inside|by|for|not|also)(?!\w))"
+    r"[:=：＝]|(?<!\w)it(?:\s+(?:is|was)|['’]s)(?!\w|\s+(?:in|on|at|under|near|behind|inside|by|for|not|also)(?!\w)"
+    r"|\s+(?:(?:now|already|still|always|automatically|regularly)\s+)?(?:backed\s+up|synced|shared|encrypted|locked|protected|rotated|updated|changed|reviewed|checked"
+    r"|managed|stored|kept|saved|known|needed|required|used|safe|secure)(?=\s*(?:[.,;!)\n]|\Z|\s(?:daily|weekly|monthly|yearly|every|once|twice|by|with|to|in|on|at|there|and|automatically|regularly)(?!\w))))"
     r"|(?<!\S)(?=\S*\d)(?=\S*[^\W\d_])\S{4,}|\d{4,}|\d{2,}[ -]\d{2,}|\s[—–-]\s+[^\W\d_]+\s*\Z|(?<!\w)(?:login|username|user)(?!\w)", re.IGNORECASE)
-_RE_WHEN_OR_WHICH_ROOM = re.compile(r"(?<!\w)(?:(?:(?:since|in|until|from)\s+(?:19|20)\d\d|(?:room|shelf|flat|building)\s+\d{1,4})(?![\w-]|[.:]\d)|\d\d?:\d\d(?!\d)"
+_A_MONTH_NAME = (r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?"
+                 r"|dec(?:ember)?)\.?")
+_A_YEAR_TOO = r"(?:,?\s+(?:19|20)\d\d)?(?![\w-]|[.:]\d)"
+_RE_WHEN_OR_WHICH_ROOM = re.compile(r"(?<!\w)(?:" + _A_MONTH_NAME + r"\s+(?:[0-3]?\d(?:st|nd|rd|th)?" + _A_YEAR_TOO + r"|(?:19|20)\d\d(?![\w-]|[.:]\d))"
+                                    r"|[0-3]?\d(?:st|nd|rd|th)?\s+(?:of\s+)?" + _A_MONTH_NAME + _A_YEAR_TOO + r"|(?:(?:since|in|until|from)\s+(?:19|20)\d\d|(?:room|shelf|flat|building)\s+\d{1,4})(?![\w-]|[.:]\d)|\d\d?:\d\d(?!\d)"
                                     r"|\d{4}-\d\d-\d\d(?!\d)|\d\d\.\d\d\.\d{4}(?!\d))", re.IGNORECASE)
+# …and where it is copied to: "is stored with KeePassXC2 and synced to Synology2NAS"
+_RE_COPIED_TO = re.compile(r"(?<!\w)(?:synced|copied|backed\s+up|exported|mirrored)\s+(?:to|with|on)\s+(?:(?:the|my|our)\s+)?([A-Za-z\d]{4,40})(?!\w)", re.IGNORECASE)
 _RE_NOW = re.compile(r"был|теперь|это|was|is|now", re.IGNORECASE)
 # What is done to the password of an account: «Сбросить пароль пользователя Alex2024» names the account
 _RE_DONE_TO = re.compile(r"(?:сброс|смен|поменя|забыл|восстанов|reset|change|forgot|update|rotate)\w*[ \t]{1,3}(?:the[ \t]{1,3})?\Z",
@@ -964,7 +973,9 @@ def _put_on_or_with(text: str, start: int, words: list, end: int) -> bool:
     with nothing after it that may be the secret?"""
     if not (any(_RE_PUT_AWAY.fullmatch(w) for w in words) or _RE_KEEPS_THE.search(text, max(0, start - 120), start)):
         return False
-    return not _RE_SAYS_IT_NEXT.search(_RE_WHEN_OR_WHICH_ROOM.sub(" ", text[end:end + 240]))
+    rest = _RE_WHEN_OR_WHICH_ROOM.sub(" ", text[end:end + 240])
+    rest = _RE_COPIED_TO.sub(lambda m: " " if _RE_A_NAME.fullmatch(m.group(1)) else m.group(), rest)
+    return not _RE_SAYS_IT_NEXT.search(rest)
 
 
 def _said_what_it_became(m: re.Match) -> bool:
@@ -1058,8 +1069,8 @@ def _is_a_card(m: re.Match) -> bool:
 # - after any other words only one of both cases and digits that no name looks like.
 # A key or a token must be long as a service issues it: a model, "GPT4oMini", and a building, "Room2B", stand near those words.
 _RE_LATER_WORD = re.compile(
-    r"(?:(?<![^\W_])|(?=passw[oö]rt|kennwort|wachtwoord))(?P<word>(?P<password>парол(?:ь|я|ю|ем|и|ей|ям|ями|ях)|парольн\w{2} фраз\w{1,2}|кодов\w{2} слов\w{1,2}|password(?:s|en|er)?|pass(?:phrase|code|wort|wörter)s?|pwd"
-    r"|contrase[ñn]as?|senhas?|clave|chave|kennwort|wachtwoord(?:en)?|mots? de passe|has[łl](?:o|a|em)|(?:recovery|backup)[ -]codes?"
+    r"(?:(?<![^\W_])|(?=passw[oö]rt|kennw[oö]rt|wachtwoord))(?P<word>(?P<password>парол(?:ь|я|ю|ем|и|ей|ям|ями|ях)|парольн\w{2} фраз\w{1,2}|кодов\w{2} слов\w{1,2}|password(?:s|en|er)?|pass(?:phrase|code|w[oö]rt(?:er|es?)?)s?|pwd"
+    r"|contrase[ñn]as?|senhas?|clave|chave|kennw[oö]rt(?:er|es?)?|wachtwoord(?:en)?|mots? de passe|has[łl](?:o|a|em)|(?:recovery|backup)[ -]codes?"
     r"|код\w{0,2} (?:восстановления|доступа)|резервн\w{2,3} код\w{0,2})"
     r"|(?P<pin>пин(?:[\s-]?код\w{0,2})?|(?-i:PINs?)(?:[\s-]?codes?)?|pincode|код\w{0,2} от)"
     r"|(?P<key>токен\w{0,3}|tokens?|jetons?|(?:secret[\s_-]{1,3})?access[\s_-]{1,3}keys?|api[\s_-]{1,3}(?:keys?|schlüssel)|cl[ée]s? api|secret[\s_-]{1,3}keys?|secrets?"
@@ -1070,8 +1081,8 @@ _LATER_STARTS = ("парол", "pass", "pwd", "contrase", "senha", "clave", "cha
                  "密钥", "密鑰")
 _LATER_SPAN = 240  # how far the value is looked for
 # A word with a digit in it, its parts joined by dots, hyphens or slashes. No \w around it: a Chinese character is one, «是kotik2019»
-_TYPED_SIGN, _A_LETTER = r"[A-Za-zА-Яа-яЁё0-9!#$%^&*+=~?_@]", r"0-9A-Za-z_À-ɏЀ-ӿ"
-_RE_LATER_VALUE = re.compile(r"(?<![" + _A_LETTER + r"@./\\+=&?#%-])(?=[A-Za-zА-Яа-яЁё!#$%^&*+=~?_@./-]{0,64}\d)" + _TYPED_SIGN + r"{1,256}"
+_TYPED_SIGN, _A_LETTER = r"[A-Za-zÀ-ÖØ-öø-ɏА-Яа-яЁё0-9!#$%^&*+=~?_@]", r"0-9A-Za-z_À-ɏЀ-ӿ"
+_RE_LATER_VALUE = re.compile(r"(?<![" + _A_LETTER + r"@./\\+=&?#%-])(?=[A-Za-zÀ-ÖØ-öø-ɏА-Яа-яЁё!#$%^&*+=~?_@./-]{0,64}\d)" + _TYPED_SIGN + r"{1,256}"
                              r"(?:[./-]" + _TYPED_SIGN + r"{1,64}){0,7}(?![" + _A_LETTER + r"\\@-]|[./][" + _A_LETTER + r"])")
 # Joined so, or in Cyrillic, it is a password only where it is given (_given_with_care)
 _RE_JOINED = re.compile(r".*[./А-Яа-яЁё-]")
@@ -1088,11 +1099,11 @@ _RE_GIVES_IT = re.compile(
     r"(?:(?<!\w)(?:(?:it|that|this|which)(?:\s+(?:is|was|reads)|['’]s)|they\s+are|namely|i\.e\.|(?:the\s+)?(?:code|value)\s+is|(?:should|must)\s+be"
     r"|(?:changed|set|reset|rotated|updated|switched)\s+(?:by\s+\w{1,24}\s+)?to|он|они|она|оно|который|а\s+именно|то\s+есть|значение|вводи(?:те)?"
     r"|(?:поменя|смени|обнови|измени|замени)\w{1,3}\s+(?:\w{1,24}\s+){0,2}на"
-    r"|c['’]est|(?:il|elle)\s+est|(?:es|er|sie|und)\s+(?:ist|lautet)|het\s+is|y\s+es)"
+    r"|c['’]est|(?:il|elle)\s+est|(?:es|er|sie|und)\s+(?:ist|lautet|sind|lauten)|het\s+is|ze\s+zijn|y\s+es)"
     r"|[,;.:(—–\n]\s*(?:es|è|é|ist|est|is|to|это|там|теперь|нов(?:ый|ая|ое)|сейчас|now|new|still)|[是为為])"
     r"(?:\s+(?:now|currently|still|just|simply|теперь|сейчас|просто|это|такой|ahora|jetzt|maintenant))?\s*[:=—–-]?\s*[\"'«“„`(\[]{0,3}\Z", re.IGNORECASE)
 # …or a word that does so when the value is no name: "use kotik2019", «набери kotik2019»; "use Keenetic4G" is about a router
-_RE_MAY_GIVE_IT = re.compile(r"(?<!\w)(?:use|type|enter|reads|(?:new|current)\s+one(?:\s+is)?|and\s+is|says|набери|введи|стал|поставил[аи]?|написано|цифры)\s*[:—–-]?\s*[\"'«“„`]{0,3}\Z",
+_RE_MAY_GIVE_IT = re.compile(r"(?<!\w)(?:use|type|enter|reads|(?:new|current)\s+one(?:\s+is)?|(?:and|en)\s+is|says|набери|введи|стал|поставил[аи]?|написано|цифры)\s*[:—–-]?\s*[\"'«“„`]{0,3}\Z",
                              re.IGNORECASE)
 # What the next sentence may begin with before it gives a value of any shape: "Vera said it is KittyCat2019", "Here: KittyCat2019"
 _RE_LEADS_TO_IT = re.compile(r"(?<!\w)(?:said|says|think|told|remember|говорит|сказал[аи]?|думаю|кажется|here|ps|note|вот|держи|запомни|запиши)(?!\w)", re.IGNORECASE)
@@ -1113,6 +1124,7 @@ _RE_ANOTHER_ID = re.compile(r"(?:commit|коммит|sheet|таблиц|document
 # telephone extension, a number whatever stands before it, "the safe is in room (1204)", «Вера, кв. 1204» (_of_something_else)
 _RE_LABEL = re.compile(r"(?:ticket|тикет|заявк|order|заказ|invoice|сч[её]т|model|модел|version|верси|serial|серийн|contract|договор|пропуск|network|индекс|логин|login|username)\w{0,3}"
                        r"|сеть|ssid|ref|id|user|namespace|неймспейс", re.IGNORECASE)
+_RE_A_NUMBER_OF = re.compile(r"(?:ticket|тикет|заявк|order|заказ|invoice|сч[её]т|contract|договор)\w{0,3}", re.IGNORECASE)
 _RE_A_DOOR = re.compile(r"(?<!\w)(?:room|кабинет\w{0,2}|комнат\w{0,2}|квартир\w{0,2}|flat|shelf|полк\w{0,2}|ячейк\w{0,2}|(?:lock|wait|retry) time"
                         r"|(?:apt|ext|no|tel|кв|оф|каб|доб|стр|тел)\.)\s*[:(]?\s*\Z", re.IGNORECASE)
 _RE_AN_ID_IS = re.compile(r"(?<!\w)(?:id|namespace|неймспейс|запис[ьи])(?:\s+[^\W\d_]{1,24})?(?:\s+is|\s*[:=—–])?\s*\Z", re.IGNORECASE)
@@ -1139,10 +1151,16 @@ _RE_A_RESET = re.compile(r"\s+(?:(?:reset|change|recovery|rotation|update)\s+|(?
 _RE_NOTHING_BUT_A_DASH = re.compile(r"\s*[:=—–-]\s*(?:(?:это|the|a|its)\s+)?", re.IGNORECASE)
 # …and nothing right after it says that it is the password, "ticket number: Zx9abcd77 is the new password", or what to do with
 # it, "… works for everyone", «… им и входить»; «номер заявки: 482190, она во входящих» is about the ticket
-_RE_IS_THE_SECRET = re.compile(r"\W{0,6}(?:(?:(?:which|that|it|this|is|and|also|now|the|a|my|our|your|his|her|new|это|он|она|и|есть|теперь|наш|новый|новая)\W{1,3}){0,6}"
-                               r"(?:password|passcode|pwd|pin|code|key|token|login|парол\w{1,2}|пин|код|ключ|токен)(?:[\s-]код)?"
-                               r"|(?:\w{1,24}\s+){0,2}(?:works?|enter|use|type|подход\w{1,3}|вводи\w{0,3}|введ\w{1,3}|входит[еь]|входи|войти|использ\w{1,5}))(?!\w)",
-                               re.IGNORECASE)
+_A_SECRET_WORD = r"(?:password|passcode|pwd|pin|code|key|token|login|парол\w{1,2}|пин|код|ключ|токен)(?:[\s-]код\w{0,2})?(?!\w)"
+_RE_IS_THE_SECRET = re.compile(
+    r"\W{0,6}(?:"
+    # it says so: "is the new password for the wifi", «это новый пароль», "which is also my PIN"
+    r"(?:(?:which|that|it|this|and|also|now|и|он|она)\W{1,3}){0,3}(?:is|это|есть)\W{1,3}(?:(?:also|now|the|a|my|our|your|his|her|new|и|есть|теперь|наш|новый|новая)\W{1,3}){0,4}" + _A_SECRET_WORD +
+    # or names it and stops, "also the PIN", «он же пароль»; not where the clause goes on, ". The new password is in Bitwarden"
+    r"|(?:(?:which|that|it|this|and|also|now|the|a|my|our|your|his|her|new|он|она|же|и|есть|теперь|наш|новый|новая)\W{1,3}){0,6}" + _A_SECRET_WORD +
+    r"(?:\s*(?:[.,;!?)\n]|\Z)|\s+(?:is|это|—)\s+(?:that|this|it|the\s+same|the\s+number)(?!\w))"
+    r"|(?:\w{1,24}\s+){0,2}(?:works?|enter|use|type|подход\w{1,3}|вводи\w{0,3}|введ\w{1,3}|входит[еь]|входи|войти|использ\w{1,5})(?!\w))",
+    re.IGNORECASE)
 _RE_OF_A_RESET = re.compile(r"\s+(?:reset|change|recovery|rotation|update)\s+(?:" + _A_REQUEST + r"\s+){1,2}(?:number|no|id)(?:\s+(?:is|was))?\s*", re.IGNORECASE)
 _RE_A_DEVICE = re.compile(r"nas|routers?|laptop|phone|camera|printer|(?:роутер|ноутбук|телефон|камер|принтер)\w{0,2}", re.IGNORECASE)
 _RE_THE_DEVICE_IS = re.compile(r"(?<!\w)(?:new|old|нов\w{2}|стар\w{2})\s+(?:" + _RE_A_DEVICE.pattern + r")\s*(?:\s(?:is|это)|[—–])\s*\Z", re.IGNORECASE)
@@ -1162,6 +1180,18 @@ def _sentence_end(text: str, start: int, stop: int) -> re.Match | None:
     return None
 
 
+def _unmarked(value: str) -> str:
+    """*value* with its Latin letters as they are without marks, «Büro2026» as "Buro2026": the shapes of a password, a name
+    and a key are told by plain letters."""
+    if value.isascii():
+        return value
+    bare = "".join(c if "\u0400" <= c <= "\u04ff" else unicodedata.normalize("NFD", c)[0] for c in value)
+    return bare.translate(_NO_MARKS)
+
+
+_NO_MARKS = str.maketrans("ßøØłŁđĐıæÆœŒ", "soOlLdDiaAoO")
+
+
 def _given_later(m: re.Match) -> bool:
     """Is the value of the secret _RE_LATER_WORD names given further on, in its sentence or in the next (see above)?"""
     text, start = m.string, m.end()
@@ -1177,7 +1207,7 @@ def _given_later(m: re.Match) -> bool:
     stop = ends.start() + 1 if ends else stop
     about = _RE_ABOUT_THEM.match(text, start) is not None
     while found is not None and found.start() < stop:
-        value, at = found.group().rstrip("!?"), found.start()
+        value, at = _unmarked(found.group().rstrip("!?")), found.start()
         lead = text[max(start, at - 60):at]
         if value and at > start and _a_secret_there(m, found, value, lead, sentence, about) and not _of_something_else(m, found, value, lead):
             return True
@@ -1216,6 +1246,10 @@ def _of_something_else(m: re.Match, found: re.Match, value: str, lead: str) -> b
         return False
     parts = re.split(r"[,;，]|[.!?(—–]\s|\n", said)
     clause = re.findall(r"\w+", parts[-1])
+    if clause and _RE_A_NUMBER_OF.fullmatch(clause[-1]) and _RE_NOTHING_BUT_A_DASH.fullmatch(
+            text, m.end(), max(m.end(), found.start() - len(lead) + len(said) - len(parts[-1].lstrip()))) \
+            and not _RE_RESET_THE.search(text, max(0, m.start() - 60), m.start()):
+        return False  # "The gate PIN — the order: 482190", «Пин-код — номер заказа: 482190»: that is what the secret is
     return bool(brought) and len(parts) > 1 and 0 < len(clause) <= 4 and bool(
         _RE_LABEL.fullmatch(clause[-1]) and clause[0].lower() not in ("in", "on", "for", "at", "в", "во", "на", "для", "по")
         or len(clause) == 2 and re.fullmatch(r"id|модел\w|model", clause[0], re.IGNORECASE))
@@ -1229,10 +1263,10 @@ def _tracks_a_request(m: re.Match, found: re.Match, value: str, lead: str) -> bo
         return None
     start, until = m.end(), found.start() - len(lead) + label.start()
     was_reset = _RE_RESET_THE.search(text, max(0, m.start() - 60), m.start())
+    if _RE_IS_THE_SECRET.match(text, found.end()):
+        return False
     if _RE_NOTHING_BUT_A_DASH.fullmatch(text, start, until):
         return None if was_reset else False  # «Я сменил пин-код — номер заявки: 482190» may be either
-    if _RE_IS_THE_SECRET.match(text, found.end()):
-        return None
     if _RE_A_RESET.match(text, start, until) or _RE_WAS_RESET.match(text, start, until) \
             or was_reset and _RE_THEN.match(text, start, until):
         return True

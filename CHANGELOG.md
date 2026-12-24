@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.59.10 — 2026-12-25
+
+The screen reads better what is said after the place a password is kept in and after a ticket's number (a review by Gemini 4 Neon). A
+request given up while the secure connection is being set up ends in time. No new setting and no change of tables. hermes-dreaming's
+copy of `screen.py` has to be made again.
+
+### Fixed
+- **A password after its place is refused in more forms.** «Die Kennwörter liegen im Tresor: Zx9abcd77» and the other German
+  plurals, a password with a letter that has a mark («…, es ist Büro2026», «c'est Éléphant2026»), «sie sind …», «en is …», «ze
+  zijn …» were stored, recalled and sent to the embeddings endpoint.
+- **`admin_passwort`, `db_kennwort`, `wifi_wachtwoord` and their like with a value are refused**, as `admin_password` is, also when
+  the value has no digit. 0.59.7 promised that for any value and refused only one with a digit.
+- **The number of a request that is the secret is refused when the sentence says so**, «Пароль сменили, номер заявки: Summer2026, это
+  новый пароль», "…, request ID: 482190, enter that at the prompt", and "The gate PIN — the order: 482190".
+- **An ordinary sentence after a ticket's number is a fact again**, "…, ticket number: INC0045321. The new password is in Bitwarden",
+  and so is one after "stored with KeePassXC2": "rotated on May 12, 2026", "it is backed up daily", "and synced to Synology2NAS".
+- **A request to the embeddings or rerank endpoint given up during the TLS handshake ends within a tenth of a second** (#279), not
+  when the server answers or the socket times out. The caller never waited longer than its own limit, but the worker it left behind
+  did, and the next rerank could then be refused with "an earlier request is still running" and paused. The time limits and the check
+  of the server's certificate and name are as before.
+
+### Known limits
+- «Пароль простой, номер заявки: Summer2026» is stored: nothing says that the number is the password.
+- On Windows, a request that has passed the handshake and waits for a server that sends nothing still ends with the socket timeout.
+
 ## 0.59.9 — 2026-12-25
 
 A new fact that names another value for the same person or thing is listed in `possible_conflicts` also when both values are entities.

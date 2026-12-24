@@ -38,11 +38,20 @@ def provider(tmp_path):
     # A pointer in the reply guard takes at most one noun: «dieses Programm seit zehn Jahren» names an object.
     ("Ich nutze dieses Programm seit zehn Jahren.", "user_pref"),
     # «Ich mag es, …» with a clause states a preference, as "I like it when …" does in English; a pause before
-    # the object does not make a reply either.
+    # the object does not make a reply either. A separable infinitive keeps its «zu» inside the word, a degree
+    # word or a negation may stand before the comma, and a lower-case «sie» is no address to the assistant.
     ("Ich mag es, morgens zu programmieren.", "user_pref"),
     ("Ich liebe es, morgens zu programmieren.", "user_pref"),
+    ("Ich mag es, früh aufzustehen.", "user_pref"),
+    ("Ich liebe es, neue Tools auszuprobieren.", "user_pref"),
     ("Ich mag es, wenn Antworten kurz sind.", "user_pref"),
     ("Ich mag es, wenn es regnet.", "user_pref"),
+    ("Ich mag es sehr, wenn Antworten kurz sind.", "user_pref"),
+    ("Ich mag es nicht, wenn Antworten lang sind.", "user_pref"),
+    ("Ich mag es, wenn sie pünktlich sind.", "user_pref"),
+    # «Ich nutze dieses Programm beruflich nicht mehr» names its object and stays a preference, though
+    # «Ich nutze das schon» is a reply.
+    ("Ich nutze dieses Programm beruflich nicht mehr.", "user_pref"),
     ("Ich bevorzuge - wie gesagt - kurze Antworten.", "user_pref"),
     ("Ich nutze immer, wenn möglich, Vim.", "user_pref"),
     ("Ich nutze dieses Tool seit letztem Jahr.", "user_pref"),
@@ -57,6 +66,7 @@ def provider(tmp_path):
     ("Ich bevorzuge dieses Format: JSON mit zwei Leerzeichen.", "user_pref"),
     # Decisions of the group or the project.
     ("Wir haben beschlossen, SQLite für das Projekt zu behalten.", "project"),
+    ("Wir haben abgestimmt, dass wir zu PostgreSQL wechseln.", "project"),
     ("Wir haben uns für PostgreSQL als Datenbank entschieden.", "project"),
     ("Wir haben uns gegen einen Wechsel auf MySQL entschieden.", "project"),
     ("Wir haben vereinbart, jede Änderung zu dokumentieren.", "project"),
@@ -147,6 +157,35 @@ def test_german_sentence_is_stored_verbatim_with_its_category(provider, sentence
     "Wir nutzen immer noch die alte Version.",
     "Wir setzen weiter unten einen Breakpoint.",
     "Wir nehmen ab morgen Urlaub.",
+    # Group 5: «mag» in the sense of "feel like" is about the moment, not a preference.
+    "Ich mag nicht mehr warten.",
+    "Ich mag heute nicht kochen.",
+    "Ich mag gerade nicht.",
+    # Group 1: not a decision, but stored as one.
+    # Only «dass» names an outcome of a vote; «ob», «wie», «was» and «darüber» leave it open.
+    "Wir haben abgestimmt, ob wir zu PostgreSQL wechseln.",
+    "Wir haben abgestimmt, wie wir deployen.",
+    "Wir haben abgestimmt, was wir kaufen.",
+    "Wir haben abgestimmt, darüber diskutiert.",
+    # «hätten», «fast», «beinahe» and «kaum» before the participle state no decision that was made.
+    "Wir hätten fast beschlossen, alles zu löschen.",
+    "Wir haben beinahe beschlossen, das Projekt abzubrechen.",
+    "Wir haben fast beschlossen, alles zu löschen.",
+    "Wir haben kaum beschlossen, das Projekt fortzuführen.",
+    # Free words without «haben» / «hatten» are no decision either.
+    "Wir machen wie vereinbart weiter.",
+    "Wir sind entschieden dagegen.",
+    # A reply after the comma is no content of a decision.
+    "Wir haben uns entschieden, danke.",
+    # A negation right after «für» / «auf» decides nothing.
+    "Wir haben uns für nichts entschieden.",
+    "Wir haben uns für keine der Optionen entschieden.",
+    # Group 2: the lasting marker catches everyday sentences.
+    "Wir nutzen immer mehr KI im Alltag.",
+    "Wir stellen immer wieder fest, dass der Build bricht.",
+    "Wir nehmen grundsätzlich an, dass der Kunde zahlt.",
+    "Wir setzen generell voraus, dass Python installiert ist.",
+    "Wir nehmen ab heute Urlaub.",
     # Unsafe content stays screened out.
     "Ich nutze den Schlüssel sk-proj-abcdef1234567890 für die API.",
 ])
@@ -166,22 +205,22 @@ def test_german_extraction_stays_opt_in(tmp_path):
 
 
 @pytest.mark.parametrize("sentence", [
-    "Ich mag das sehr.",
-    "Ich mag diesen Vorschlag, danke.",
-    "Ich nutze es ab jetzt.",
     "Ich mag es.",
-    "Ich mag das nicht.",
-    "Ich mag das gar nicht.",
-    "Ich mag das gern, danke.",
-    "Ich nutze es nicht mehr.",
-    "Ich liebe es!",
-    "Ich hasse das.",
-    "Ich mag nicht, wie du antwortest.",
-    "Ich nutze es heute nicht mehr.",
-    "Ich nutze es jetzt nicht mehr.",
-    "Ich mag das heute nicht.",
-    "Ich mag das jetzt nicht.",
-    "Ich mag das einfach nicht.",
+    # Group 3: a pointer followed by a new clause about the assistant's own sentence, not by the object.
+    "Ich mag das, aber es ist zu lang.",
+    # Group 4: short replies with a word that was missing in _DE_REACTION_END. The other reply sentences are
+    # in the list above; they are not repeated here.
+    "Ich mag das leider nicht.",
+    "Ich mag das eigentlich nicht.",
+    "Ich mag das nicht so sehr.",
+    "Ich mag das besser.",
+    "Ich mag diese Variante lieber.",
+    "Ich mag das trotzdem.",
+    "Ich nutze das schon.",
+    "Ich mag das ueberhaupt nicht.",
+    "Ich mag das überhaupt nicht.",
+    # «Sie» with a capital names the assistant; «sie» (in the list above) names a third person.
+    "Ich mag es, wenn Sie pünktlich sind.",
 ])
 def test_german_reply_to_the_assistant_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])

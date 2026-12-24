@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.59.8 — 2026-12-25
+
+Two turns that start at the same moment no longer spoil each other's recall. No new setting, no change of tables, and `screen.py` is
+the same.
+
+### Fixed
+- **Recall before a turn no longer fails when two turns run at once in one process** (#274, reported by balfabb87), as when several
+  cron jobs start in the same minute. The turn went on without facts: "recall before a turn failed (IndexError)". A Snowball stemmer
+  keeps the word it works on on itself, and the plugin has one per language for the whole process, so two threads wrote over each
+  other's word. Now one word is stemmed at a time.
+- **A wrong stem from the same race**, which gave no error and stayed in memory until it was pushed out or the process restarted: a
+  question could miss a fact it should have found. Stems are not stored, so nothing has to be rebuilt; a restart with this version is
+  enough.
+
 ## 0.59.7 — 2026-12-25
 
 A password in one German or Dutch word with what it is for is refused like the bare word. No new setting and no change of tables.

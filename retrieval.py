@@ -1432,6 +1432,18 @@ class FactRetriever:
             return 0.0
         return overlap
 
+    @staticmethod
+    def _named_claim(claim: tuple[tuple, bool], places: dict, shared: set, others: set) -> tuple[tuple, bool] | None:
+        """*claim* (a text's, without its linked names) with each entity of *others* the text mentions (*places*:
+        entity_mentions) as one word: not its words, so a long name, a common part ("Marlow Dental") or a negation in it
+        does not count. None when the text does not mention a *shared* entity first: "Nina works at Vela" is about Nina,
+        not about Vela."""
+        said = others & places.keys()
+        subject = min((places[e] for e in shared if e in places), default=None)
+        if subject is None or any(places[e] <= subject for e in said):
+            return None
+        return claim[0] + tuple(frozenset({f"entity {e}"}) for e in sorted(said)), claim[1]
+
     def write_check(self, fact_id: int, limit: int = 3) -> dict:
         """Facts that look like a near-duplicate of fact *fact_id* or a possible conflict with it (advisory: the
         agent decides; nothing is changed). Candidates: facts sharing an entity, plus the keyword neighbours."""
@@ -1456,7 +1468,8 @@ class FactRetriever:
             links.setdefault(r["fact_id"], set()).add(r["entity_id"])
         own_words = {w for e in own_entities for w in words(entity_names.get(e, ""))}
         own_keys, own_claim = content_keys(content), self._claim(content, own_words)
-        similar, conflicts = [], []
+        own_places = self.store.entity_mentions(content) if own_entities else {}
+        similar, conflicts, by_name = [], [], []
         for other in self.store.read("SELECT fact_id, content FROM facts WHERE fact_id IN ({})".format(
                 ",".join("?" * len(candidate_ids))), sorted(candidate_ids)):
             other_entities = links.get(other["fact_id"], set())
@@ -1470,8 +1483,16 @@ class FactRetriever:
                 conflicts.append(entry)  # before duplicates: "budget is 500" / "budget is 600" is an update
             elif overlap >= 0.7 and own_claim[1] == other_claim[1]:
                 similar.append(entry)
+            elif shared:
+                # A linked name only one of them has may be the claim: without it "Nina works at Vela" and "Nina works at
+                # Orin" are the same (#269).
+                differ = own_entities ^ other_entities
+                own_named = self._named_claim(own_claim, own_places, shared, differ)
+                other_named = self._named_claim(other_claim, self.store.entity_mentions(other["content"]), shared, differ)
+                if own_named and other_named and self._conflicting(own_named, other_named) >= 0.3:
+                    by_name.append(entry)
         by_overlap = lambda xs: sorted(xs, key=lambda e: e["word_overlap"], reverse=True)[:limit]  # noqa: E731
-        return {"similar": by_overlap(similar), "possible_conflicts": by_overlap(conflicts),
+        return {"similar": by_overlap(similar), "possible_conflicts": (by_overlap(conflicts) + by_overlap(by_name))[:limit],
                 "past_versions": self._past_versions(fact_id, content, own_keys, limit)}
 
     @staticmethod

@@ -35,9 +35,22 @@ def provider(tmp_path):
     ("Am liebsten arbeite ich mit Ansible.", "user_pref"),
     ("In der Regel verwende ich Debian statt Ubuntu.", "user_pref"),
     ("Ich arbeite immer mit tmux.", "user_pref"),
-    # A preference named by its favourite or preferred tool.
+    # A pointer in the reply guard takes at most one noun: «dieses Programm seit zehn Jahren» names an object.
+    ("Ich nutze dieses Programm seit zehn Jahren.", "user_pref"),
+    # «Ich mag es, …» with a clause states a preference, as "I like it when …" does in English; a pause before
+    # the object does not make a reply either.
+    ("Ich mag es, morgens zu programmieren.", "user_pref"),
+    ("Ich liebe es, morgens zu programmieren.", "user_pref"),
+    ("Ich mag es, wenn Antworten kurz sind.", "user_pref"),
+    ("Ich bevorzuge - wie gesagt - kurze Antworten.", "user_pref"),
+    ("Ich nutze immer, wenn möglich, Vim.", "user_pref"),
+    # A preference named by its favourite or preferred tool, with a hyphen or without.
     ("Mein bevorzugtes Werkzeug ist Neovim.", "user_pref"),
     ("Meine Lieblingssprache ist Go.", "user_pref"),
+    ("Mein Lieblings-Editor ist Vim.", "user_pref"),
+    ("Mein Standard-Browser ist Firefox.", "user_pref"),
+    # Swiss and ASCII spellings of the marker words.
+    ("Standardmässig nutze ich Debian.", "user_pref"),
     # A colon names the object and goes on, as "I prefer this format: JSON" does in English.
     ("Ich bevorzuge dieses Format: JSON mit zwei Leerzeichen.", "user_pref"),
     # Decisions of the group or the project.
@@ -48,6 +61,15 @@ def provider(tmp_path):
     ("Wir entscheiden uns für Ansible als Konfigurationswerkzeug.", "project"),
     ("Wir nutzen künftig Proxmox Backup Server für alle Clients.", "project"),
     ("Wir setzen ab sofort auf OPNsense.", "project"),
+    # The marker before the prepositional part, the time word before the participle.
+    ("Wir bleiben weiterhin bei PostgreSQL.", "project"),
+    ("Wir stellen ab sofort auf PostgreSQL um.", "project"),
+    ("Wir haben uns auf PostgreSQL geeinigt.", "project"),
+    ("Wir haben gestern beschlossen, SQLite zu behalten.", "project"),
+    ("Wir haben uns fuer PostgreSQL entschieden.", "project"),
+    ("Wir nutzen kuenftig Proxmox Backup Server fuer alle Clients.", "project"),
+    # A decision with a later limit still decides something; only the negation of the decision is none.
+    ("Wir haben uns für PostgreSQL entschieden, aber noch nicht für das ORM.", "project"),
     ("Im Projekt nutzen wir Ceph für den Speicher.", "project"),
     ("Das Projekt nutzt MODX als CMS.", "project"),
     ("Die Regel im Projekt ist: keine Secrets im Repository.", "project"),
@@ -77,25 +99,40 @@ def test_german_sentence_is_stored_verbatim_with_its_category(provider, sentence
     # An instruction to the assistant behind the verb.
     "Ich bevorzuge, dass du das gleich prüfst.",
     "Ich mag, wie du die Ergebnisse erklärst.",
-    "Ich mag es, wenn die Antworten kurz sind.",
+    "Ich bevorzuge es, wenn du die Datei prüfst.",
     # The bare "Ich arbeite mit …" is no preference of its own.
     "Ich arbeite mit Marco an dem Projekt.",
     # Personal facts that name no preference.
     "Mein Name ist Marco Gabriel.",
     "Meine E-Mail-Adresse ist alt.",
-    # A reply to the assistant states nothing on its own.
+    # A reply to the assistant states nothing on its own, negation, "gern" and "liebe / hasse" included.
     "Ich mag das sehr.",
     "Ich mag diesen Vorschlag, danke.",
     "Ich nutze es ab jetzt.",
     "Ich mag das, das ist gut.",
+    "Ich mag das nicht.",
+    "Ich mag das gar nicht.",
+    "Ich mag das gern, danke.",
+    "Ich nutze es nicht mehr.",
+    "Ich liebe es!",
+    "Ich hasse das.",
+    "Ich mag nicht, wie du antwortest.",
+    "Ich mag dich nicht.",
     # A one-off decision of the person, as "j'ai décidé" in French and "I decided" in English.
     "Ich habe beschlossen, morgen früher anzufangen.",
     # A reply to the assistant's proposal, no decision anyone could recall later.
     "Wir haben uns dafür entschieden.",
     "Wir haben uns für das entschieden.",
     "Wir nutzen das Plugin nur kurz.",
-    # A transcript of the assistant's own words.
-    "Ich bevorzuge es, wenn du die Datei prüfst.",
+    # A sentence that decides nothing: the decision is negated or names no object, the vote has no outcome,
+    # and "immer noch", "weiter unten" and "ab morgen" do not make a decision lasting.
+    "Wir haben uns für PostgreSQL noch nicht entschieden.",
+    "Wir haben uns entschieden.",
+    "Wir haben uns geeinigt.",
+    "Wir haben abgestimmt, aber ohne Ergebnis.",
+    "Wir nutzen immer noch die alte Version.",
+    "Wir setzen weiter unten einen Breakpoint.",
+    "Wir nehmen ab morgen Urlaub.",
     # Unsafe content stays screened out.
     "Ich nutze den Schlüssel sk-proj-abcdef1234567890 für die API.",
 ])
@@ -119,6 +156,13 @@ def test_german_extraction_stays_opt_in(tmp_path):
     "Ich mag diesen Vorschlag, danke.",
     "Ich nutze es ab jetzt.",
     "Ich mag es.",
+    "Ich mag das nicht.",
+    "Ich mag das gar nicht.",
+    "Ich mag das gern, danke.",
+    "Ich nutze es nicht mehr.",
+    "Ich liebe es!",
+    "Ich hasse das.",
+    "Ich mag nicht, wie du antwortest.",
 ])
 def test_german_reply_to_the_assistant_is_not_stored(provider, sentence):
     provider.on_session_end([{"role": "user", "content": sentence}])

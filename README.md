@@ -6,6 +6,8 @@
 [![Tests](https://github.com/itpartypattaya/hermes-plugin-holographic/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/itpartypattaya/hermes-plugin-holographic/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/itpartypattaya/hermes-plugin-holographic)](https://github.com/itpartypattaya/hermes-plugin-holographic/releases/latest)
 
+**English** · [Русский](README.ru.md) · [中文](README.zh.md)
+
 Local memory provider for [Hermes Agent](https://github.com/NousResearch/hermes-agent): a SQLite fact store with
 FTS5 search, trust scoring, entity resolution and HRR (holographic reduced representation) retrieval. By default
 everything stays on your machine: no API key, no network, no model calls. [Search by
@@ -16,6 +18,24 @@ shipped inside Hermes core as `plugins/memory/holographic/`; Nous Research
 [handed it off](https://github.com/NousResearch/hermes-plugin-holographic/blob/main/HANDOFF.md) when the bundled
 copy was scheduled to leave core (announced for October 15, 2026). Same provider name, same config, same database:
 users who have `memory.provider: holographic` keep their facts. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+
+## What it does
+
+- **Recalls before a turn** up to five facts the message is about, as data and without repeating them; tells the agent
+  when a fact it was shown has changed since ([Tools](#tools)).
+- **Keeps the history of a fact**: change, end, correct, revert, merge, what held on a date; `forget` erases every version
+  ([History](#history-sources-and-forgetting-080)).
+- **Knows who stands behind a fact**: said, confirmed or inferred, with trust that moves with feedback
+  ([Origin](#who-stands-behind-a-fact-0150)).
+- **Links people and things** under all their names, and finds facts about several of them at once.
+- **Matches word forms in thirty languages** ([Languages](#languages)); synonyms come through
+  [keywords](#synonyms-and-other-roots-keywords).
+- **Refuses secrets and orders to the agent** when storing, recalling and sending, by pattern, best effort.
+- **Separate stores** per profile, person, chat or topic (`scope`).
+- **Optional, off by default**: [search by meaning](#search-by-meaning-optional-online),
+  [rescoring](#rescoring-by-a-cross-encoder-optional-online), [auto-extraction](#config) (`auto_extract`), a
+  [memory graph](docs/memory-graph.md), a [journal of task outcomes](docs/experience.md), a
+  [fact bridge](#fact-bridge-with-holographic-memory-0490) with your PC, and a [memory map](#memory-map-experimental).
 
 ## Task outcomes and memory explanations (0.20.0)
 
@@ -123,6 +143,7 @@ In `config.yaml` under `plugins.hermes-memory-store`:
 | `prefetch_clause_coverage` | `off` | **Experimental.** `on`: a message that asks two separate questions (Russian or English) gives each of them a second look at the facts the coverage gate left out, so the answer to the shorter question is not lost. Only for a fact that holds two words of its question and names the person that question is about. Not in the setup wizard; a value it does not recognise reads as off. See [Two questions in one message](#two-questions-in-one-message-experimental) |
 | `graph_expansion` | `off` | `on`: search adds facts one co-occurrence edge out of the entities the message names, as discoveries in the tail of the result list. Off by default until it is measured on a real store; not in the setup wizard, and a value it does not recognise reads as off. See [docs/memory-graph.md](docs/memory-graph.md) |
 | `prefetch_repeat_turns` | `6` | A fact recalled before a turn is not injected again for this many turns of the session |
+| `prefetch_presence_gate` | `false` | **Experimental.** `true`: a fact this session already injected is held back for as long as the model still sees it, even past `prefetch_repeat_turns`, and a compaction does not bring it in again while its line is still in the context. `false`: the repeat window alone. See [docs/presence-gate.md](docs/presence-gate.md) |
 | `prefetch_max_tokens` | `0` | Approximate tokens the block recalled before a turn may take, header and every line included (0.21.0). The budget never shortens a line: a fact whose line does not fit is left out whole; the rest keep their order. `prefetch_line_chars` applies with or without a budget; `stats` counts what was left out. `0` = off: up to five facts as before. See [docs/context-budget.md](docs/context-budget.md) |
 | `prefetch_line_chars` | `600` | How many characters of a fact its line in that block shows. A longer fact is cut there and ends in "…": the model does not see the rest until it calls `fact_store search`, which returns the whole text, so an answer at the end of a long fact can be lost while a shorter, similar fact shows its own. `0` = never cut. Was a fixed 300 before 0.56.0; set `300` to have that back, for example with a small `prefetch_max_tokens`, where a line that no longer fits is left out whole |
 | `prefetch_max_hints` | `0` | Maximum number of wiki pointers (`[WIKI HINT]` page stubs) per recall block. Use `0` to disable the cap. Wiki pointers follow the same ranking rules as other facts. A pointer over the cap frees a slot for the next eligible fact. All five slots fill only when enough eligible facts are available. A capped pointer can return on a later matching turn because the repeat window only tracks facts that were shown. A fact is a pointer when its own text starts the pointer line and that line names a page the plugin links (`entities.is_wiki_pointer`: a URL, a single-segment path and a page whose names are all structural, such as `index/index.md`, are neither linked nor counted; neither is a path in backticks — code is blanked out, as the linker blanks it), so a fact that quotes the marker, or shows it as code, is a claim — and only its **first** line is read: a pointer that opens a fact's second line is linked as a wiki page but is not capped. A fraction, a negative or a boolean is refused as a config problem. The cap runs before `prefetch_max_tokens` |
@@ -169,7 +190,10 @@ risk: [docs/two-topics.md](docs/two-topics.md).
 | Tool | Description |
 |------|-------------|
 | `fact_store` | add, search, probe, related, reason, contradict, change, end, correct, revert, merge, forget, history, update, remove, list, stats, export, review, entities, alias, rename, delete_entity, split, rebuild_entities, enrich |
+| `fact_store` action `help` | With `compact_tools: true` only: the full description of `fact_store` with all its actions and fields |
 | `fact_feedback` | Rate a fact helpful or unhelpful (moves its trust score and counts the vote: `helpful_count`, `unhelpful_count` since 0.37.0), or record that the person confirmed it (0.15.0); `expect` as on `change` (0.43.0) |
+| `fact_experience` | Only with `experience: on`: `recent`, `explain`, `outcome` — what was recalled for a task and how the task went ([docs/experience.md](docs/experience.md)) |
+| `fact_bridge` | Only while a bridge pair sends from Hermes (`send_from`), and only for the owner in the DM: `show`, `exclude`, `resolve`, `undo` ([Fact bridge](#fact-bridge-with-holographic-memory-0490)) |
 
 - **search**: keyword candidates in any word form (`Маши` finds `Маша`, `deploys` finds `deploy`, `kucingnya` finds
   `kucing`; see [Languages](#languages)), reranked by word overlap and HRR similarity, weighted by trust.
@@ -376,7 +400,7 @@ A fact that stops being current is not overwritten. The agent says what happened
   and hosts count without digits too: "/var/log", "data/train", "C:\Users\…", "build.example.org" (0.34.1). Not
   refused: a retelling, a keep that says more, the same digit in another script, words without digits ("wi-fi"), a
   number only in a copy's keywords. Not seen: numbers written as words or Han numerals (三点; "seven" against "7" is a
-  refusal), "5pm" against "17:00", "25,000" against "25000" (a refusal), hosts without a dot or a digit ("hr-ovh"); a
+  refusal), "5pm" against "17:00", "25,000" against "25000" (a refusal), hosts without a dot or a digit ("backup-box"); a
   unit with a slash ("km/h") reads as a path and a negation said by a word of another meaning ("vegetarian" / "does
   not eat meat") counts as a difference — both refusals, `accept_loss` is the way through.
   There is no unmerge; `forget` of
@@ -438,7 +462,7 @@ fact with what people actually said in their chats, proposes the few worth writi
 whether old entries still hold, and gives facts without keywords their keywords. With 0.8.0 the two work as one: a
 human's "no longer true", "that was wrong" or "forget it" to a dream question becomes `end`, `correct` or `forget`
 here, and after a `forget` the dream removes its own copies of the fact (cache, diary lines, its cron logs) by the
-tombstone's id. Use hermes-dreaming 2.4.0 or later with this release: cron jobs may write facts only from 0.8.0 on
+tombstone's id. Use hermes-dreaming 2.4.0 or later: cron jobs may write facts only from 0.8.0 on
 (`cron_writes`).
 
 ### Fact bridge with holographic-memory (0.49.0)
@@ -642,7 +666,7 @@ How to see it:
   [docs/memory-map.md](docs/memory-map.md#the-json-schema_version-1). Draw only what it gives — the privacy rules are
   applied by the exporter, so a renderer must not open the database itself — and escape every text (they are what
   people told the agent).
-- A ready-made standalone HTML file and a `fact_store` action that builds it are not in this release.
+- A ready-made standalone HTML file and a `fact_store` action that builds it do not exist yet.
 
 ## Languages
 
@@ -1387,7 +1411,7 @@ plugins:
 holds its key in `embedding_key_env`; until you do, search by meaning stays off, recall goes on by words, and the log and
 `fact_store stats` say what to set. A local server is asked without a key; if yours wants one, name its variable too, and
 it is sent there. An address with a user name or a password in it (`https://user:password@…`) is refused; a query
-(`?deployment=…`) is fine. Before this release the OpenAI key went to whatever address was set, and
+(`?deployment=…`) is fine. Before 0.58.0 the OpenAI key went to whatever address was set, and
 `hermes memory setup` wrote `embedding_key_env: OPENAI_API_KEY` on Enter: if your address is not OpenAI's and that line is
 in your `config.yaml`, the key still goes there, as named. Remove the line.
 
@@ -1845,7 +1869,7 @@ for commercial use. The plugin ships neither model.
   not emitted, and there is no extra switch for them.
 - The fact bridge (off until a pair is configured) sends a fact to the computer only after its owner approves that
   version in the DM, and receives facts into a file of its own that only the owner reads, in private chats; see [Fact
-  bridge](#fact-bridge-with-holographic-memory-0480) for who receives the text at each step.
+  bridge](#fact-bridge-with-holographic-memory-0490) for who receives the text at each step.
 - Each version keeps its source: platform, chat type, chat / thread / session id, the author of the turn (id and
   display name) and, from 0.15.0, its origin (said / confirmed / inferred). Chat names are not kept. Each confirmation
   keeps its time, session id and the person's id, no text. `forget` deletes the source and the confirmations with
@@ -1924,8 +1948,7 @@ HERMES_AGENT_REPO=~/.hermes/hermes-agent PYTHONPATH=~/.hermes/hermes-agent pytho
 ```
 
 CI runs the suite on Linux, macOS and Windows against hermes-agent `main`, `ruff check .` with the rules in
-`pyproject.toml`, and `hermes plugins validate`, the check the plugin catalog runs at admission. 0.11.0: 612 tests pass without the core (2 skipped; the auto-extraction tests
-need it), 600 with snowballstemmer 2.2.0 (14 skipped: no Polish stemmer).
+`pyproject.toml`, and `hermes plugins validate`, the check the plugin catalog runs at admission. A pull request that changes only `README.md`, `CHANGELOG.md`, `docs/` or `diagram/` does not run the tests.
 
 The `RECALL_MARGIN` gate runs on recorded rows, never on a live model: `tools/provenance_probe.py --modes off
 --recall-margin <v>` per margin writes `results/provenance_*_m<v>_<emb>.jsonl`, and

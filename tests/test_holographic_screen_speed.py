@@ -374,6 +374,7 @@ WORDS = (
     "clave secreta", "chave secreta", "código pin", "codigo de verificación", "código de acesso", "mot de passe",
     "mots de passe", "clé d'api", "clés API", "clé secrète", "code pin", "code d’accès", "chiave dell'api",
     "chiave segreta", "codice di verifica", "parola d'ordine", "Passwort", "passwörter", "Kennwort", "API-Schlüssel",
+    "Adminpasswort", "WLANPASSWORT", "Gästekennwörter", "wifiwachtwoord", "Passwortmanager",
     "Geheimschlüssel", "Zugangscode", "Bestätigungscode", "wachtwoord", "API-sleutel", "geheime sleutel",
     "verificatiecode", "toegangscode", "hasło", "hasła", "haśle", "klucz api", "klucz tajny", "kod pin",
     "kodu dostępu", "şifre", "şifresi", "sifre", "parolası", "parolanız", "api anahtarı", "gizli anahtar",
@@ -585,7 +586,9 @@ CHANGED_DECISIONS = (TESTS / "test_holographic_screen_gaps.py",
                      # a secret said in a sentence without a separator, a bank card (2026-12-23)
                      TESTS / "test_holographic_secret_phrases.py",
                      # a card's number beside the name of its brand (2026-12-23); its everyday facts are checked there
-                     TESTS / "test_screen_everyday_facts.py")
+                     TESTS / "test_screen_everyday_facts.py",
+                     # German and Dutch words for a password joined to what it is for (0.59.7)
+                     TESTS / "test_screen_joined_passwords.py")
 
 
 def _differences(texts, ref=REF):

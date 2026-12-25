@@ -450,46 +450,64 @@ _DE_ADVERB = (r'(?:immer|nie|niemals|meist|meistens|normalerweise|grundsätzlich
               r'standardmässig|standardmaessig|'
               r'üblicherweise|eigentlich|täglich|regelmäßig|häufig|überwiegend|in\s+der\s+Regel|'
               r'am\s+liebsten|lieber|eher)')
-# A word that says when, not what: it may stand between «mag» and «nicht» in «Ich mag heute nicht kochen.»
-_DE_NOW = r'(?:heute|jetzt|gerade|momentan|derzeit)'
+# A word that says when, not what: «Ich mag heute nicht kochen», «Ich mag jetzt gehen». Before a noun «gerade» is an
+# adjective: «Ich mag gerade Linien.»
+_DE_NOW = (r'(?:heute?|jetzt|(?-i:gerade?|grade?)(?!\s+(?-i:[A-ZÄÖÜ]))|morgen|aktuell|momentan|derzeit|im\s+Moment)')
+# A word that only weighs a negation: «Ich mag einfach nicht mehr warten», «Ich mag gar nicht mehr warten».
+_DE_WEIGHT = r'(?:einfach|gar|überhaupt|ueberhaupt|echt|wirklich|auch|eben|halt|so)'
 _DE_CLAUSE_OPENER = (r'(?:dass|ob|wenn|wie|was|wer|wen|wem|welch\w*|warum|wieso|weshalb|wo|wann|'
                      r'dich|dir|euch|ihnen)\b')
 # A pronoun or a demonstrative with at most one noun points at what the assistant just said: «Ich mag das»,
 # «Ich mag diesen Vorschlag». «Ich nutze das Tool» names its object and is stored, as «I use the tool» is in
 # English. A colon names the object («Ich bevorzuge dieses Format: JSON mit zwei Leerzeichen») and goes on, as in
 # French and English.
-_DE_POINTER = (r'(?:das|dies|es|das\s+da|so\s+was'
+_DE_POINTER = (r'(?:das|dies|es|das\s+da|so\s*(?:et)?was'
                r'|(?:dieser|diese|dieses|diesem|diesen|jener|jene|jenes|jenem|jenen)(?:\s+[^\W\d_]+)?)')
 # A pointer followed by a comma and a clause names the object of the preference («Ich mag es, morgens zu
 # programmieren», «Ich mag es, wenn Antworten kurz sind», «Ich mag es sehr, wenn …», «Ich mag es nicht, wenn …»),
 # as "I like it when …" does in English. A separable infinitive keeps its «zu» inside the word («…, früh
-# aufzustehen»), and «zu» + an adjective («…, aber es ist zu lang») is no infinitive. Only a clause that addresses
+# aufzustehen»; two letters at least before it, «zusammen» is none), and «zu» + an adjective («…, aber es ist zu
+# lang») is no infinitive. The infinitive follows «es» only: «Ich mag das, gut zu wissen» is a reply and a remark, as
+# «…, wie besprochen» and «…, wie es ist» are. Only a clause that addresses
 # the assistant («…, wenn du …», «…, wenn Sie …») stays a reply, as «Ich bevorzuge, dass du …» is one: «sie» is
 # no address, «Sie» is, so the capital is read case-sensitively.
 _DE_AFTER_POINTER = (r'(?:sehr|wirklich|total|echt|ganz|besonders|definitiv|gar\s+nicht|überhaupt\s+nicht|'
-                     r'ueberhaupt\s+nicht|so\s+sehr|nicht)')
+                     r'ueberhaupt\s+nicht|so|nicht|auch|(?:viel\s+)?lieber|am\s+liebsten|eher|gern|gerne|einfach|'
+                     r'irgendwie|schon|mehr)')
 _DE_CLAUSE_NO_REPLY = (r'(?!\s*(?:(?:' + _DE_AFTER_POINTER + r')\s*)*,\s*'
-                       r'(?:(?:wenn|dass|ob|wie)\s+(?!du\b|dir\b|dich\b|ihr\b|euch\b|ihnen\b|(?-i:Sie)\b)'
-                       r'|[^,;:.!?\n]*?(?:\bzu\s+[a-zäöüß]\w*(?:en|ern|eln)\b'
-                       r'|[a-zäöüß]*zu[a-zäöüß]+(?:en|ern|eln)\b)))')
+                       r'(?!wie\s+(?:es\s+(?:jetzt\s+)?ist|(?:(?:schon|bereits)\s+)?\w+)\s*(?:[,;.!?…]|$))'
+                       r'(?:wenn|dass|ob|wie)\s+(?!du\b|dir\b|dich\b|ihr\b|euch\b|ihnen\b|(?-i:Sie)\b))'
+                       r'(?!(?<=\bes)\s*(?:(?:' + _DE_AFTER_POINTER + r')\s*)*,[^,;:.!?\n]*?\b'
+                       # both parts of the word are bounded: unbounded they take cubic time on a run of letters
+                       r'(?:zu\s+(?:[a-zäöüß]\w*(?:en|ern|eln)|sein|tun)'
+                       r'|[a-zäöüß]{2,16}zu(?:[a-zäöüß]{1,24}(?:en|ern|eln)|sein|tun))\b)')
+# No word of the list may also be read as two others of it: with «so sehr» next to «so» and «sehr» a run of them
+# takes exponential time.
 _DE_REACTION_END = (r'(?:\s+(?:auch|sehr|wirklich|total|echt|ganz|besonders|definitiv|auf\s+jeden\s+Fall|'
                     r'ab\s+(?:jetzt|sofort)|weiterhin|heute|jetzt|derzeit|momentan|noch|einfach|halt|eben|ja|doch|'
-                    r'gern|gerne|leider|eigentlich|besser|lieber|trotzdem|schon|so\s+sehr|'
-                    r'(?:gar|überhaupt|ueberhaupt)\s+nicht|nicht(?:\s+mehr)?)\b)*\s*'
+                    r'gern|gerne|leider|eigentlich|besser|lieber|am\s+liebsten|eher|trotzdem|schon|bereits|irgendwie|'
+                    r'hier|so|viel(?=\s+(?:besser|lieber|eher)\b)|'
+                    r'(?:(?:gar|überhaupt|ueberhaupt)\s+)?nicht(?:\s+mehr)?|nimmer)\b)*\s*'
                     r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$)')
 _DE_PREFERENCES = (
     # Preferences. «Ich nutze / verwende / benutze» without an adverb is included, as «I use» is; adverbs may
     # stand between verb and object («Ich nutze eigentlich immer …»). A pause before the object does not make a
     # reply: the reply guard needs a pointer (_DE_POINTER), «Ich bevorzuge - wie gesagt - kurze Antworten» and
     # «Ich nutze immer, wenn möglich, Vim» are preferences. «Ich mag nicht (mehr) warten», «Ich mag heute nicht
-    # kochen» and «Ich mag gerade nicht» are about the moment, not a preference. A lasting dislike is taken by
+    # kochen», «Ich mag heute keinen Kaffee» and «Ich mag jetzt gehen» are about the moment, not a preference; «Ich
+    # nutze jetzt Neovim» is a change that lasts. A lasting dislike is taken by
     # this pattern too: «Ich mag keinen Kaffee», «Ich nutze nie Windows», «Ich verwende kein …».
-    re.compile(r'^ich\s+(?:bevorzuge|präferiere|nutze|benutze|verwende|gebrauche|mag|liebe|hasse)\s+'
-               r'(?!(?:(?:' + _DE_ADVERB + r'|' + _DE_NOW + r')\s+)*(?:' + _DE_CLAUSE_OPENER + r'|nicht\b))\S',
+    re.compile(r'^ich\s+(?!mag\s+(?:(?:' + _DE_ADVERB + r'|' + _DE_WEIGHT + r')\s+)*'
+               r'(?:' + _DE_NOW + r'|nicht(?!\s+gerne?\b)|nimmer)\b)'
+               r'(?:bevorzuge|präferiere|nutze|benutze|verwende|gebrauche|mag|liebe|hasse)\s+'
+               r'(?!(?:(?:' + _DE_ADVERB + r'|' + _DE_NOW + r')\s+)*(?:' + _DE_CLAUSE_OPENER + r'|nicht\b(?!\s+gerne?\b)))\S',
                re.IGNORECASE),
-    # Adverb first, the verb second: «Normalerweise nutze ich …», «Am liebsten arbeite ich mit …».
+    # Adverb first, the verb second: «Normalerweise nutze ich …», «Am liebsten arbeite ich mit …». «Normalerweise
+    # nutze ich das.» is a reply, as «Ich nutze das.» is; «Am liebsten nutze ich diese Tastatur.» names its object.
     re.compile(r'^(?:' + _DE_ADVERB + r')\s+(?:nutze|benutze|verwende|bevorzuge|präferiere|arbeite)\s+ich\s+'
-               r'(?!(?:dass|ob|wenn|wie|was|wer|welch\w*|warum|wieso|wo|wann)\b)\S', re.IGNORECASE),
+               r'(?!(?:dass|ob|wenn|wie|was|wer|welch\w*|warum|wieso|wo|wann)\b)'
+               r'(?!(?:das|dies|es|so\s*(?:et)?was)(?!,\s*was\b)' + _DE_CLAUSE_NO_REPLY + _DE_REACTION_END + r')\S',
+               re.IGNORECASE),
     # «Ich arbeite immer / am liebsten mit …». A bare «Ich arbeite mit …» says nothing durable: «Ich arbeite
     # mit Marco an dem Projekt» is a fact of the day, not a preference.
     re.compile(r'^ich\s+arbeite\s+' + _DE_ADVERB + r'\s+mit\s+\S', re.IGNORECASE),
@@ -502,26 +520,29 @@ _DE_PREFERENCES = (
 _DE_DECISION_REPLY = (r'(?:danke|danke\s+schön|vielen\s+dank|bitte|gern|gerne|ok|okay|ja|nein|genau|stimmt|passt|'
                       r'klar|alles\s+klar|super|toll|prima|gut)')
 # A marker that makes a decision lasting: «künftig», «weiterhin», «dauerhaft», «standardmäßig», «grundsätzlich»,
-# «generell», «immer» (not «immer noch», «immer mehr», «immer wieder», «immer weniger») and «weiter» (not
+# «generell», «immer» (not «immer noch», «immer mehr», «immer wieder», «immer weniger», «immer öfter», «immer mal») and «weiter» (not
 # «weiter unten» …); «ab sofort / jetzt / heute» is added for the verbs that take it. «immer mehr KI im Alltag»
 # and «immer wieder feststellen» are a degree word and a repetition, not a lasting decision.
 _DE_LASTING = (r'(?:künftig|kuenftig|zukünftig|zukuenftig|weiterhin|'
                r'weiter(?!\s+(?:unten|oben|hinten|vorne|links|rechts|nach)\b)|dauerhaft|'
                r'(?:standardmäßig|standardmässig|standardmaessig)|grundsätzlich|generell|'
-               r'immer(?!\s+(?:noch|mehr|wieder|weniger)\b))')
+               r'immer(?!\s+(?:noch|mehr|wieder|weniger|mal|öfters?|oefters?|häufiger|haeufiger|seltener)\b))')
 _DE_LASTING_AB = r'(?:ab\s+(?:sofort|jetzt|heute)|' + _DE_LASTING + r')'
+# «fast», «beinahe» or «kaum» before a decision: it did not happen («fast schon», «fast alles»), unless the word weighs how
+# it was taken («fast einstimmig»).
+_DE_ALMOST = r'(?:fast|beinahe|kaum)\b(?!\s+(?:einstimmig|einhellig|geschlossen|sofort|gleich|direkt)\b)'
+_DE_DECIDED = r'(?:beschlossen|entschieden|vereinbart|festgelegt|festgehalten|geeinigt)'
 _DE_DECISIONS = (
     # Decisions of the group or the project: «Wir haben (uns) beschlossen / entschieden / vereinbart…»,
     # «Wir haben uns geeinigt». «haben» / «hatten» is required: «Wir machen wie vereinbart weiter» and «Wir sind
-    # entschieden dagegen» name no decision, and «hätten», «fast», «beinahe», «kaum» before the participle state an
-    # intention that did not happen. Something has to follow the participle: «Wir haben uns entschieden.» and
+    # entschieden dagegen» name no decision, nor do «hätten» and «fast» (_DE_ALMOST): an intention that did not happen.
+    # «Wir haben wie vereinbart geliefert» names none. Something has to follow the participle: «Wir haben uns entschieden.» and
     # «Wir haben uns geeinigt.» name no decision, and «Wir haben uns entschieden, danke.» only a reply. One word
     # may stand between «haben (uns)» and the participle («Wir haben gestern beschlossen, …»), never a negation.
     # «Ich habe beschlossen …» is the person's one-off and is not matched, as «j'ai décidé» is not in French.
     re.compile(r'^wir\s+(?:haben|hatten)\s+(?:uns\s+)?'
-               r'(?:(?!(?:nicht|nie|niemals|noch|kein\w*|nichts|hätten|haette|hätte|fast|beinahe|kaum|schon|'
-               r'bereits)\b)\w+\s+){0,2}'
-               r'(?:beschlossen|entschieden|vereinbart|festgelegt|festgehalten|geeinigt)\b'
+               r'(?:(?!(?:nicht|nie|niemals|noch|kein\w*|nichts|hätten|haette|hätte|schon|bereits)\b'
+               r'|' + _DE_ALMOST + r'|wie\s+' + _DE_DECIDED + r'\b)\w+\s+){0,2}' + _DE_DECIDED + r'\b'
                r'(?:\s*:\s*\S|\s*,\s*(?!' + _DE_DECISION_REPLY + r'\b)\S|\s+\S)',
                re.IGNORECASE),
     # «abgestimmt» names a decision only with its outcome: «Wir haben abgestimmt, dass …». Only «dass» names an
@@ -532,24 +553,34 @@ _DE_DECISIONS = (
     # uns gegen …». A bare «Wir haben uns dafür entschieden» names nothing (a reply to the assistant's
     # proposal, as «On a choisi ça» in French), and a negation between object and participle («… für
     # PostgreSQL noch nicht entschieden») or right after «für» / «auf» («… für nichts entschieden», «… für
-    # keine der Optionen entschieden») is no decision either.
+    # keine der Optionen entschieden», «Wir entscheiden uns für nichts») is no decision either, nor is one that almost
+    # happened («Wir haben uns fast für …», «… für PostgreSQL fast entschieden»; «in fast allen Projekten» is one).
     re.compile(r'^wir\s+(?:haben|hatten)\s+uns\s+'
-               r'(?:(?!(?:nicht|nie|niemals|noch|kein\w*|nichts)\b)\w+\s+){0,2}'
+               r'(?:(?!(?:nicht|nie|niemals|noch|kein\w*|nichts)\b'
+               r'|' + _DE_ALMOST + r')\w+\s+){0,2}'
                r'(?:für|fuer|gegen|auf)\s+'
                r'(?!(?:das|dies|es)\s+(?:entschieden|entscheiden|geeinigt)\b)'
                r'(?!(?:nichts|nicht|kein\w*|nie|niemals)\b)'
-               r'\S+(?:\s+(?!(?:nicht|noch|nie|niemals|kein\w*|nichts)\b)\S+){0,8}?'
+               r'\S+(?:\s+(?!(?:nicht|noch|nie|niemals|kein\w*|nichts)\b'
+               r'|(?:fast|beinahe|kaum)\s+(?:schon\s+)?(?:entschieden|entscheiden|geeinigt)\b)\S+){0,8}?'
                r'\s+(?:entschieden|entscheiden|geeinigt)\b',
                re.IGNORECASE),
-    re.compile(r'^wir\s+entscheiden\s+uns\s+(?:für|fuer|gegen)\s+(?!(?:das|dies|es)\b)\S', re.IGNORECASE),
+    re.compile(r'^wir\s+entscheiden\s+uns\s+(?:für|fuer|gegen)\s+'
+               r'(?!(?:(?:gar|überhaupt|ueberhaupt)\s+)?(?:das|dies|es|nichts|nicht|kein\w*|nie|niemals)\b)\S', re.IGNORECASE),
     # «Wir nutzen künftig …», «Wir setzen ab sofort auf …», «Wir bleiben weiterhin bei …», «Wir stellen ab sofort
     # auf … um»: only with a marker that makes it lasting (_DE_LASTING); a passing «Wir nutzen das Plugin kurz»
     # is no decision. «setzen» and «stellen» state a decision only with «auf»: «Wir setzen generell voraus, dass
     # …» and «Wir stellen immer wieder fest, dass …» are other, separable verbs. «nehmen» takes neither an «ab
-    # …» marker nor a separable verb: «Wir nehmen ab heute Urlaub», «Wir nehmen grundsätzlich an, dass …».
-    re.compile(r'^wir\s+(?:nutzen|benutzen|verwenden|behalten|bleiben)\s+' + _DE_LASTING_AB + r'\b', re.IGNORECASE),
+    # …» marker nor a separable verb: «Wir nehmen ab heute Urlaub», «Wir nehmen grundsätzlich an, dass …», «Wir
+    # nehmen weiter am Kurs teil» (up to the first «und» or mark; «… Pull Requests nur mit Tests an» is a rule).
+    # «bleiben» needs what the group stays with: «Wir bleiben weiter dran» and «… in Kontakt» name nothing.
+    re.compile(r'^wir\s+(?:nutzen|benutzen|verwenden|behalten)\s+' + _DE_LASTING_AB + r'\b', re.IGNORECASE),
+    re.compile(r'^wir\s+bleiben\s+' + _DE_LASTING_AB
+               + r'\s+(?:(?:\w+\s+){0,2}beim?\b|dabei\s*,|auf\s+(?!(?:dem\s+Laufenden|Kurs|Abstand)\b)\S)', re.IGNORECASE),
     re.compile(r'^wir\s+(?:setzen|stellen)\s+' + _DE_LASTING_AB + r'\s+auf\b', re.IGNORECASE),
-    re.compile(r'^wir\s+nehmen\s+' + _DE_LASTING + r'\b(?!\s+(?:an|auf|teil|wahr)\b)', re.IGNORECASE),
+    re.compile(r'^wir\s+nehmen\s+' + _DE_LASTING + r'\b(?!\s+(?:an|ab|auf|teil|wahr|Urlaub|Rücksicht|Ruecksicht)\b)'
+               r'(?!(?:(?!\s(?:und|oder)\s)[^,;:.!?])*\s(?-i:mit|teil|wahr|zu)\s*(?:[,;:.!?]|$|(?:und|oder)\b))',
+               re.IGNORECASE),
     # «Im Projekt nutzen wir …», «Das Projekt nutzt …», «Die Regel im Projekt ist …». A clause opener after the
     # verb is excluded as in the Spanish and French patterns.
     re.compile(r'^(?:im\s+projekt\s+(?:nutzen|verwenden|benutzen|nehmen|brauchen)\s+wir'

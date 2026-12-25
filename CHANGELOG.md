@@ -10,8 +10,9 @@
   `Das Projekt nutzt…`, `Die Regel im Projekt ist…`) are stored as `user_pref` and `project` at trust 0.4, as
   English, Russian, Ukrainian, Chinese, French, Spanish and Korean ones are. Questions, instructions behind the verb
   («Ich bevorzuge, dass du …»), one-off intents («Ich will / brauche / möchte»), a bare «Ich arbeite mit …» and replies
-  to the assistant («Ich mag das», «Ich nutze es») are skipped. No new setting, no change of defaults, stored data or
-  network; `screen.py` is unchanged.
+  to the assistant («Ich mag das», «Ich nutze es») are skipped, and so are a decision that almost happened («Wir haben
+  uns fast für … entschieden») and «mag» about the moment («Ich mag heute keinen Kaffee»). No new setting, no change of
+  defaults, stored data or network; `screen.py` is unchanged.
 
 ## 0.59.11 — 2026-12-25
 

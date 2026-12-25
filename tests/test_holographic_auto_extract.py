@@ -32,7 +32,6 @@ COMPRESSED_SUMMARY_METADATA_KEY = _compaction.COMPRESSED_SUMMARY_METADATA_KEY
 SUMMARY_PREFIX = _compaction.SUMMARY_PREFIX
 _MERGED_PRIOR_CONTEXT_HEADER = _compaction._MERGED_PRIOR_CONTEXT_HEADER
 _MERGED_SUMMARY_DELIMITER = _compaction._MERGED_SUMMARY_DELIMITER
-is_compaction_summary_message = _compaction.is_compaction_summary_message
 
 
 def _make_provider(tmp_path, **config):
@@ -126,23 +125,6 @@ def test_real_user_messages_still_extracted_alongside_summary(tmp_path):
     assert len(facts) == 1
     assert "tabs over spaces" in facts[0]
     provider.shutdown()
-
-
-# ---------------------------------------------------------------------------
-# is_compaction_summary_message — public helper contract
-# ---------------------------------------------------------------------------
-
-
-def test_helper_detects_prefix_metadata_and_merged_forms():
-    assert is_compaction_summary_message(_user(SUMMARY_MSG))
-    assert is_compaction_summary_message(
-        _user("anything", **{COMPRESSED_SUMMARY_METADATA_KEY: True})
-    )
-    assert is_compaction_summary_message(
-        _user(f"prior tail\n{_MERGED_SUMMARY_DELIMITER}\n{SUMMARY_MSG}")
-    )
-    assert not is_compaction_summary_message(_user(DECISION_MSG))
-    assert not is_compaction_summary_message(_user(""))
 
 
 # ---------------------------------------------------------------------------

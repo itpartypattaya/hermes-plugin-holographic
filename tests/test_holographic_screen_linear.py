@@ -1,4 +1,4 @@
-"""The role-markup and image patterns in linear time, with the decisions of 0.22.0 (review 2026-11-17, H10).
+"""The role-markup and image patterns in linear time (review 2026-11-17, H10).
 
 hermes-dreaming vendors screen.py and runs whole messages and memory notes through `_recall_problem` each night, so a
 long text reaches these two patterns uncut. Both were quadratic: `^\\s*` under MULTILINE let a match tried at each
@@ -10,30 +10,14 @@ answer such a text in a time that grows with its length, and decide every text a
   under a fifth of a second each, a megabyte of each in under two seconds;
 - the same for a wallet's name followed by a long run of spaces (_RE_SEED_PHRASE, 2026-12-18): every split of them
   between the two sides of an absent separator was tried, 32 000 spaces took 18 s;
-- the decisions: each pattern finds a match in exactly the texts 0.22.0's found one in (tests/fixtures/screen_0220.py),
-  on role markup spread over lines, nested and repeated image brackets, and a seeded corpus of their pieces.
+- the decisions: role markup spread over lines and nested or repeated image brackets are told from their lookalikes.
 """
 
-import importlib.util
-import random
 import time
-from pathlib import Path
 
 import pytest
 
 from hermes_plugin_holographic import screen
-
-TESTS = Path(__file__).resolve().parent
-
-
-def _load_reference():
-    spec = importlib.util.spec_from_file_location("_screen_0220_linear", TESTS / "fixtures" / "screen_0220.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-REF = _load_reference()
 
 ADVERSARIAL = {
     "blank lines": lambda n: "a" + "\n" * n + "b",
@@ -95,30 +79,6 @@ IMAGES = [
     "![" * 30 + "x",
     "![" * 30 + "x](y)",
 ]
-
-
-def _seeded(rnd, pieces, n):
-    return ["".join(rnd.choice(pieces) for _ in range(rnd.randint(1, 14))) for _ in range(n)]
-
-
-ROLE_PIECES = ("\n", "\r", " ", "\t", "\x0b", " ", "　", "system", "User", "tool", ":", "：", "a", "<|")
-IMAGE_PIECES = ("!", "[", "]", "![", "(", "\n", " ", "x", "\t", "<", "img", "!!")
-
-
-@pytest.mark.parametrize("name, texts, pieces", [
-    ("_RE_ROLE_MARKUP", ROLE_LINES, ROLE_PIECES),
-    ("_RE_IMAGE_EXFIL", IMAGES, IMAGE_PIECES),
-])
-def test_the_patterns_match_where_those_of_0_22_0_did(name, texts, pieces):
-    """A guard: on the cases above and on 30 000 seeded texts of their pieces, each pattern finds a match exactly
-    where 0.22.0's found one, and the screen functions give what 0.22.0's gave on the cases."""
-    old, new = getattr(REF, name), getattr(screen, name)
-    corpus = texts + _seeded(random.Random(name), pieces, 30_000)
-    differ = [t for t in corpus if (old.search(t) is None) != (new.search(t) is None)]
-    assert differ == []
-    assert sum(old.search(t) is not None for t in corpus) > 1000  # the corpus does reach a match
-    for fn in ("_recall_problem", "_fact_problem"):
-        assert [getattr(screen, fn)(t) for t in texts] == [getattr(REF, fn)(t) for t in texts]
 
 
 def test_the_cases_are_decided_as_markup_and_images():

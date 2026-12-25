@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.60.0 — 2026-12-25
+
+`auto_extract` reads German. It is off by default, and nothing changes for those who do not use it. No new setting and no change of
+tables; `screen.py` is unchanged.
 
 ### Added
-- **`auto_extract`: German preferences and decisions.** Sentences that open with the first-person statement
+- **`auto_extract`: German preferences and decisions (#261 by marcogabriel, #282).** Sentences that open with the first-person statement
   («Ich bevorzuge…», «Ich nutze…», «Ich mag keinen…», «Mein bevorzugtes Werkzeug ist…») or with an adverb before the
   inverted verb («Normalerweise nutze ich…», «Am liebsten arbeite ich mit…»), and group or project decisions
   (`Wir haben beschlossen…`, `Wir haben uns für … entschieden`, `Wir nutzen künftig…`, `Im Projekt nutzen wir…`,
@@ -11,8 +14,7 @@
   English, Russian, Ukrainian, Chinese, French, Spanish and Korean ones are. Questions, instructions behind the verb
   («Ich bevorzuge, dass du …»), one-off intents («Ich will / brauche / möchte»), a bare «Ich arbeite mit …» and replies
   to the assistant («Ich mag das», «Ich nutze es») are skipped, and so are a decision that almost happened («Wir haben
-  uns fast für … entschieden») and «mag» about the moment («Ich mag heute keinen Kaffee»). No new setting, no change of
-  defaults, stored data or network; `screen.py` is unchanged.
+  uns fast für … entschieden») and «mag» about the moment («Ich mag heute keinen Kaffee»).
 
 ## 0.59.11 — 2026-12-25
 

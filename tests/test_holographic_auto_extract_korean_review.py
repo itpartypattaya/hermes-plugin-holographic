@@ -237,16 +237,23 @@ def test_a_decomposed_sentence_is_read_and_stored_as_written(stored):
                                   "프로젝트 규칙은 안 ", "제가 좋아하는 것은 ", "해 ", "저는 어떤 ", "좋아", "첫 번째 ", "1"])
 def test_korean_patterns_read_a_long_line_in_linear_time(unit):
     """on_session_end reads 300 characters of a sentence, a direct call on a pasted line may read more. A run of spaces
-    is not among them: _auto_extract_facts reads it as one space before any pattern does (_RE_SPACE_RUN)."""
+    is not among them: _auto_extract_facts reads it as one space before any pattern does (_RE_SPACE_RUN).
+
+    16 times the text takes about 16 times the time, and 256 times if quadratic: the limit of 64 is four times away from
+    both. A busy machine only adds time, so a round it spoiled is measured again, for two seconds; slow patterns are slow in every round."""
     def spent(n):
         texts = [head + unit * (n // len(unit)) + end for end in ("좋", " 회의하기로 했어요") for head in ("저는 ", "우리는 ", "프로젝트 규칙은 ", "제 취향은 ")]
-        best = float("inf")
-        for _ in range(3):
-            start = time.perf_counter()
-            for text in texts:
-                for pattern in plugin._KO_EXTRACT:
-                    pattern.search(text)
-            best = min(best, time.perf_counter() - start)
-        return best
-    small, large = spent(300), spent(1_200)
-    assert large < 0.02 or large < small * 10  # 4 times the text: 16 times the time if quadratic
+        start = time.perf_counter()
+        for text in texts:
+            for pattern in plugin._KO_EXTRACT:
+                pattern.search(text)
+        return time.perf_counter() - start
+    small = large = float("inf")
+    rounds, started = 0, time.perf_counter()
+    while rounds < 3 or time.perf_counter() - started < 2:
+        rounds += 1
+        small = min(small, *(spent(300) for _ in range(5)))
+        large = min(large, spent(4_800))
+        if large < small * 64:
+            return
+    pytest.fail(f"300 characters: {small * 1000:.1f} ms, 4,800: {large * 1000:.1f} ms, {large / small:.0f} times the time")

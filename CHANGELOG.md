@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.60.1 — 2026-12-26
+
+Documentation and tests. The plugin works as 0.60.0 does; no setting, table or prompt changes, and `screen.py` is the same.
+
+### Changed
+- **README: `auto_extract` does not store orders to the assistant (#283, #285).** "Always answer in German.", a `Rule: …` and "Remember
+  that …" are not extracted in any language: a rule for every turn belongs in the built-in memory. The English, Russian and Chinese
+  READMEs say so.
+
+### Tests
+- The Korean speed test no longer fails on a busy machine (#286): it reads longer texts and measures a spoiled round again.
+- The frozen copy of the screen of 0.22.0 is gone, with the comparisons that had to be excused at nearly every change to the screen
+  (#287). The screen is compared with a full scan by its own patterns; which phrases are instructions and which shapes are secrets is
+  now said outright. A few tests that guarded nothing are gone too.
+
 ## 0.60.0 — 2026-12-25
 
 `auto_extract` reads German. It is off by default, and nothing changes for those who do not use it. No new setting and no change of

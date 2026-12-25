@@ -389,8 +389,7 @@ def test_delete_entity_refuses_a_name_of_two_entities_on_both_paths(p):
     bob = store.entity_ids("Bob Brown")[0]
     store._write("INSERT INTO entity_aliases (alias_key, entity_id, alias) VALUES (?, ?, ?)",
                  (store_module.entity_key("Alice Smith"), bob, "Alice Smith"))
-    if len(store.entity_ids("Alice Smith")) < 2:
-        pytest.skip("this store resolves the name to one entity")
+    assert len(store.entity_ids("Alice Smith")) == 2  # one name, two entities: what the rest is about
     for args in ({"entity": "Alice Smith"}, {"entities": ["Alice Smith"]}):
         out = _call(p, action="delete_entity", **args)
         assert "more than one entity" in out["error"] and "one at a time" not in out["error"]
@@ -404,8 +403,7 @@ def test_delete_entity_refuses_a_name_of_two_entities(store):
     bob = store.entity_ids("Bob Brown")[0]
     store._write("INSERT INTO entity_aliases (alias_key, entity_id, alias) VALUES (?, ?, ?)",
                  (store_module.entity_key("Alice Smith"), bob, "Alice Smith"))
-    if len(store.entity_ids("Alice Smith")) < 2:
-        pytest.skip("this store resolves the name to one entity")
+    assert len(store.entity_ids("Alice Smith")) == 2  # one name, two entities: what the rest is about
     with pytest.raises(ValueError, match="more than one entity"):
         store.delete_entities(["Alice Smith"])
     assert len(store.list_entities()) == 2

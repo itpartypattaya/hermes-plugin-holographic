@@ -1444,6 +1444,10 @@ class FactRetriever:
             return None
         return claim[0] + tuple(frozenset({f"entity {e}"}) for e in sorted(said)), claim[1]
 
+    def _both_claims(self, texts: tuple[str, str], linked: tuple[set, set], names: set) -> tuple:
+        """The claims of two texts without the words of each one's linked names, and of *names* (words) in either."""
+        return tuple(self._claim(text, words_ | names) for text, words_ in zip(texts, linked))
+
     def write_check(self, fact_id: int, limit: int = 3) -> dict:
         """Facts that look like a near-duplicate of fact *fact_id* or a possible conflict with it (advisory: the
         agent decides; nothing is changed). Candidates: facts sharing an entity, plus the keyword neighbours."""
@@ -1486,9 +1490,15 @@ class FactRetriever:
             elif shared:
                 # A linked name only one of them has may be the claim: without it "Nina works at Vela" and "Nina works at
                 # Orin" are the same (#269).
-                differ = own_entities ^ other_entities
-                own_named = self._named_claim(own_claim, own_places, shared, differ)
-                other_named = self._named_claim(other_claim, self.store.entity_mentions(other["content"]), shared, differ)
+                differ, places = own_entities ^ other_entities, self.store.entity_mentions(other["content"])
+                # One that both texts mention is no difference, whichever of them the agent linked it to, nor is a shorter
+                # name inside a shared one, "John" in "John Smith": it is left out of both, as a name linked to both is.
+                both = differ & own_places.keys() & places.keys()
+                said = {w for e in both for w in words(entity_names.get(e, ""))}
+                own, its = self._both_claims((content, other["content"]), (own_words, other_words), said) \
+                    if both else (own_claim, other_claim)
+                own_named = self._named_claim(own, own_places, shared, differ - both)
+                other_named = self._named_claim(its, places, shared, differ - both)
                 if own_named and other_named and self._conflicting(own_named, other_named) >= 0.3:
                     by_name.append(entry)
         by_overlap = lambda xs: sorted(xs, key=lambda e: e["word_overlap"], reverse=True)[:limit]  # noqa: E731

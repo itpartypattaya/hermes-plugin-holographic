@@ -11,7 +11,7 @@ import unicodedata
 
 from .entity_names import (_AKA_MAX, _AKA_WINDOW, _ENTITY_MAX_CHARS, _QUOTED_MAX_CHARS, _QUOTED_MAX_WORDS, _RE_AKA,
                            _RE_QUOTED, _RE_WORD, _aka_side, _capitalized_phrases, _cased_word_in, _clean_given,
-                           _entity_key_0160, _found_between_cuts, _inline_gap, _is_capitalized, _legacy_aliases,
+                           _entity_key_0160, _inline_gap, _is_capitalized, _legacy_aliases, _place_between_cuts,
                            _mention_stretches, _mixed, _name_shaped, _outside_plain_quotes, _straight_quoted, _uncased,
                            _valid_entity, _without_code, entity_key, fold)
 from .history import NotFound
@@ -850,12 +850,14 @@ class EntityMixin:
                 folded = analyze(text).text
                 cuts = zh_word_cuts(folded)
                 for entity_id, name in substring_names:
-                    if entity_id not in found and _found_between_cuts(folded, text_fold(name), cuts):
-                        found[entity_id] = folded.find(text_fold(name))
+                    at = _place_between_cuts(folded, text_fold(name), cuts)
+                    if at >= 0:  # the name may stand before an alias found above, or after it
+                        found[entity_id] = min(at, found.get(entity_id, at))
             else:
                 for entity_id, name in substring_names:
-                    if name in lowered_text:
-                        found[entity_id] = lowered_text.find(name)
+                    at = lowered_text.find(name)
+                    if at >= 0:
+                        found[entity_id] = min(at, found.get(entity_id, at))
         return found
 
     def _resolve_entity(self, name: str) -> int:

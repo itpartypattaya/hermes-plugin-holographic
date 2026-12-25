@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.59.11 — 2026-12-25
+
+The hint about possible conflicts (`possible_conflicts`) misses less and says less that is not so (a review by Gemini 4 Neon). It is
+advice to the agent: nothing stored changes by it. No new setting and no change of tables; `screen.py` is unchanged.
+
+### Fixed
+- **A name that both facts mention is no difference**, whichever of them it is linked to. "Nina sends Vela and Orin books" and "Nina
+  does not send Vela and Orin money" were a possible conflict when only one of them had Vela and Orin as entities.
+- **A shorter name known to the store no longer hides a conflict.** "John Smith works at Vela", then "John Smith works at Orin" got no
+  hint once there was a fact about a "John".
+- **A name counts where it or its alias first stands in Thai and Chinese text**, and in Chinese only where it is a word of its own, not
+  where the same characters stand inside another word. The hint could be missed.
+
 ## 0.59.10 — 2026-12-25
 
 The screen reads better what is said after the place a password is kept in and after a ticket's number (a review by Gemini 4 Neon). A

@@ -324,18 +324,18 @@ def _split_seams(stretch: str) -> str:
     return "".join(out) + stretch[last:]
 
 
-def _found_between_cuts(folded: str, name: str, cuts: frozenset) -> bool:
-    """Whether *name* occurs in *folded* Chinese text beginning and ending at word cuts (or beside a character that is
-    not Han, where a Han word ends anyway)."""
+def _place_between_cuts(folded: str, name: str, cuts: frozenset) -> int:
+    """Where *name* first occurs in *folded* Chinese text beginning and ending at word cuts (or beside a character that is
+    not Han, where a Han word ends anyway); -1 when it does not."""
     def cut(i: int) -> bool:
         return i in cuts or i == 0 or i == len(folded) or not (
             _RE_HAN.match(folded[i - 1]) and _RE_HAN.match(folded[i]))
     start = folded.find(name) if name else -1
     while start >= 0:
         if cut(start) and cut(start + len(name)):
-            return True
+            return start
         start = folded.find(name, start + 1)
-    return False
+    return -1
 
 
 def _uncased_block(c: str) -> str:

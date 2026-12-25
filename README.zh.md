@@ -133,7 +133,7 @@ plugins:
 |---|---|---|
 | `db_path` | `$HERMES_HOME/memory_store.db` | 数据库位置 |
 | `scope` | `profile` | 每个 profile 一个数据库；`user` 每人一个，`chat` 每个聊天一个，`thread` 每个话题一个 |
-| `auto_extract` | `false` | 自动保存表达偏好或决定的句子（英语、俄语、乌克兰语、中文、法语、西班牙语、韩语） |
+| `auto_extract` | `false` | 自动保存表达偏好或决定的句子（英语、俄语、乌克兰语、中文、法语、西班牙语、韩语、德语）。对助手的命令和行为规则（“始终用德语回答”、“规则：……”）在任何语言中都不会保存：这类规则应放在内置记忆中 |
 | `mirror_memory_writes` | `false` | 把内置记忆的条目也复制到这里 |
 | `cron_writes` | `true` | 允许定时任务通过明确调用写入事实 |
 | `absolute_dates` | `on` | 在“今天”“明天”后面补上日期：`明天 (2026-11-28)` |

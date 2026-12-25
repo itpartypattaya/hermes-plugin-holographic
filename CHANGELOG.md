@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **`auto_extract`: German preferences and decisions.** Sentences that open with the first-person statement
+  («Ich bevorzuge…», «Ich nutze…», «Ich mag keinen…», «Mein bevorzugtes Werkzeug ist…») or with an adverb before the
+  inverted verb («Normalerweise nutze ich…», «Am liebsten arbeite ich mit…»), and group or project decisions
+  (`Wir haben beschlossen…`, `Wir haben uns für … entschieden`, `Wir nutzen künftig…`, `Im Projekt nutzen wir…`,
+  `Das Projekt nutzt…`, `Die Regel im Projekt ist…`) are stored as `user_pref` and `project` at trust 0.4, as
+  English, Russian, Ukrainian, Chinese, French, Spanish and Korean ones are. Questions, instructions behind the verb
+  («Ich bevorzuge, dass du …»), one-off intents («Ich will / brauche / möchte»), a bare «Ich arbeite mit …» and replies
+  to the assistant («Ich mag das», «Ich nutze es») are skipped. No new setting, no change of defaults, stored data or
+  network; `screen.py` is unchanged.
+
 ## 0.59.11 — 2026-12-25
 
 The hint about possible conflicts (`possible_conflicts`) misses less and says less that is not so (a review by Gemini 4 Neon). It is

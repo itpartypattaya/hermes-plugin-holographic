@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.61.0 — 2026-12-26
+
+The memory map has a command of its own. Read-only; no new setting and no change of tables or prompts; `screen.py` is unchanged.
+
+### Added
+- **`hermes holographic map`: the memory map from Hermes's own command line.** With this plugin as the memory provider,
+  `hermes holographic map --json [--tz ZONE] [--max-facts N]` prints the document `memory_map.py --json` prints
+  (`schema_version` 1) and finds the store, the Hermes home and `config.yaml` by itself, so a dashboard needs no path to
+  the plugin. Exit 2 and one line on stderr when there is no store or `scope` is not `profile`. Read-only, as before
+  ([docs/memory-map.md](docs/memory-map.md#from-hermes)).
+
+### Fixed
+- `memory_map.py` no longer repeats a stored value in an error: a damaged record (a text where a number belongs) was quoted
+  by Python's own message. A store that cannot be read exits 1 and names the kind of the error only; a missing store or a
+  wrong option still exits 2, `--tz America` (a folder of the zone files, not a zone) included, which was a traceback.
+- An empty `db_path:` line in `config.yaml` means the default store with `scope: user`, `chat` and `thread` too; the
+  provider failed on it.
+
 ## 0.60.1 — 2026-12-26
 
 Documentation and tests. The plugin works as 0.60.0 does; no setting, table or prompt changes, and `screen.py` is the same.

@@ -14,6 +14,7 @@ migrated or created, no model and no network are used. What the provider itself 
 
     python -m <package>.memory_map --store PATH [--hermes-home DIR] [--tz ZONE] [--config YAML] [--json]
     python <plugin dir>/memory_map.py --store PATH ...     (no Hermes core needed)
+    hermes holographic map [--json] [--tz ZONE] [--max-facts N]     (cli.py: finds the store and the rest itself)
 
 ``export_map(store_path, hermes_home=None, tz=None, now=None)`` returns the same dict for a caller in Python."""
 
@@ -127,6 +128,11 @@ class _ReadOnlyStore(MemoryStore):
 
 # -- helpers --------------------------------------------------------------------------------------------------------
 
+class _BadArgument(ValueError):
+    """An argument the caller got wrong: its message quotes that argument only, so it may be printed. Any other
+    ValueError may quote a stored value ("could not convert string to float: '...'")."""
+
+
 def _zone(tz) -> tuple[tzinfo | None, str]:
     """(tzinfo, its name): none given = (None, ""), the machine's own zone, as the store takes it; "+07:00" / "-03:30" a
     fixed offset; else an IANA name (zoneinfo)."""
@@ -138,14 +144,16 @@ def _zone(tz) -> tuple[tzinfo | None, str]:
         return tz, str(getattr(tz, "key", None) or tz)
     text = str(tz).strip()
     m = re.fullmatch(r"([+-])(\d{2}):?(\d{2})", text)
-    if m:
-        delta = timedelta(hours=int(m.group(2)), minutes=int(m.group(3)))
-        return timezone(-delta if m.group(1) == "-" else delta), text
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     try:
+        if m:
+            delta = timedelta(hours=int(m.group(2)), minutes=int(m.group(3)))
+            return timezone(-delta if m.group(1) == "-" else delta), text
         return ZoneInfo(text), text
-    except ZoneInfoNotFoundError:  # a KeyError: the caller's ValueError did not catch it, a traceback (H17)
-        raise ValueError(f"unknown time zone {text!r}: give an IANA name such as Asia/Bangkok, or +HH:MM") from None
+    # an unknown name is a KeyError (H17: a traceback); an offset past a day or a path, a ValueError; a folder of the
+    # zone files ("America"), an OSError
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise _BadArgument(f"unknown time zone {text!r}: give an IANA name such as Asia/Bangkok, or +HH:MM") from None
 
 
 def _screen(text) -> str | None:
@@ -1036,7 +1044,7 @@ def export_map(store_path, *, hermes_home=None, tz=None, now: datetime | None = 
     _limit). Read-only; raises FileNotFoundError when there is no store file."""
     for name, value in (("max_facts", max_facts), ("max_entities", max_entities)):
         if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value < 1):
-            raise ValueError(f"{name} must be a positive whole number or None")
+            raise _BadArgument(f"{name} must be a positive whole number or None")
     zone, zone_name = _zone(tz)
     made = (now or datetime.now(timezone.utc))
     made = (made if made.tzinfo else made.replace(tzinfo=timezone.utc)).astimezone(zone)
@@ -1067,18 +1075,20 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     try:
         now = datetime.fromisoformat(args.now) if args.now else None
+    except ValueError as exc:
+        print(f"memory_map: {exc}", file=sys.stderr)
+        return 2
+    try:
         data = export_map(args.store, hermes_home=args.hermes_home, tz=args.tz, now=now, config=args.config,
                           max_facts=args.max_facts or None, max_entities=args.max_entities or None)
-    except FileNotFoundError as exc:
+        document = json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8")
+    except (FileNotFoundError, _BadArgument) as exc:
         print(f"memory_map: {exc}", file=sys.stderr)
         return 2
-    except sqlite3.DatabaseError as exc:  # the kind only: SQLite may quote a stored value in its message
+    except Exception as exc:  # noqa: BLE001 - the kind only: SQLite and Python may quote a stored value in a message
         print(f"memory_map: the store could not be read ({error_kind(exc)})", file=sys.stderr)
         return 1
-    except ValueError as exc:  # --now or --tz
-        print(f"memory_map: {exc}", file=sys.stderr)
-        return 2
-    sys.stdout.buffer.write(json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8") + b"\n")
+    sys.stdout.buffer.write(document + b"\n")
     sys.stdout.buffer.flush()
     return 0
 

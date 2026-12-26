@@ -59,7 +59,8 @@ hermes plugins install holographic --ref <标签对应的 40 位提交哈希> --
 | `hermes config set memory.provider holographic` | 启用这套记忆 |
 | `hermes memory setup` | 设置向导，询问主要参数 |
 | `hermes memory status` | 显示当前启用的记忆及其状态 |
-| `python <插件目录>/memory_map.py --store PATH --json` | 记忆地图：把数据库导出为 JSON 快照。其他参数：`--hermes-home`、`--tz`、`--now`、`--config`、`--max-facts`、`--max-entities` |
+| `hermes holographic map --json` | 记忆地图：把数据库导出为 JSON 快照，自动找到数据库。其他参数：`--tz`、`--max-facts` |
+| `python <插件目录>/memory_map.py --store PATH --json` | 同上，用于指定的任意数据库。其他参数：`--hermes-home`、`--tz`、`--now`、`--config`、`--max-facts`、`--max-entities` |
 | `python <插件目录>/bridge_endpoint.py endpoint --hermes-home <home> --db <store>` | 记忆互通的 Hermes 端；完整命令由 `holomem bridge setup` 给出 |
 | `python -m bridge_endpoint candidates --hermes-home <home>` | 查看有多少事实在等你决定是否发往电脑，不显示内容。需在插件目录下运行 |
 | `python tools/compare_embeddings.py --db PATH --questions FILE --candidate <名称> <url> <模型> <密钥变量名>` | 用数据库副本比较不同的语义搜索模型。加上 `--yes` 后，事实文本会发送给这些服务商。其他参数：`--env-file`、`--config`、`--set`、`--json`、`--no-words`、`--keep-vectors`、`--verbose` |
@@ -242,7 +243,15 @@ plugins:
 
 ## 记忆地图（实验性）
 
-`memory_map.py` 为数据库生成快照：有哪些事实、是谁说的、涉及哪些人和主题、有哪些矛盾、这一周有什么变化。数据库本身不会被改动。[hermes-dashboard](https://github.com/itpartypattaya/hermes-dashboard) 可以把它显示成现成的页面。快照包含个人数据，页面请用密码保护。详见 [docs/memory-map.md](docs/memory-map.md)。
+`hermes holographic map --json` 为数据库生成快照：有哪些事实、是谁说的、涉及哪些人和主题、有哪些矛盾、这一周有什么变化。数据库本身不会被改动。[hermes-dashboard](https://github.com/itpartypattaya/hermes-dashboard) 可以把它显示成现成的页面。快照包含个人数据，页面请用密码保护。
+
+```bash
+hermes holographic map --json                                 # 完整地图
+hermes holographic map --json --tz=+07:00 --max-facts 400     # 日期按此时区显示，最多 400 条事实
+hermes -p work holographic map --json > map.json              # 另一个 profile，保存到文件
+```
+
+启用这套记忆（`memory.provider: holographic`）后即可使用该命令，它会自动找到数据库和设置。退出码 0：地图已输出。2：没有可显示的地图，即数据库尚不存在，或 `scope` 不是 `profile`，每个人或每个聊天各有自己的数据库。1：数据库无法读取。原因写入 stderr，不包含任何事实文本。要查看某个人或某个聊天的数据库，请指定文件：`memory_map.py --store PATH`。详见 [docs/memory-map.md](docs/memory-map.md)。
 
 ## 夜间整理
 

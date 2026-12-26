@@ -20,6 +20,27 @@ agent. It is not a tool for the agent: no tool calls it, and the provider behave
 
 Nothing calls the export unless you do: there is no setting to turn on.
 
+### From Hermes
+
+```
+hermes holographic map [--json] [--tz ZONE] [--max-facts N]
+```
+
+The command is there when this plugin is the active memory provider (`memory.provider: holographic`); a caller that
+runs `hermes` needs no path to the plugin. It prints the document the script below prints, and finds by itself what
+the script is told: the store (`plugins.hermes-memory-store.db_path`, `$HERMES_HOME` included), the Hermes home
+(`HERMES_HOME`, or the profile of `hermes -p`) and its `config.yaml`. The names in the map are at most 300.
+
+- Exit 0: the map on stdout, UTF-8 on every system. Exit 2: there is no map to give, and one line on stderr says why
+  (no store yet; `scope` is not `profile`, so each person or chat has a store of its own; an unknown `--tz`). Exit 1:
+  the store could not be read; only the kind of the error is said, never a text from the store.
+- A zone west of UTC is written with `=`: `--tz=-05:00`. After a space, Python 3.12 and older take `-05:00` for an option.
+- With `plugins.isolation: host` Hermes offers no commands of memory providers; use the script. A version of the plugin
+  before this command, and a home where another memory provider is active, answer exit 2 as well (`'holographic' is not a
+  hermes command`).
+
+### The script
+
 ```
 python <plugin dir>/memory_map.py --store PATH [--hermes-home DIR] [--tz ZONE] [--now ISO] [--config YAML]
                                  [--max-facts N] [--max-entities N] [--json]
@@ -38,7 +59,7 @@ python -m <package>.memory_map --store PATH ...       # the same; needs Hermes c
 - `--max-facts` / `--max-entities`: the size limit, 1000 facts and 300 names by default; `0` lifts it (see
   [Size](#size)). A negative number is an error (exit 2).
 - `--now`: the moment of the snapshot (default: now). Prints JSON to stdout; exit 2 when there is no store file
-  (nothing is created), 1 when the store cannot be read (only the kind of the error is printed, never a stored value).
+  (nothing is created), 1 when the export fails (only the kind of the error is printed, never a stored value).
 
 From Python: `export_map(store_path, hermes_home=None, tz=None, now=None, config=None, max_facts=1000,
 max_entities=300) -> dict` — the same dict (`None` for no limit).
@@ -83,7 +104,8 @@ schedule (see its README).
 - **Read-only in fact.** The file is opened `mode=ro` with `PRAGMA query_only`; no migration, no model, no network.
   The provider's own read code (history, origins, entities, `review`, `contradict`) runs over that connection, so any
   write it attempted would fail instead of happening. The store file is byte-identical afterwards (same hash, same
-  modification time), on current and on older schemas, from the function and from the command line — tested.
+  modification time), on current and on older schemas, from the function and from the command line — tested. Beside a
+  store in WAL mode that nobody has open, SQLite itself leaves its `-wal` and `-shm` files, as any reader does.
 - **One store, one scope.** See above; and the night's files are checked piece by piece (next section), so a chat's
   map never receives the profile's long-term memory.
 - **Forgotten = number and date; corrected = no text; screened = no text.** As above, tested on every export path.

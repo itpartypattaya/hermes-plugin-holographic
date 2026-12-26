@@ -58,6 +58,7 @@ from .screen import (_EXTRACT_MAX_CHARS, _RE_QUESTION, _RE_SENTENCE, _extract_fl
                      _not_a_fact, _recall_problem, _role_prompt, _secret_in, _sendable)
 from .screen import (  # noqa: F401 - re-exported: they lived here, and tests import them from the package
     _RE_EXFILTRATION, _SECRET_ENV_NAMES, _has_credential)
+from .settings import _DEFAULT_DB_PATH, _UnreadConfig, _load_plugin_config, _store_path
 from hermes_cli.config import cfg_get
 
 try:  # core >= the recall indicator; older cores simply show none
@@ -66,10 +67,6 @@ except ImportError:  # pragma: no cover
     RecallStatus = None
 
 logger = logging.getLogger(__name__)
-
-# Expanded by initialize() against the profile that opens it. A concrete path is copied by a profile clone
-# and outlives a rename, so it keeps naming the old profile's DB.
-_DEFAULT_DB_PATH = "$HERMES_HOME/memory_store.db"
 
 # The categories a write takes, as the fact_store schema declares them (issue #123: any string was stored).
 CATEGORIES = ("user_pref", "project", "tool", "general")
@@ -1664,33 +1661,6 @@ def _expected(a: dict) -> dict | None:
     return seen or None
 
 
-class _UnreadConfig(dict):
-    """config.yaml could not be read and no copy of it says what this plugin's settings are: nothing tells whether
-    scope was user or chat, so memory stays off rather than putting everyone in one store (0.17.8)."""
-
-
-def _load_plugin_config() -> dict:
-    try:
-        from hermes_cli.config import load_config_readonly  # canonical: managed-scope overlay + ${VAR} expansion
-        config = load_config_readonly()
-    except Exception as exc:  # noqa: BLE001 - any failure of the core's reader turns memory off; the type only: a YAML error quotes the line it stopped at, which may hold a key
-        logger.warning("holographic: could not read plugins.hermes-memory-store from config.yaml (%s); memory is "
-                       "off until it reads", type(exc).__name__)
-        return _UnreadConfig()
-    section = cfg_get(config, "plugins", "hermes-memory-store", default=None)
-    # Core 0.22 raises nothing for a file it cannot read: it serves FailedConfigRead, its last good copy or, without
-    # one, its defaults, and says so in its own log
-    failed = getattr(config, "read_error", None)
-    if failed is not None:
-        if not isinstance(section, dict):  # the defaults: they say nothing of this plugin, scope included
-            logger.warning("holographic: could not read plugins.hermes-memory-store from config.yaml (%s); memory "
-                           "is off until it reads", type(failed).__name__)
-            return _UnreadConfig()
-        logger.warning("holographic: config.yaml could not be read (%s); using its last good copy of "
-                       "plugins.hermes-memory-store", type(failed).__name__)
-    return section or {}
-
-
 def _dumps(value) -> str:
     """Tool output as JSON with raw Unicode: the model reads the fact's own words, not \\uXXXX escapes (the default
     ensure_ascii=True transliterates every non-ASCII character of a stored fact in every result). A payload that
@@ -2636,10 +2606,7 @@ class HolographicMemoryProvider(MemoryProvider):
         return fields
 
     def _db_path(self, hermes_home: str) -> str:
-        db_path = self._config.get("db_path", _DEFAULT_DB_PATH)
-        if isinstance(db_path, str):  # expand $HERMES_HOME so paths resolve to the profile that opens it
-            db_path = db_path.replace("$HERMES_HOME", hermes_home).replace("${HERMES_HOME}", hermes_home)
-        return db_path
+        return _store_path(self._config, hermes_home)
 
     def backup_paths(self) -> list[str]:
         """The database when it lives outside HERMES_HOME (``hermes backup`` already covers the home)."""

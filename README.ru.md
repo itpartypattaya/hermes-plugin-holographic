@@ -75,7 +75,8 @@ hermes plugins install holographic --ref <полный хэш коммита н�
 | `hermes config set memory.provider holographic` | Включает эту память |
 | `hermes memory setup` | Мастер настройки: спрашивает основные параметры |
 | `hermes memory status` | Показывает, какая память включена и работает ли она |
-| `python <папка плагина>/memory_map.py --store PATH --json` | Карта памяти: снимок базы в JSON. Дополнительно: `--hermes-home`, `--tz`, `--now`, `--config`, `--max-facts`, `--max-entities` |
+| `hermes holographic map --json` | Карта памяти: снимок базы в JSON; базу находит сама. Дополнительно: `--tz`, `--max-facts` |
+| `python <папка плагина>/memory_map.py --store PATH --json` | То же для любой указанной базы. Дополнительно: `--hermes-home`, `--tz`, `--now`, `--config`, `--max-facts`, `--max-entities` |
 | `python <папка плагина>/bridge_endpoint.py endpoint --hermes-home <home> --db <store>` | Сторона Hermes в мосте с ПК; строку целиком печатает `holomem bridge setup` |
 | `python -m bridge_endpoint candidates --hermes-home <home>` | Показывает, сколько фактов ждут решения об отправке на ПК, без их текстов. Запускать из папки плагина |
 | `python tools/compare_embeddings.py --db PATH --questions FILE --candidate <имя> <url> <модель> <переменная с ключом>` | Сравнивает модели для поиска по смыслу на копии вашей базы. С `--yes` тексты фактов уходят этим провайдерам. Дополнительно: `--env-file`, `--config`, `--set`, `--json`, `--no-words`, `--keep-vectors`, `--verbose` |
@@ -278,9 +279,20 @@ Codex. Мост передаёт между ними только выбранн
 
 ## Карта памяти (эксперимент)
 
-`memory_map.py` делает снимок базы: факты и кто их сказал, люди и темы, противоречия, изменения за неделю. База при этом не
+`hermes holographic map --json` делает снимок базы: факты и кто их сказал, люди и темы, противоречия, изменения за неделю. База при этом не
 меняется. Готовую вкладку рисует [hermes-dashboard](https://github.com/itpartypattaya/hermes-dashboard). В снимке личные данные: держите
-страницу под паролем. Подробнее: [docs/memory-map.md](docs/memory-map.md).
+страницу под паролем.
+
+```bash
+hermes holographic map --json                                 # вся карта
+hermes holographic map --json --tz=+07:00 --max-facts 400     # даты в этом поясе, не больше 400 фактов
+hermes -p work holographic map --json > map.json              # другой профиль, в файл
+```
+
+Команда есть, когда эта память включена (`memory.provider: holographic`). Базу и настройки она находит сама. Код выхода 0:
+карта готова. 2: показывать нечего, базы ещё нет или `scope` не `profile` и у каждого человека или чата база своя. 1: базу не
+удалось прочитать. Причина выводится в stderr без текстов фактов. Для базы одного человека или чата укажите файл:
+`memory_map.py --store PATH`. Подробнее: [docs/memory-map.md](docs/memory-map.md).
 
 ## Ночной разбор
 

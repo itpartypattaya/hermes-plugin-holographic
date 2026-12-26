@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.61.0 — 2026-12-26
+
+The memory map has a command of its own. Read-only; no new setting and no change of tables or prompts; `screen.py` is unchanged.
 
 ### Added
 - **`hermes holographic map`: the memory map from Hermes's own command line.** With this plugin as the memory provider,

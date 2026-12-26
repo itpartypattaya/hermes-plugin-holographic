@@ -92,3 +92,14 @@ def test_save_config_stores_only_this_profiles_default_path_as_the_placeholder(r
 
     stored = yaml.safe_load((profile / "config.yaml").read_text(encoding="utf-8"))["plugins"]["hermes-memory-store"]
     assert stored == {"db_path": expected, "hrr_dim": "64"}
+
+
+def test_an_empty_db_path_line_keeps_each_persons_store_beside_the_default_one(root):
+    """`db_path:` with nothing after it is a YAML null: the default place. A scope of its own failed on it."""
+    provider = HolographicMemoryProvider(config={"db_path": None, "scope": "user", "hrr_dim": 64})
+    provider.initialize("s", hermes_home=str(root), platform="telegram", user_id="101")
+    try:
+        opened = provider._store.db_path
+    finally:
+        provider.shutdown()
+    assert opened.parent == root / "holographic-users"

@@ -649,7 +649,8 @@ revision:
 how much they are trusted, people and topics, contradictions and which side search leans on, the week's changes,
 forgotten facts as a number and a date, and what the nightly review asks about this store. The
 [hermes-dashboard](https://github.com/itpartypattaya/hermes-dashboard) "Memory map" tab draws it. Nothing calls it
-unless you do (`python <plugin dir>/memory_map.py --store PATH --json`); the provider is unchanged by it.
+unless you do (`hermes holographic map --json`, which finds the store by itself, or
+`python <plugin dir>/memory_map.py --store PATH --json` for any one store); the provider is unchanged by it.
 
 **Experimental**: the format and the rules may change. Its output is personal data — keep any page made from it
 behind a password. What it shows and hides, and its limits (a closed word list for "person", "search leans on" only
@@ -657,12 +658,25 @@ for a question that fits both facts equally, the night's files outside the datab
 until the next rebuild, at most 1000 facts and 300 names by default — `--max-facts` / `--max-entities`, `0` for no
 limit): [docs/memory-map.md](docs/memory-map.md).
 
+With this plugin as the active memory provider, one command gives the map of the profile's store:
+
+```bash
+hermes holographic map --json                                 # the whole map
+hermes holographic map --json --tz=+07:00 --max-facts 400     # dates in this zone, at most 400 facts
+hermes -p work holographic map --json > map.json              # another profile, into a file
+```
+
+It finds the store and the search settings by itself, opens the store read-only, and prints the facts' texts: treat the
+file as personal data. Exit code 0: the map is on stdout. 2: there is no map to give (no store yet, or `scope` is not
+`profile`, so each person or chat has a store of its own). 1: the store could not be read. The reason is on stderr, without
+the text of any fact. For the store of one person or chat, name the file: `memory_map.py --store PATH`.
+
 How to see it:
 
 - **In hermes-dashboard** (a page behind basic-auth, rebuilt by its cron): turn on its `views.memory_map` and point
   `memory_map.plugin_dir` / `memory_map.store` at this plugin and the store — step by step in the dashboard's README,
   "Memory map (experimental)".
-- **Your own page or tool**: run the exporter and draw the JSON; every key is described in
+- **Your own page or tool**: run the command and draw the JSON; every key is described in
   [docs/memory-map.md](docs/memory-map.md#the-json-schema_version-1). Draw only what it gives — the privacy rules are
   applied by the exporter, so a renderer must not open the database itself — and escape every text (they are what
   people told the agent).

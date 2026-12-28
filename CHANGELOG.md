@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.61.1 — 2026-12-28
+
+One fix in the screen for secrets. No new setting and no change of tables, prompts or of what the screen refuses.
 
 ### Fixed
 - **A long word in capitals after a login no longer holds the agent up.** The screen for secrets judges "Access to the server:

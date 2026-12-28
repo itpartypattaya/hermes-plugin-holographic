@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A long word in capitals after a login no longer holds the agent up.** The screen for secrets judges "Access to the server:
+  vera/…" by its second part, and the check for a thing's name in it ("Shop2025App") tried every way to divide a run of capitals
+  into words: half a second for 34 letters, twice as long for every letter and a half more. Such a run is now read in one way, and
+  the longest part the screen takes (64) is judged at once. What counts as a secret has not changed. In 0.59.2–0.61.0; found by
+  the review of the Hermes plugin catalog.
+
 ## 0.61.0 — 2026-12-26
 
 The memory map has a command of its own. Read-only; no new setting and no change of tables or prompts; `screen.py` is unchanged.

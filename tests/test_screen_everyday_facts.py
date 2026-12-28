@@ -98,6 +98,7 @@ MORE = [
     "Доступ к каналу Telegram: itparty/Chat2024Pattaya",
     "Логин в Notion: vera/Team2024Hub",
     "Доступ к проекту: acme/Shop2025App",
+    "Доступ к проекту: acme/CRMShop2Prod", "Доступ к проекту: acme/ShopCRM2025App",  # words in capitals in a thing's name
     # a way in, a plan, a right or a thing's name in the place of a login or a password (Codex and Fable reviews)
     "Доступ к сайту: example.technology/Status2024",
     "Доступ к серверу: vpn/WireGuard2024",
@@ -647,6 +648,22 @@ def test_the_longest_fact_is_checked_for_an_order_in_a_moment(text):
 _CAPITALS = set("""Альфа Андрей Аудит Бизнес Вера Веры Вот Вход Вы Госуслуги Директа Диска Доступ Доступы Заказ Зима Значок Кит Ключ Котик Лене Леона Лето
     Логин Марк Марка Менеджер Метрики Можешь Мои Мой Номер Нужно Олега Оплата Отправка Отправляй Отправь Пароль Пин Покажи Показать Поле Почта Почты Прошу
     Сбер Сбросить Синий Сменил Сменить Соня Список Тинькофф Токен Токены Ты Учётка Яндекс""".split())
+
+
+@pytest.mark.parametrize("before", ["Доступ к серверу: vera/", "Login: vera/", "Учётка в CRM Vera/"], ids=["access", "login", "account"])
+@pytest.mark.parametrize("end", ["1", "", "2025-"], ids=["number", "none", "year"])
+def test_a_long_word_in_capitals_after_a_login_is_judged_at_once(before, end):
+    """Whoever writes to the agent chooses these letters, so a message must not hold it up. The check for a thing's name
+    ("Shop2025App") tried every way to divide a run of capitals into words: 34 letters took half a second, 60 would take hours
+    (the catalog's review of 0.61.0). The length grows step by step, so that a relapse fails here and does not hang the suite."""
+    for length in range(16, 65, 2):  # 64: the longest value the pair takes
+        text = before + ("ABCD" * 16)[:length - len(end)] + end
+        best = float("inf")
+        for _ in range(3):  # the best of three: a busy machine is no relapse
+            start = time.perf_counter()
+            screen._secret_in(text)
+            best = min(best, time.perf_counter() - start)
+        assert best < 0.1, f"{length} letters: {best:.2f} s"
 
 
 def test_the_examples_in_the_screen_name_no_real_person():

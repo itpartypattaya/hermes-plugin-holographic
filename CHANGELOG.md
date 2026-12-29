@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **`auto_extract`: Indonesian preferences and decisions.** Sentences that open with the first-person statement
+  («Saya lebih suka…», «Aku biasanya…», «Saya tidak suka…», «Saya benci…», «Warna favorit saya biru.») and group or
+  project decisions («Kita sudah memutuskan…», «Kami sepakat…», «Kita pakai SQLite…», «Proyek ini menggunakan…»,
+  «Aturan proyek ini adalah…», «Mulai sekarang kita memakai…») are stored as `user_pref` and `project` at trust 0.4, as
+  English, Russian, Ukrainian, Chinese, French, Spanish, Korean and German ones are. Quotes («Dia bilang saya suka …»,
+  «Kata dia: kita pakai itu.»), conditions («Kalau saya suka kopi, saya beli.»), questions, one-off intents
+  («Saya ingin…», «Saya perlu…») and replies to the assistant («Saya suka itu.») are skipped. No new setting, no change
+  of defaults, stored data or network; `screen.py` is unchanged.
+
 ## 0.61.1 — 2026-12-28
 
 One fix in the screen for secrets. No new setting and no change of tables, prompts or of what the screen refuses.

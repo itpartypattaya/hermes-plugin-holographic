@@ -1092,6 +1092,48 @@ _UK_DECISIONS = (
     _UK_RULE,
 )
 _UK_EXTRACT = _UK_PREFERENCES + _UK_DECISIONS
+# Indonesian: the person is named before the verb ("saya lebih suka …", "aku biasanya …"), so the patterns anchor on
+# the pronoun and the verb that follows it, and a sentence opens with the first person: a quote ("Dia bilang saya
+# suka …"), a condition ("Kalau saya suka …") and another person's statement ("Dia suka …") stay out, and a question
+# is taken out by _RE_QUESTION. "saya suka itu/ini" replies to the assistant are taken out by the Indonesian branch
+# of _RE_REACTION. "kita/kami" for a decision, as "we decided" and "the project uses" are in English; "kita pakai
+# itu" (a bare pointer) is a reply and stays out.
+_ID_ADVERB = r'(?:lebih|paling|sangat|agak|kurang|juga|sebenarnya|sebetulnya|terlalu)'
+_ID_REACTION_END = (r'(?:\s+(?:banget|sekali|juga|sih|kok))*\s*'
+                    r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$)')
+# A short label before the pronoun («Catatan: aku biasanya …», «Ringkasan rapat: kita pakai PostgreSQL.») is not a
+# quote: a prefix that names a speaker («Dia bilang: saya suka …», «Kata dia: kita pakai itu.») is left out.
+_ID_LABEL = (r'(?:(?![^:\n]*(?:bilang|kata|ucap|ujar|tanya|menurut|tulis|pesan))[^:\n]{1,30}:\s+)?')
+_ID_PREFERENCES = (
+    re.compile(r'^' + _ID_LABEL + r'(?:saya|aku|gue)\s+(?:' + _ID_ADVERB + r'\s+)*'
+               r'(?:suka|menyukai)\s+\S', re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'(?:saya|aku|gue)\s+'
+               r'(?:tidak|tak|gak|nggak|enggak|ngga|ga)\s+(?:' + _ID_ADVERB + r'\s+)*'
+               r'(?:suka|menyukai)\s+\S', re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'(?:saya|aku|gue)\s+(?:benci|membenci)\s+\S', re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'(?:saya|aku|gue)\s+'
+               r'(?:biasanya|selalu|tidak\s+pernah|tak\s+pernah|jarang|sering|umumnya)\s+\S',
+               re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'(?:[^\W\d_]+\s+)?(?:favorit|kesukaan)\s+(?:saya|aku|gue)\s+'
+               r'(?:(?:adalah|ialah|yaitu|itu)\s+)?'
+               r'(?!sudah|telah|akan|sedang|masih|mau|ingin|bisa|tidak|tak|gak|nggak|enggak|pernah|suka)\S',
+               re.IGNORECASE),
+)
+_ID_DECISIONS = (
+    re.compile(r'^' + _ID_LABEL + r'(?:kita|kami)\s+(?:sudah\s+|telah\s+)?'
+               r'(?:memutuskan|menetapkan|menyepakati|memilih)\s+\S', re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'(?:kita|kami)\s+(?:sudah\s+|telah\s+)?'
+               r'(?:sepakat|bersepakat)\s+\S', re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'(?:kita|kami)\s+(?:pakai|memakai|menggunakan)\s+'
+               r'(?!(?:itu|ini|yang\s+ini|yang\s+itu|yang\s+mana)\b)\S', re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'proyek(?:\s+ini)?\s+(?:memakai|menggunakan|butuh|membutuhkan)\s+\S',
+               re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'aturan\s+proyek(?:\s+ini)?\s+(?:adalah|ialah|yaitu)\s+\S',
+               re.IGNORECASE),
+    re.compile(r'^' + _ID_LABEL + r'mulai\s+sekarang(?:\s+kita|\s+kami)?\s+'
+               r'(?:pakai|memakai|menggunakan|beralih\s+ke)\s+\S', re.IGNORECASE),
+)
+_ID_EXTRACT = _ID_PREFERENCES + _ID_DECISIONS
 # A message that opens by handing the assistant a text to translate, rewrite, fix or check, then a colon, carries that
 # text, not the person's own statements: «Переведи, пожалуйста: я обычно работаю утром.», «Переклади англійською:» and
 # the text on the lines after it; retelling, summing up and proofreading work on a text too («Перескажи: …»,
@@ -1271,7 +1313,8 @@ _EXTRACT_CATEGORIES = (
       re.compile(r'^(?:我|本人)(?:一律|向來|向来|總是|总是|從不|从不|不習慣|不习惯|不接受|不再)[^。；！？?\n]{2,40}'),
       *_ES_PREFERENCES,
       *_KO_PREFERENCES,
-      *_DE_PREFERENCES],
+      *_DE_PREFERENCES,
+      *_ID_PREFERENCES],
      "user_pref"),
     ([re.compile(r'\bwe\s+(?:decided|agreed|chose)\s+\S', re.IGNORECASE),
       re.compile(r'\bthe\s+project\s+(?:uses|needs|requires)\s+\S', re.IGNORECASE),
@@ -1292,7 +1335,8 @@ _EXTRACT_CATEGORIES = (
                  r'(?:命名規則|命名规则|命名規範|命名规范|規範|规范|慣例|惯例)(?:是|為|为|採用|采用)[^。；！？?\n]{2,40}'),
       *_ES_DECISIONS,
       *_KO_DECISIONS,
-      *_DE_DECISIONS],
+      *_DE_DECISIONS,
+      *_ID_DECISIONS],
      "project"),
 )
 # A reply to the assistant is not a preference (hermes-agent#22907): "I like that, sounds good", "ok, I love it", "I
@@ -1507,7 +1551,12 @@ _RE_REACTION = re.compile(
     r"|\bich\s+(?:mag|liebe|hasse|bevorzuge|präferiere|nutze|benutze|verwende|gebrauche)"
     r"(?:\s+" + _DE_ADVERB + r"\b)*\s*"
     r"(?:(?:" + _DE_POINTER + r")" + _DE_CLAUSE_NO_REPLY + r"|(?:gar\s+)?nicht\b(?=\s*[,;.!…)—–]))"
-    + _DE_REACTION_END,
+    + _DE_REACTION_END +
+    # Indonesian: "saya suka itu", "aku suka yang ini", "saya suka jawabanmu" point at the assistant's turn.
+    r"|\b(?:saya|aku|gue)\s+(?:" + _ID_ADVERB + r"\s+)*(?:suka|menyukai)\s+"
+    r"(?:itu|ini|begitu|gini|begini|(?:yang\s+)?(?:ini|itu)|(?:jawaban|penjelasan)(?:mu|nya)?|cara\s+(?:kamu|Anda|mu)"
+    r"|punyamu)(?:\s+[^\W\d_]+)?"
+    + _ID_REACTION_END,
     re.IGNORECASE)
 
 
@@ -1596,7 +1645,7 @@ def _reaction(sentence: str) -> bool:
     return not (any(p.search(rest) for patterns, _ in _EXTRACT_CATEGORIES for p in patterns)
                 or any(p.search(rest.lstrip())
                        for p in _FR_EXTRACT + _ES_EXTRACT + _RU_MNE_EXTRACT + _UK_MNE_EXTRACT + _KO_EXTRACT
-                       + _DE_EXTRACT + (_UK_RULE,)))
+                       + _DE_EXTRACT + _ID_EXTRACT + (_UK_RULE,)))
 
 
 def _person_today() -> date | None:

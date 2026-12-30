@@ -29,7 +29,8 @@ hermes holographic map [--json] [--tz ZONE] [--max-facts N]
 The command is there when this plugin is the active memory provider (`memory.provider: holographic`); a caller that
 runs `hermes` needs no path to the plugin. It prints the document the script below prints, and finds by itself what
 the script is told: the store (`plugins.hermes-memory-store.db_path`, `$HERMES_HOME` included), the Hermes home
-(`HERMES_HOME`, or the profile of `hermes -p`) and its `config.yaml`. The names in the map are at most 300.
+(`HERMES_HOME`, or the profile of `hermes -p`) and the settings search ranks by, as the core resolves them: `${VAR}`
+expanded and a managed `config.yaml` laid over the owner's. The names in the map are at most 300.
 
 - Exit 0: the map on stdout, UTF-8 on every system. Exit 2: there is no map to give, and one line on stderr says why
   (no store yet; `scope` is not `profile`, so each person or chat has a store of its own; an unknown `--tz`). Exit 1:

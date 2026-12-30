@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.61.2 — 2026-12-30
+
+One fix in the memory map's command. No new setting and no change of tables, prompts or of what the screen refuses.
 
 ### Fixed
 - **`hermes holographic map` ranks by the settings memory runs on.** The command read `config.yaml` by itself, so a setting

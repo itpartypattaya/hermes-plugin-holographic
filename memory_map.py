@@ -1059,7 +1059,8 @@ def export_map(store_path, *, hermes_home=None, tz=None, now: datetime | None = 
         store.close()
 
 
-def main(argv=None) -> int:
+def main(argv=None, *, config: dict | None = None) -> int:
+    """*config*: the plugin's section as the core resolves it (cli.py), in place of the file --config names."""
     parser = argparse.ArgumentParser(description="Read-only memory map of one holographic store, as JSON.")
     parser.add_argument("--store", required=True, help="the store file (memory_store.db or a scope's .db)")
     parser.add_argument("--hermes-home", help="read the dreaming files under this directory (only for its store)")
@@ -1079,7 +1080,8 @@ def main(argv=None) -> int:
         print(f"memory_map: {exc}", file=sys.stderr)
         return 2
     try:
-        data = export_map(args.store, hermes_home=args.hermes_home, tz=args.tz, now=now, config=args.config,
+        data = export_map(args.store, hermes_home=args.hermes_home, tz=args.tz, now=now,
+                          config=args.config if config is None else config,
                           max_facts=args.max_facts or None, max_entities=args.max_entities or None)
         document = json.dumps(data, ensure_ascii=False, indent=1).encode("utf-8")
     except (FileNotFoundError, _BadArgument) as exc:

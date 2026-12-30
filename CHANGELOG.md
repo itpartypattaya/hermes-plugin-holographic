@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **`hermes holographic map` ranks by the settings memory runs on.** The command read `config.yaml` by itself, so a setting
+  written as `${VAR}` or set by an administrator's managed file was not seen: the reranker was reported off, or the whole
+  ranking as unreadable, and the low-trust marks and "which side search leans on" could differ from what search does. In 0.61.0
+  and 0.61.1; `memory_map.py --config` still reads the file it is given.
+
 ## 0.61.1 — 2026-12-28
 
 One fix in the screen for secrets. No new setting and no change of tables, prompts or of what the screen refuses.

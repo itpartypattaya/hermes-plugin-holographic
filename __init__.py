@@ -1097,41 +1097,50 @@ _UK_EXTRACT = _UK_PREFERENCES + _UK_DECISIONS
 # suka …"), a condition ("Kalau saya suka …") and another person's statement ("Dia suka …") stay out, and a question
 # is taken out by _RE_QUESTION. "saya suka itu/ini" replies to the assistant are taken out by the Indonesian branch
 # of _RE_REACTION. "kita/kami" for a decision, as "we decided" and "the project uses" are in English; "kita pakai
-# itu" (a bare pointer) is a reply and stays out.
+# itu" (a bare pointer) is a reply and stays out. No label is let in before the pronoun, as in French, Spanish and
+# German: «Budi: saya biasanya …», «Terjemahkan: saya suka …» are another person's words, «Ingat: saya …» an order. "Mulai
+# sekarang …" needs "kita" / "kami": without them it orders the assistant about (#283).
 _ID_ADVERB = r'(?:lebih|paling|sangat|agak|kurang|juga|sebenarnya|sebetulnya|terlalu)'
-_ID_REACTION_END = (r'(?:\s+(?:banget|sekali|juga|sih|kok))*\s*'
-                    r'(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$)')
-# A short label before the pronoun («Catatan: aku biasanya …», «Ringkasan rapat: kita pakai PostgreSQL.») is not a
-# quote: a prefix that names a speaker («Dia bilang: saya suka …», «Kata dia: kita pakai itu.») is left out.
-_ID_LABEL = (r'(?:(?![^:\n]*(?:bilang|kata|ucap|ujar|tanya|menurut|tulis|pesan))[^:\n]{1,30}:\s+)?')
+_ID_NOT = r'(?:tidak|tak|gak|nggak|enggak|ngga|ga)'
+# «Saya lebih suka», «Saya sangat tidak suka», «Aku paling benci»: one run of words, so that it is read in one way
+_ID_LIKES = (r'(?:saya|aku|gue)\s+(?:(?:' + _ID_ADVERB + r'|' + _ID_NOT + r')\s+)*(?:suka|menyukai|benci|membenci)')
+_ID_TAIL = (r'(?:\s+(?:banget|sekali|sama\s+sekali|juga|sih|kok|deh|dong|nih|tuh|lho|loh|ya|saja|aja|dulu|tadi|barusan|lagi))*')
+_ID_REACTION_END = _ID_TAIL + r'\s*(?:[,;…)—–]|[.!](?!\w)|-(?=\s)|[☀-➿\U0001f300-\U0001faff]|$)'
+# "Saya suka …": what of the assistant's turn it points at. A noun with "ini" / "itu" ("ide ini", "format tabel ini") is a
+# reply only where the clause ends (_ID_REACTION_END): "Saya suka kopi ini karena tidak pahit." goes on. What an assistant
+# makes ("jawaban", "saran" …) is its own with "-mu", "-nya", "kamu" or "Anda": "Saya lebih suka jawaban singkat." is a
+# preference. "Saya suka ini karena ringkas." gives a reason and still names nothing.
+_ID_POINTER = (r'(?:begitu|gitu|gini|begini|(?:(?!yang\b)[^\W\d_]+\s+){0,2}(?:yang\s+)?(?:ini|itu|tersebut)'
+               r'|yang\s+(?:pertama|kedua|ketiga|terakhir)|(?:jawaban|penjelasan|ide|saran|usul(?:an)?|hasil|versi|pilihan|ringkasan|terjemahan|draf)(?:mu|nya|\s+(?:kamu|Anda))'
+               r'|(?:ini|itu)(?:\s+(?:karena|soalnya|sebab)\s[^,;.!?\n]{0,200})|punyamu|cara(?:mu|\s+(?:kamu|Anda|mu))(?:\s+[^\W\d_]+){0,5})')
 _ID_PREFERENCES = (
-    re.compile(r'^' + _ID_LABEL + r'(?:saya|aku|gue)\s+(?:' + _ID_ADVERB + r'\s+)*'
-               r'(?:suka|menyukai)\s+\S', re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'(?:saya|aku|gue)\s+'
-               r'(?:tidak|tak|gak|nggak|enggak|ngga|ga)\s+(?:' + _ID_ADVERB + r'\s+)*'
-               r'(?:suka|menyukai)\s+\S', re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'(?:saya|aku|gue)\s+(?:benci|membenci)\s+\S', re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'(?:saya|aku|gue)\s+'
+    # not «Saya lebih suka kamu menjawab …», «Saya tidak suka kalau kamu …»: an instruction, as «Ich mag es, wenn du …»
+    re.compile(r'^' + _ID_LIKES + r'\s+(?!(?:(?:kalau|jika|bila|agar|supaya)\s+)?(?:kamu|kau|Anda)\b)\S', re.IGNORECASE),
+    re.compile(r'^(?:saya|aku|gue)\s+'
                r'(?:biasanya|selalu|tidak\s+pernah|tak\s+pernah|jarang|sering|umumnya)\s+\S',
                re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'(?:[^\W\d_]+\s+)?(?:favorit|kesukaan)\s+(?:saya|aku|gue)\s+'
-               r'(?:(?:adalah|ialah|yaitu|itu)\s+)?'
-               r'(?!sudah|telah|akan|sedang|masih|mau|ingin|bisa|tidak|tak|gak|nggak|enggak|pernah|suka)\S',
-               re.IGNORECASE),
+    # Not a condition or a reply («Kalau favorit saya …», «Ini favorit saya juga!»), a passing state («Favorit saya itu
+    # sudah habis.», «Tim favorit saya kalah tadi malam.») or a favourite only pointed at («Warna favorit saya adalah
+    # yang ini.»).
+    re.compile(r'^(?!(?:kalau|jika|bila|ini|itu|bukan)\b)(?!.*\b(?:tadi|kemarin|barusan|hari\s+ini)\b)'
+               r'(?:[^\W\d_]+\s+)?(?:favorit|kesukaan)\s+(?:saya|aku|gue)\s+'
+               r'(?!(?:(?:adalah|ialah|yaitu|itu)\s+)?(?:(?:' + _ID_NOT + r'|sudah|telah|belum|akan|sedang|masih|mau|ingin|bisa'
+               r'|pernah|suka|habis|yang)\b|(?:ini|itu)\s*(?:[^\w\s]|$)))\S', re.IGNORECASE),
 )
+# What is decided has a name: «Kita pakai itu.», «Kami sepakat dengan itu.», «Kita pakai versi ini saja.», «Kita sepakat
+# ya.» reply to the assistant's options. «Kita sudah memutuskan ini: …» names it after the colon.
+_ID_NAMED = (r'(?!(?:(?:dengan|sama|soal)\s+)?(?:(?:itu|ini)\b(?!\s*:)|(?:yang|opsi|pilihan)\b)'
+             r'|(?:[^\W\d_]+\s+){0,2}(?:ini|itu)' + _ID_TAIL + r'\s*(?:[^\w\s:]|$)|(?:ya|saja|kok|sih|deh|dong)\s*(?:[^\w\s]|$))\S')
 _ID_DECISIONS = (
-    re.compile(r'^' + _ID_LABEL + r'(?:kita|kami)\s+(?:sudah\s+|telah\s+)?'
-               r'(?:memutuskan|menetapkan|menyepakati|memilih)\s+\S', re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'(?:kita|kami)\s+(?:sudah\s+|telah\s+)?'
-               r'(?:sepakat|bersepakat)\s+\S', re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'(?:kita|kami)\s+(?:pakai|memakai|menggunakan)\s+'
-               r'(?!(?:itu|ini|yang\s+ini|yang\s+itu|yang\s+mana)\b)\S', re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'proyek(?:\s+ini)?\s+(?:memakai|menggunakan|butuh|membutuhkan)\s+\S',
-               re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'aturan\s+proyek(?:\s+ini)?\s+(?:adalah|ialah|yaitu)\s+\S',
-               re.IGNORECASE),
-    re.compile(r'^' + _ID_LABEL + r'mulai\s+sekarang(?:\s+kita|\s+kami)?\s+'
-               r'(?:pakai|memakai|menggunakan|beralih\s+ke)\s+\S', re.IGNORECASE),
+    re.compile(r'^(?:kita|kami)\s+(?:sudah\s+|telah\s+)?'
+               r'(?:memutuskan|menetapkan|menyepakati|memilih|sepakat|bersepakat)\s+' + _ID_NAMED, re.IGNORECASE),
+    # "Kita pakai …" alone is no "we decided": not with a condition, for today or for now
+    re.compile(r'^(?!.*\b(?:kalau|jika|bila|(?:hari|kali|malam|minggu)\s+ini|besok|nanti|sementara|dulu)\b)'
+               r'(?:kita|kami)\s+(?:pakai|memakai|menggunakan)\s+' + _ID_NAMED, re.IGNORECASE),
+    re.compile(r'^proyek(?:\s+(?:ini|kami|kita))?\s+(?:pakai|memakai|menggunakan|butuh|membutuhkan)\s+\S', re.IGNORECASE),
+    re.compile(r'^aturan\s+proyek(?:\s+ini)?\s+(?:adalah|ialah|yaitu)\s+\S', re.IGNORECASE),
+    re.compile(r'^mulai\s+sekarang,?\s+(?:kita|kami)\s+'
+               r'(?:pakai|memakai|menggunakan|beralih\s+ke)\s+' + _ID_NAMED, re.IGNORECASE),
 )
 _ID_EXTRACT = _ID_PREFERENCES + _ID_DECISIONS
 # A message that opens by handing the assistant a text to translate, rewrite, fix or check, then a colon, carries that
@@ -1159,9 +1168,21 @@ _THE_PERSONS = (r"(?!\s+(?:your|our|my\s+(?!" + _TEXT_WORD + r")|every|nothing|a
 # "Bonjour, traduis …:", "Hi Mia, translate …:", «Мия, привет! Переведи …:»: a greeting, a name with a comma
 _HELLO = (
     r"(?:(?:(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|bonjour|bonsoir|salut|coucou|hola|buen[oa]s(?:\s+(?:d[ií]as|tardes|noches))?"
-    r"|hallo|moin|guten\s+(?:tag|morgen|abend)|привет|здравствуй(?:те)?|привіт|вітаю"
+    r"|hallo|moin|guten\s+(?:tag|morgen|abend)|halo|hai|selamat\s+(?:pagi|siang|sore|malam)|привет|здравствуй(?:те)?|привіт|вітаю"
     r"|добр(?:ый|ое|ий|ого)\s+(?:день|дня|вечер|утро|вечір|ранку))(?:\s+[^\W\d_]+)?|[^\W\d_]{2,20})\s*[,.!]\s*"
-    r"|(?:hi|hello|hey|bonjour|bonsoir|salut|hola|hallo|привет|привіт)\s+){0,2}")
+    r"|(?:hi|hello|hey|bonjour|bonsoir|salut|hola|hallo|halo|hai|привет|привіт)\s+){0,2}")
+# Indonesian: «Terjemahkan: …» works on a text whatever follows, «Ringkas: …» with nothing named; «Perbaiki …», «Cek …» need a
+# text named, or "ini" and the end of the line: «Ringkas keputusan kita: …» is the person's own. "edit" and "ini" are English
+# too («Edit my email config.ini:»), so "edit" needs a text with "ini" / "itu" / "berikut" right after it.
+_ID_TEXT_WORD = (r"(?:teks|e-?mail|surel|surat|pesan|paragraf|kalimat|artikel|draf|komentar|dokumen|postingan|tulisan|terjemahan|berita"
+                 r"|cerita)")
+_ID_WORK_ON_TEXT = (
+    r"(?:(?:tolong|mohon|coba|bantu|bisa(?:kah)?(?:\s+(?:kamu|Anda))?)[,\s]+){0,2}"
+    r"(?:(?:(?:(?:di)?terjemah|menerjemah)(?:kan|in)|parafras[ae]kan)(?![^:\n]{0,60}\b(?:selalu|mulai\s+sekarang|jawaban(?:mu|\s+(?:kamu|Anda)))\b)"
+    r"|(?:ringkas(?:kan)?|rangkum(?:kan)?|tulis\s+ulang)(?=\s*:)"
+    r"|(?:perbaiki|koreksi|periksa|cek|sunting|rapikan|persingkat|ringkas(?:kan)?|rangkum(?:kan)?|tulis\s+ulang|jawab|balas)\s+"
+    r"(?:(?:[^\W\d_]+\s+){0,2}?" + _ID_TEXT_WORD + r"|ini(?=\s*:\s*$))"
+    r"|edit\s+" + _ID_TEXT_WORD + r"\s+(?:ini|itu|berikut|tersebut)\b)")
 _WORK_ON_TEXT = (
     r"(?:(?:(?:please|can\s+you|could\s+you)[,\s]+){0,2}"
     r"(?:translate" + _THE_PERSONS + r"|(?:rewrite|rephrase|summari[sz]e|proofread|shorten)"
@@ -1183,7 +1204,8 @@ _WORK_ON_TEXT = (
     r"|(?:fass|formulier|schreib)(?:e|en\s+sie)?(?:\s+(?:bitte|mal|mir)){0,2}" + _THE_PERSONS + r"\s[^:.!?\n]{0,80}\b(?:zusammen|um)(?=\s*:))"
     r"|(?:bitte|kannst\s+du|k(?:ö|oe)nntest\s+du|k(?:ö|oe)nnt?en\s+sie)(?![^:.!?\n]{0,80}\b(?:deine?|unsere?|erinnerung|ged(?:ä|ae)chtnis)\b)"
     r"\s[^:.!?\n]{0,80}\b(?:(?:ü|ue)bersetzen|zusammenfassen|umformulieren|umschreiben|korrigieren|verbessern|k(?:ü|ue)rzen"
-    r"|(?:ü|ue)berarbeiten|beantworten)(?=\s*:))")
+    r"|(?:ü|ue)berarbeiten|beantworten)(?=\s*:)"
+    r"|" + _ID_WORK_ON_TEXT + r")")
 _RE_MATERIAL = re.compile(
     r'\s*(?:[-–—•*]\s*)?' + _HELLO + r'(?:(?:пожалуйста|будь\s+ласка|плиз|ну|а|и|і|ещё|ще)[,\s]+){0,2}'
     r'(?:(?:перевед|перепиш|исправ|провер|сократ|перефразиру|переформулиру|отредактиру|улучш|поправ|подправ'
@@ -1208,19 +1230,25 @@ _WROTE_WHEN = (
     r"|the\s+following|мне|нам|вчера|сегодня|утром|вечером|недавно|только\s+что|следующее|мені|[ву]чора|сьогодні|вранці|[ву]вечері|нещодавно"
     r"|щойно|таке|наступне|hier(?:\s+(?:soir|matin))?|aujourd['’]hui|ce\s+(?:matin|soir)|cet\s+après-midi|r[ée]cemment|ceci|cela|ça"
     r"|ce\s+qui\s+suit|la\s+semaine\s+derni[èe]re|ayer|hoy|anoche|esta\s+(?:mañana|tarde|noche|semana)|esto|lo\s+siguiente"
+    r"|(?:kepada|ke)\s+(?:saya|kami|kita)|(?:tadi|kemarin)(?:\s+(?:pagi|siang|sore|malam))?|barusan|hari\s+ini|begini|seperti\s+(?:ini|berikut)|ini|(?:sebagai\s+)?berikut(?:\s+ini)?"
     r"|la\s+semana\s+pasada|mir|uns|(?:gestern|heute)(?:\s+(?:abend|morgen|früh))?|vorhin|k(?:ü|ue)rzlich|folgendes|letzte\s+woche"
     r"|(?:at|à|a\s+las|um|в|о|об)\s+\d{1,2}(?:[:.h]\d{2})?(?:\s?(?:h|am|pm|uhr|час(?:а|ов)?))?)){0,3}\s*[:：]$")
+_ID_WROTE = r"(?:menulis|membalas|mengirim(?:kan)?)(?:\s+(?:pesan|e-?mail|surat))?"
 _I_WROTE = (
     r"(?!.*\b(?:(?:i|we|я|мы|ми)\s+(?:(?:just|also|already|once|вчера|сегодня|уже|тоже|также|сам[аи]?|недавно|только\s+что|вчора|сьогодні|вже|також|щойно)\s+){0,2}"
     r"(?:wrote|написал\w?|прислал\w?|написа(?:в|ли)|надісла(?:в|ла|ли)|прислав)"
     r"|(?:ai|avais|avons|avions|on\s+a|est|par|comme)\s+(?:(?:déjà|deja|aussi|bien|encore|hier)\s+){0,2}[ée]crit"
-    r"|(?:ich|wir)\s+(?:(?:gestern|heute|dir|euch|ihnen|schon|auch|bereits)\s+){0,3}schrieb(?:en)?)" + _WROTE_WHEN + r")")
+    r"|(?:ich|wir)\s+(?:(?:gestern|heute|dir|euch|ihnen|schon|auch|bereits)\s+){0,3}schrieb(?:en)?"
+    r"|(?:(?<![^\W\d_]\s)|(?<=\byang\s)|(?<=\btadi\s)|(?<=\bkemarin\s)|(?<=\bdan\s)|(?<=\btapi\s))"  # "klien saya" is "my client"
+    r"(?:saya|aku|gue|kami|kita)\s+(?:(?:sudah|telah|baru|saja|tadi|kemarin|juga|pernah|biasanya|selalu|sering|suka|ingin|mau|akan"
+    r"|sedang)\s+){0,3}" + _ID_WROTE + r")" + _WROTE_WHEN + r")")
 _SOMEBODY_WROTE = (
     _I_WROTE + r".{0,80}(?:\b(?:a|ont)\s+(?:[^\W\d_]+\s+)?envoyé|(?<=[^\W\d_]\s|[mnt]['’])[ée]crit|\b[ée]crivent"
     r"|\b(?:escribi(?:[óo]|eron)|escriben|envi(?:ó|aron)|mand(?:ó|aron)|han?\s+(?:[^\W\d_]+\s+)?(?:escrito|enviado|mandado))"
     r"|(?<=[^\W\d_]\s)(?<!\bfavor\s)(?<!\bahora\s)(?<!\bluego\s)(?<!\by\s)escribe|\bschrieb(?:en)?|(?<=[^\W\d_]\s)schreibt"
     r"|\bhat\s+(?:[^\W\d_]+\s+){0,6}(?:geschrieben|geschickt)"
-    r"|\b(?:wrote|writes|пишет|написал\w?|прислал\w?|пише|пишуть|написа(?:в|ли)|надісла(?:в|ла|ли)|прислав))" + _WROTE_WHEN)
+    r"|\b(?:wrote|writes|пишет|написал\w?|прислал\w?|пише|пишуть|написа(?:в|ли)|надісла(?:в|ла|ли)|прислав)"
+    r"|(?<=[^\W\d_]\s)(?<!\bcara\s)(?<!\bgaya\s)(?<!\btips\s)(?<!\bsaat\s)(?<!\bsoal\s)(?<!\buntuk\s)(?<!\baturan\s)(?<!\bpanduan\s)" + _ID_WROTE + r")" + _WROTE_WHEN)
 _RE_HANDED_OVER = re.compile(
     r"(?:please\s+|can you\s+|could you\s+)?(?:translate|rewrite|rephrase|summari[sz]e|proofread|shorten|classify|analy[sz]e|"
     r"improve|(?:fix|edit|correct|answer|reply\s+to|respond\s+to)\s+(?:this|the|that))\b"
@@ -1552,10 +1580,9 @@ _RE_REACTION = re.compile(
     r"(?:\s+" + _DE_ADVERB + r"\b)*\s*"
     r"(?:(?:" + _DE_POINTER + r")" + _DE_CLAUSE_NO_REPLY + r"|(?:gar\s+)?nicht\b(?=\s*[,;.!…)—–]))"
     + _DE_REACTION_END +
-    # Indonesian: "saya suka itu", "aku suka yang ini", "saya suka jawabanmu" point at the assistant's turn.
-    r"|\b(?:saya|aku|gue)\s+(?:" + _ID_ADVERB + r"\s+)*(?:suka|menyukai)\s+"
-    r"(?:itu|ini|begitu|gini|begini|(?:yang\s+)?(?:ini|itu)|(?:jawaban|penjelasan)(?:mu|nya)?|cara\s+(?:kamu|Anda|mu)"
-    r"|punyamu)(?:\s+[^\W\d_]+)?"
+    # Indonesian: "saya suka itu", "aku suka yang ini", "saya tidak suka jawabanmu" point at the assistant's turn, and
+    # "saya suka banget!" names nothing; a dash before the object is no reply ("Saya suka - jujur saja - kopi hitam").
+    r"|\b" + _ID_LIKES + r"(?:(?:\s+(?:banget|sekali))?(?:\s+(?:dengan|sama))?\s+" + _ID_POINTER + r"|(?!\s*[-–—]))"
     + _ID_REACTION_END,
     re.IGNORECASE)
 

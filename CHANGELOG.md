@@ -9,8 +9,11 @@
   «Aturan proyek ini adalah…», «Mulai sekarang kita memakai…») are stored as `user_pref` and `project` at trust 0.4, as
   English, Russian, Ukrainian, Chinese, French, Spanish, Korean and German ones are. Quotes («Dia bilang saya suka …»,
   «Kata dia: kita pakai itu.»), conditions («Kalau saya suka kopi, saya beli.»), questions, one-off intents
-  («Saya ingin…», «Saya perlu…») and replies to the assistant («Saya suka itu.») are skipped. No new setting, no change
-  of defaults, stored data or network; `screen.py` is unchanged.
+  («Saya ingin…», «Saya perlu…»), replies to the assistant («Saya suka itu.», «Saya tidak suka ide ini.», «Saya suka
+  banget!»), orders («Mulai sekarang pakai…» without «kita» / «kami») and what stands after a label («Budi: saya…»,
+  «Ingat: saya…») are skipped. A text handed over in Indonesian («Terjemahkan email ini:», «Klien menulis:») is not read as
+  the person's, as in the other languages. No new setting, no change of defaults, stored data or network; `screen.py` is
+  unchanged.
 
 ## 0.61.2 — 2026-12-30
 

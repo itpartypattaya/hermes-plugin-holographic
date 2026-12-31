@@ -138,6 +138,28 @@ def test_the_command_prints_the_document_of_memory_map_py(installed):
     assert from_hermes["SNAP"]["dreaming"]["files"]["proposals"] == "unreadable"
 
 
+def test_the_map_ranks_by_the_settings_memory_runs_on(home, command, monkeypatch):
+    """The provider takes its settings from the core, which puts ${VAR} in and lays the administrator's file over the
+    owner's. A map that reads config.yaml by itself would call the reranker off and mark other facts as low trust."""
+    _remember(home / "memory_store.db")
+    monkeypatch.setenv("MAP_RERANK", "on")
+    monkeypatch.setenv("MAP_TRUST", "0.9")
+    _settings(home, rerank="${MAP_RERANK}", min_trust_threshold="${MAP_TRUST}", temporal_decay_half_life=30)
+    ranking = {"source": "config", "min_trust": 0.9, "half_life": 30, "rerank": True, "meaning": False}
+    found = _map(command("--json"))
+    assert found["SNAP"]["ranking"] == ranking
+    assert all("low_trust" in fact["weak"] for fact in found["FACTS"])
+
+    managed = home / "managed"
+    managed.mkdir()
+    (managed / "config.yaml").write_text(json.dumps(
+        {"plugins": {"hermes-memory-store": {"rerank": False, "min_trust_threshold": 0.1}}}), encoding="utf-8")
+    monkeypatch.setenv("HERMES_MANAGED_DIR", str(managed))
+    found = _map(command("--json"))
+    assert found["SNAP"]["ranking"] == {**ranking, "rerank": False, "min_trust": 0.1}
+    assert not any("low_trust" in fact["weak"] for fact in found["FACTS"])
+
+
 def test_an_empty_store_is_a_map_and_the_options_are_optional(installed):
     _remember(installed / "memory_store.db", facts=())
     empty = _map(_hermes(installed, "--json"))

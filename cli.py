@@ -37,9 +37,9 @@ def holographic_command(args) -> int:
         # the value is not repeated: a ${VAR} put in the wrong key would be a secret
         return _no_map("plugins.hermes-memory-store.scope is not profile, so there is no one store to show")
     home = get_hermes_home()
-    argv = [f"--store={_store_path(config, str(home))}", f"--hermes-home={home}", f"--config={home / 'config.yaml'}"]
+    argv = [f"--store={_store_path(config, str(home))}", f"--hermes-home={home}"]
     if args.tz:
         argv.append(f"--tz={args.tz}")
     if args.max_facts is not None:
         argv.append(f"--max-facts={args.max_facts}")
-    return memory_map.main(argv)
+    return memory_map.main(argv, config=config)

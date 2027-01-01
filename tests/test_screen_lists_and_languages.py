@@ -104,6 +104,41 @@ def test_an_everyday_fact_in_every_language_is_kept(text):
     assert kept(text), screen._fact_problem(text)
 
 
+# What stands before the word, and is not what it opens
+BEFORE = [
+    "Datei hochgeladen – Login: ", "Die Datei enthält Login: ", "Datei hochgeladen – Konto: ", "Datei hochgeladen – Serverzugang: ", "Siehe Ordner Notizen – Zugang: ",
+    "In folder backups — Login: ", "Shared folder login: ", "Shared folder access: ", "See the folder - account: ", "Katalog Login: ",
+    "Archivo subido - login: ", "El archivo trae acceso: ", "Fichier joint – compte: ", "Le fichier contient les identifiants: ",
+    "Arquivo enviado - conta: ", "Bestand met login: ", "Plik wysłany – konto: ", "Dosya yüklendi – hesap: ", "Dosya hazır giriş: ",
+    "Berkas terkirim - akun: ", "Тека в хмарі - логін: ", "Folder в облаке — доступ: ",
+    "文件已上传 账号: ", "文件里有登录: ", "ファイルに記載のアカウント: ", "ファイル送付済み ログイン: ", "파일 업로드 완료 계정: ", "อัปโหลดไฟล์แล้ว บัญชี: ",
+]
+# A word for the login itself: a folder after it is what the password opens
+INTO_A_FOLDER = ["Login zum Ordner: ", "Zugangsdaten für den Ordner: ", "Identifiants du dossier: ", "Логін до теки: ", "登录文件夹: "]
+
+
+@pytest.mark.parametrize("opening", BEFORE)
+def test_a_file_or_a_folder_named_nearby_does_not_make_a_login_a_path(opening):
+    """0.62.2 took any file or folder in the 24 characters before the word for what it opens."""
+    for pair in PAIRS + TWO_WORDS:
+        assert refused(opening + pair), opening + pair
+
+
+@pytest.mark.parametrize("opening", INTO_A_FOLDER)
+def test_a_word_for_the_login_itself_is_one_with_a_folder_after_it_too(opening):
+    for pair in PAIRS:
+        assert refused(opening + pair), opening + pair
+
+
+@pytest.mark.parametrize("text", [
+    "Klasöre erişim: team/Foto2024", "Bu klasöre erişim: team/Foto2024", "文件夹的账号: team/Photos2024", "仓库账号: acme/Shop2025", "フォルダへのアクセス: team/Photos2024",
+    "リポジトリのアカウント: acme/Shop2025", "저장소 계정: acme/Shop2025", "फ़ोल्डर का खाता: team/Photos2024",
+    "Ordnerzugang: team/Fotos2024", "Der Verzeichniszugang: team/Fotos2024",
+])
+def test_a_folder_right_before_the_word_is_what_it_opens_where_it_is_said_so(text):
+    assert kept(text), screen._fact_problem(text)
+
+
 @pytest.mark.parametrize("text", [
     "Логин: vera: Kitty2019 / телефон у Марка", "Доступ к серверу: vera: Kitty2019 / Notion", "Логин: vera: kotik2019 / 2FA",
     "Login: admin: qwerty123 / backup", "Доступ: admin: qwerty123 / запасной", "Логин: root: 123456 / Hetzner", "Логин: vera: kotik2019 / почта",

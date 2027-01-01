@@ -1084,8 +1084,8 @@ def count_facts(store_path, *, now: datetime | None = None) -> dict:
     try:
         snapshot = _Snapshot(store, made, "", None, {})
         current, _ = snapshot.current_rows()
-        first = {r["fact_id"]: r["recorded_on"] for r in snapshot.rows(  # SQLite gives recorded_on of the row MIN() took
-            "SELECT fact_id, recorded_on, MIN(seq) FROM fact_versions GROUP BY fact_id")} if snapshot.history else {}
+        first = {r["fact_id"]: r["recorded_at"] for r in snapshot.rows(  # SQLite gives recorded_at of the row MIN() took
+            "SELECT fact_id, recorded_at, MIN(seq) FROM fact_versions GROUP BY fact_id")} if snapshot.history else {}
     finally:
         store.close()
     try:
@@ -1093,7 +1093,8 @@ def count_facts(store_path, *, now: datetime | None = None) -> dict:
     finally:
         _screened.cache_clear()  # as in export_map
     since = (made.date() - timedelta(days=WEEK_DAYS - 1)).isoformat()
-    days = [first.get(row["fact_id"]) or _day(store, row["created_at"]) for row in shown]
+    # the moment, not `recorded_on`: that day is by the zone of Hermes's settings, which need not be the machine's
+    days = [_day(store, first.get(row["fact_id"]) or row["created_at"]) for row in shown]
     return {"schema_version": STATS_SCHEMA_VERSION, "current": len(shown),
             "new_7d": sum(day is not None and day >= since for day in days)}
 

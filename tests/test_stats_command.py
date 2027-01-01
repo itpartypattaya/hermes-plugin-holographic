@@ -21,7 +21,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -81,8 +81,10 @@ def _sql(db: Path, *statements) -> None:
     con.close()
 
 
-def _day(ago: int) -> str:
-    return (family_of.NOW.date() - timedelta(days=ago)).isoformat()
+def _at(ago: int, clock: str = "12:00") -> str:
+    """That time of the machine's clock so many days ago, as the store writes a moment: in UTC."""
+    day = (family_of.NOW.date() - timedelta(days=ago)).isoformat()
+    return family_of._ts(datetime.fromisoformat(f"{day}T{clock}").astimezone())
 
 
 # -- the numbers ----------------------------------------------------------------------------------------------------
@@ -126,13 +128,15 @@ def test_what_is_forgotten_is_not_counted_even_when_a_backup_put_it_back(tmp_pat
 def test_new_is_by_the_day_a_fact_was_first_told(home, command):  # noqa: F811
     db = home / "memory_store.db"
     _remember(db, (*FACTS, "Гараж сдан до весны."))
-    first = "UPDATE fact_versions SET recorded_on = ? WHERE fact_id = ? AND seq = 1"
+    first = "UPDATE fact_versions SET recorded_at = ? WHERE fact_id = ? AND seq = 1"
     # the column of `facts` says the opposite each time: a copied or repaired file may have it anew
     created = "UPDATE facts SET created_at = ? WHERE fact_id = ?"
-    _sql(db, (first, (_day(6), 1)), (created, (_day(400) + " 12:00:00", 1)),
-         (first, (_day(7), 2)), (created, (_day(0) + " 12:00:00", 2)),
-         (first, (_day(0), 3)),
-         (first, (_day(300), 4)))
+    _sql(db, (first, (_at(6, "00:10"), 1)), (created, (_at(400), 1)),
+         (first, (_at(7, "23:50"), 2)), (created, (_at(0), 2)),
+         # the day beside the moment is by the zone of Hermes's settings, which may be a day ahead of the machine
+         ("UPDATE fact_versions SET recorded_on = ?", (family_of.NOW.date().isoformat(),)),
+         (first, (_at(0), 3)),
+         (first, (_at(300), 4)))
     assert _numbers(command()) == (4, 2)  # the seventh day back is out, as is the garage
     store = MemoryStore(str(db), hrr_dim=64)
     try:
@@ -145,7 +149,7 @@ def test_new_is_by_the_day_a_fact_was_first_told(home, command):  # noqa: F811
 def test_a_store_without_a_history_goes_by_the_day_of_the_row(home, command):  # noqa: F811
     db = family_of._older_store(home, history=False)
     assert _numbers(command()) == (2, 2)
-    _sql(db, ("UPDATE facts SET created_at = ? WHERE fact_id = 1", (_day(30) + " 12:00:00",)))
+    _sql(db, ("UPDATE facts SET created_at = ? WHERE fact_id = 1", (_at(30),)))
     assert _numbers(command()) == (2, 1)
 
 

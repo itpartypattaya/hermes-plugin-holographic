@@ -79,7 +79,7 @@ def test_probe_rank_ids_follow_send_map():
 def test_probe_gate_wrapper_passes_the_gates_marks_through():
     """The probe wraps FactRetriever.relevant; prefetch with rerank on passes keyword_only (plan P12 (a)) and, with
     clause coverage, rescued. A wrapper that took three arguments raised TypeError there, and prefetch, which never
-    lets recall take a turn down, returned nothing for every question: hit@5 0/75 on hr-ovh, 2026-12-02."""
+    lets recall take a turn down, returned nothing for every question: hit@5 0/75 on a server, 2026-12-02."""
     def relevant(query, candidates, min_coverage=0.3, rescued=None, keyword_only=None):
         keyword_only.add(9)
         rescued.add(7)

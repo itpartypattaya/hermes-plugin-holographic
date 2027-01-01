@@ -438,7 +438,7 @@ def report_embed_text(paths: list[str], unstamped_stems: bool = False) -> bool:
     return verdict
 
 
-# --pair keywords (plan П12 v2, thresholds approved by Anton 2026-12-02, before any run): the question is harm, so a
+# --pair keywords (plan П12 v2, thresholds approved 2026-12-02, before any run): the question is harm, so a
 # threshold reached means harm. Counts, not significance: on ~75 questions McNemar needs six losses against none.
 KW_HARM_LOST = 3          # lost top-five targets, whatever was rescued
 KW_HARM_NOISE = 2         # noise rows added minus removed
@@ -487,7 +487,7 @@ def report_keywords(paths: list[str], unstamped_stems: bool = False) -> dict:
         if not r.get("kw_file") or not isinstance(r.get("kw_facts"), int) or r["kw_facts"] <= 0:
             raise SystemExit(f"the all arm names kw_file {r.get('kw_file')!r} with kw_facts {r.get('kw_facts')!r}: "
                              f"its stores must hold the keywords of a named file")
-    if any(str(r["emb"]) == "on" for r in rows):  # the arm as Mia runs it: one model, every store fully covered
+    if any(str(r["emb"]) == "on" for r in rows):  # the arm as the pilot runs it: one model, every store fully covered
         for name in ("emb_model", "emb_dim"):
             vals = sorted({str(r.get(name)) for r in rows})
             if len(vals) > 1 or any(r.get(name) is None for r in rows):

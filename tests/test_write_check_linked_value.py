@@ -46,7 +46,7 @@ def _flagged(answer):
     ("John Smith reports to Ann.", ["John Smith", "Ann"], "John Smith reports to John Doe.", ["John Smith", "John Doe"]),
     ("Le journal préféré de Paul est Le Monde.", ["Paul", "Le Monde"],
      "Le journal préféré de Paul est Le Figaro.", ["Paul", "Le Figaro"]),
-    ("У Евы учитель Игорь.", ["Ева", "Игорь"], "У Евы учитель Лена.", ["Ева", "Лена"]),
+    ("У Яны учитель Игорь.", ["Яна", "Игорь"], "У Яны учитель Лена.", ["Яна", "Лена"]),
     # a name counts once, however many words or characters it has
     ("Nina works at Marlow Dental North.", ["Nina", "Marlow Dental North"],
      "Nina works at Orin Print House.", ["Nina", "Orin Print House"]),

@@ -218,7 +218,7 @@ plugins:
 | `embeddings` | `off` | Включает поиск по смыслу |
 | `embedding_url` | `https://api.openai.com/v1` | Любой адрес с API, как у OpenAI; подойдёт и локальный сервер (Ollama) |
 | `embedding_model` | `text-embedding-3-small` | Модель; при смене все векторы считаются заново |
-| `embedding_key_env` | — | **Имя** переменной с ключом, не сам ключ. `OPENAI_API_KEY` сам по себе уходит только на адрес OpenAI |
+| `embedding_key_env` | — | **Имя** переменной с ключом, не сам ключ. `OPENAI_API_KEY` сам по себе уходит только на адрес OpenAI. Если это имя указано для другого сервиса, смените его: ключ OpenAI уходит туда. Ключ сервиса держите в отдельной переменной, например `GEMINI_API_KEY` |
 | `embedding_fallback_url`, `embedding_fallback_model`, `embedding_fallback_key_env` | — | Запасной адрес **той же** модели |
 | `embedding_reserve_url`, `embedding_reserve_model`, `embedding_reserve_key_env` | — | Резервная **другая** модель со своими векторами |
 | `embedding_prefetch_facts` | `1` | Сколько фактов добавлять только по смыслу (0–3) |

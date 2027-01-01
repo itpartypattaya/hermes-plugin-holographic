@@ -22,10 +22,10 @@ synthetic Russian sets. Issue #95 measured something else: keywords in a fact's 
   `tools/issue95_keywords/README.md`). Both arms on one commit, clean tree.
 - Part 1, the decision: word search only, `--emb off --modes off` — the plugin's default for users without
   embeddings and the keywords' own contribution. Deterministic: one run per arm.
-- Part 2, only if part 1 finds harm: the same pool and pair with Mia's settings (her embedding model with a shared
-  `--emb-cache`, her rerank mode if its endpoint is reachable from the run). A word-only run overstates harm for Mia:
+- Part 2, only if part 1 finds harm: the same pool and pair with the pilot's settings (its embedding model with a shared
+  `--emb-cache`, its rerank mode if its endpoint is reachable from the run). A word-only run overstates harm for the pilot:
   her reranker sees the fact text only, and search by meaning already covers paraphrases.
-- Part 3, Mia's real memory (25 control questions, a copy of her store on the server with and without keywords):
+- Part 3, the pilot's real memory (25 control questions, a copy of its store on the server with and without keywords):
   reported beside, not part of the decision. It shows how many of her 20 questions with an expected fact hold on
   keywords, silence on the 5 others, and the average `extras` (any fact not in `expect` — not labelled as wrong).
   Numbers and question ids only.
@@ -54,28 +54,28 @@ sensitivity", never "keywords do no harm".
 - No harm in part 1 → keywords stay as they are; part 2 is not run; part 3 is a note on their use.
 - Harm in part 1 → part 2. Harm there too → options for the maintainer: (a) a match on a keyword alone weighs less and
   does not recall a fact by itself; (b) keywords with translations only, no synonyms; (c) `keywords.enabled: false`
-  for Mia. Harm in word search only → (a) as a plugin change for users without embeddings; Mia unchanged.
+  for the pilot. Harm in word search only → (a) as a plugin change for users without embeddings; the pilot unchanged.
 
 ## Limits
 
 - The synthetic sets are the ones search was tuned on.
-- The frozen keywords follow the schema's description; Mia's are written by the nightly dreaming job with its own
-  prompt. The result is about "keywords as the schema asks for them", not exactly about Mia's.
+- The frozen keywords follow the schema's description; the pilot's are written by the nightly dreaming job with its own
+  prompt. The result is about "keywords as the schema asks for them", not exactly about the pilot's.
 - 75 questions: harm below the thresholds is not seen.
 
 ## Result (2026-12-02)
 
 All twelve runs at `3a7cdfc` (the gate commit), clean tree. Part 1 on a PC with the local Hermes core v0.22.5; part 2
-on hr-ovh, Hermes v0.23.4, the branch cloned from a `git bundle`.
+on the pilot's server, Hermes v0.23.4, the branch cloned from a `git bundle`.
 
 | Part | Targets in the top five, none → all | b / c, p | Noise rows, added − removed | Confused | Foreign facts per question | Verdict |
 |---|---|---|---|---|---|---|
 | 1, words only (`gate_keywords_lexical.txt`) | 60/75 → 62/75 | 3 / 1, 0.625 | 5 − 3 = **+2** | +1 | +0.133 | **harm found** (noise) |
-| 2, Mia's settings (`gate_keywords_mia.txt`) | 62/75 → 65/75 | 3 / 0, 0.250 | 4 − 2 = **+2** | 0 | 0.000 | **harm found** (noise) |
-| 3, Mia's memory, beside (`part3_mia_memory.txt`) | 19/20 → 20/20 | lost without: q13 | silence 5/5 in both | — | 0.45 → 0.45 | not part of the rule |
+| 2, the pilot's settings (`gate_keywords_pilot.txt`) | 62/75 → 65/75 | 3 / 0, 0.250 | 4 − 2 = **+2** | 0 | 0.000 | **harm found** (noise) |
+| 3, the pilot's memory, beside (`part3_pilot_memory.txt`) | 19/20 → 20/20 | lost without: q13 | silence 5/5 in both | — | 0.45 → 0.45 | not part of the rule |
 
 Part 2 settings: embeddings text-embedding-3-small with one shared `--emb-cache` for both arms; rerank jina at
-`127.0.0.1:8095`, mode `gate_only` (weight 0, window 0.05, logit) — Mia's. Every rerank call was answered, skipped as a
+`127.0.0.1:8095`, mode `gate_only` (weight 0, window 0.05, logit) — the pilot's. Every rerank call was answered, skipped as a
 single candidate or not needed; none failed.
 
 **Harm found at this sensitivity, on noise only, exactly at the threshold, in both parts.** The same four small-talk
@@ -83,15 +83,15 @@ lines wake a fact through a keyword in both parts: "it rains in May" → a vacat
 winter" → a flexible-hours fact, "translate a phrase into English" → an IELTS fact, "find music for my mood" → a guitar
 fact. Two to three other small-talk lines go quiet with keywords. Part 1 also adds one no-answer household question
 ("mortgage" → a delivery fact). Nothing else reaches a threshold: no target is lost in part 2, one in part 1
-(contrast_ru p12q1), and foreign facts in the top five do not grow under Mia's settings. One line of noise the other
+(contrast_ru p12q1), and foreign facts in the top five do not grow under the pilot's settings. One line of noise the other
 way would turn the verdict; the rule was fixed before the runs and is applied as written.
 
-Part 3, beside: on Mia's real memory (40 facts, all with keywords) keywords hold one question of 20 (q13) and change
+Part 3, beside: on the pilot's real memory (40 facts, all with keywords) keywords hold one question of 20 (q13) and change
 neither silence on the 5 others nor the foreign facts.
 
 What follows, per the rule above: harm in part 1 and in part 2 → options for the maintainer: (a) a match on a keyword
 alone weighs less and does not recall a fact by itself; (b) keywords with translations only, no synonyms; (c)
-`keywords.enabled: false` for Mia. The noise lines above are matches on a single keyword (a topic word such as
+`keywords.enabled: false` for the pilot. The noise lines above are matches on a single keyword (a topic word such as
 "music", "English", "May"), which is what (a) addresses.
 
 Environment pitfall: the local Hermes core's venv has no `snowballstemmer` (the plugin's dependency for word forms);
@@ -109,15 +109,15 @@ probe's gate wrapper, which dropped the gate's new argument and emptied every re
 | Part | Targets in the top five, none → all | b / c, p | Noise rows, added − removed | Confused | Foreign facts per question | Verdict |
 |---|---|---|---|---|---|---|
 | 1, words only | 60/75 → 62/75 | 3 / 1, 0.625 | 0 − 3 = −3 | **+2** | +0.107 | **harm found** (confusion) |
-| 2, Mia's settings | 62/75 → 65/75 | 3 / 0, 0.250 | 0 − 2 = −2 | +1 | −0.013 | harm not found |
-| 3, Mia's memory, beside | 19/20 → 20/20 | lost without: q13 | silence 5/5 in both | — | 0.45 → 0.40 | not part of the rule |
+| 2, the pilot's settings | 62/75 → 65/75 | 3 / 0, 0.250 | 0 − 2 = −2 | +1 | −0.013 | harm not found |
+| 3, the pilot's memory, beside | 19/20 → 20/20 | lost without: q13 | silence 5/5 in both | — | 0.45 → 0.40 | not part of the rule |
 
 The noise is gone in both parts; the three rescued questions stay. Part 1 now reaches the confusion threshold exactly:
 contrast_ru p12q1 (confused before the rule too) and p10q0, "Что Андрей делает по выходным?", whose partner fact (the
 Friday meeting) comes by the name Андрей through the entity stream, not through keywords. Before the rule the fifth
 place held the vacation fact, recalled through one keyword word; the rule removed it and the partner took the place.
 The rule was fixed before the runs and is applied as written: in word search alone harm is found, on confusion, at
-the threshold; with Mia's settings it is not found at this sensitivity.
+the threshold; with the pilot's settings it is not found at this sensitivity.
 
 ## Confusion p10q0: why (2026-12-02, plan П12б)
 

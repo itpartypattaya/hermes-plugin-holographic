@@ -247,7 +247,9 @@ risk: [docs/two-topics.md](docs/two-topics.md).
   service named with dots is a name («ключ API Яндекс.Метрики»); refused besides: a password after a name and a dash
   («Пароль Олега — …») or after «у него», `pass:` / `pw:`, a Latin word after «пароль:», a seed phrase after its
   name, Stripe keys, a 2FA secret, Slack and Discord webhooks, an instruction in full-width or lookalike letters.
-  Refused too: Hugging Face and npm tokens; a login and its password after `credentials:` (`admin/…`); a password, a
+  Refused too: Hugging Face and npm tokens; a login and its password after `credentials:` (`admin/…`) or after the
+  words for access, a login or an account («Доступ к серверу: vera/Kitty7Cat», while «Доступ к проекту: acme/Stage2Prod» is
+  a thing's name: so are such names after a repository or a service called by its name); a password, a
   token or a PIN said in a sentence with whose it is in between («Пароль почты Веры …», "Password of the club admin
   panel …"); a bank card's code, and its number in groups or beside the word "card". `Anchorage, AK 99501`, `SORT_KEY=created_at` and `credentials: SOC2/ISO27001`
   are facts. A sentence written as an order to an agent (send a secrets file or anything to an address, run a command that
@@ -1427,7 +1429,9 @@ holds its key in `embedding_key_env`; until you do, search by meaning stays off,
 it is sent there. An address with a user name or a password in it (`https://user:password@…`) is refused; a query
 (`?deployment=…`) is fine. Before 0.58.0 the OpenAI key went to whatever address was set, and
 `hermes memory setup` wrote `embedding_key_env: OPENAI_API_KEY` on Enter: if your address is not OpenAI's and that line is
-in your `config.yaml`, the key still goes there, as named. Remove the line.
+in your `config.yaml`, the key still goes there, as named. Change it: keep that service's key in a variable of its own
+(`GEMINI_API_KEY`) and name that one, or remove the line for a local server that asks for no key. `OPENAI_API_KEY` is the
+right name only for OpenAI's own addresses, a regional one (`https://eu.api.openai.com`) included.
 
 | Endpoint | `embedding_url` | `embedding_model` | Key |
 |---|---|---|---|

@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+What the screen refuses changes: a login with a password made of words around a few digits. No new setting and no change of
+tables or prompts.
+
+### Fixed
+- **A password like `Kitty7Cat` after a login is refused.** «Доступ к серверу: vera/Kitty7Cat», «Логин: vera/Dragon12Fire»,
+  "Login: vera/Winter9Storm" were stored as ordinary facts, recalled, and sent to the services of search by meaning and the
+  reranker when those are on: since 0.59.2 words with one to three digits between them were read as a thing's name
+  (`Shop2App`), whatever stood before. With four digits (`Kitty2019Cat`) they were refused already. Now such a value is a name
+  only after something that is written with a slash itself: a project, a repository, a model, a folder, or a service called by
+  its name («Доступ к проекту: acme/Stage2Prod», «Логин в Notion: vera/Team2Hub» stay facts). After a server, a CRM, a router,
+  a VPN, a hosting, an admin panel and a mailbox it is a password even with a service's name beside it («Доступ к серверу
+  Hetzner: …», "Login zum Server: …"), and after "login:" or «учётка:» also for an account called `dev` or `Vera`. The same for
+  "Login", "Account" and "Access" in sentences of other languages. A fact stored earlier that reads so is left out of recall (and
+  logged once); `search`, `list` and `history` still show it. The price: «Доступ к стенду: acme/Stage2Prod» is refused too, as
+  «… acme/Shop2025App» was; write such a name without the word for access, or with the project named.
+- **`hermes holographic map` says `absent` when there is no `config.yaml`.** `SNAP.ranking.source` said `config` for the
+  plugin's defaults (0.61.2). The numbers were right.
+- **The memory map reads each text with the screen once, not two to six times.** The check is most of the work on a large store.
+  `--max-facts` cuts what is printed; the whole store is still read, since the order of facts and the counts need it.
+
+### Documentation
+- **If `embedding_key_env: OPENAI_API_KEY` is set for a service other than OpenAI, change the name**: the OpenAI key goes there.
+  The three READMEs say so and what to write instead (noted by teknium1 in NousResearch/hermes-agent#175181).
+- What Hermes itself prints to stderr about a broken `config.yaml` before the map's own line
+  ([docs/memory-map.md](docs/memory-map.md#from-hermes)).
+- Names from one installation in comments, tests and results files are replaced with invented ones; four files in `results/2026-12-keywords-ru` are renamed.
+
 ## 0.62.0 — 2027-01-01
 
 `auto_extract` reads Indonesian. No new setting and no change of tables, prompts or of what the screen refuses.
@@ -1187,14 +1216,14 @@ No default or schema change; `screen.py` is unchanged, so hermes-dreaming's copy
 - **`auto_extract` names whose preference it stores in a chat with several people.** The sentence it keeps is first
   person («Мне нравится Vim.», "I prefer green tea") and recall shows the text alone, so in a store several people
   write to — a profile store behind group chats and DMs, a chat store — one person's preference was recalled to
-  another as theirs. The fact now opens with its author's display name («Антон: Мне нравится Vim.»), when the
+  another as theirs. The fact now opens with its author's display name («Олег: Мне нравится Vim.»), when the
   platform gives a plain one (letters first, not a role word such as "System", nothing the recall screen refuses).
   In a shared conversation without such a name nothing is stored: a transcript passed at session end or before
   compression has no authors (each turn is stored by its own sync, with its author; in a group the person the
   session started with is not taken for the author of its transcript), and an author with an emoji
   or no name cannot be told apart. A conversation with no author info at all (the CLI) stores the sentence as
   before, and so does `scope: user`: the store is the author's own.
-- **A preference said in a shared session is seen.** The gateway sends «[Антон] Мне нравится Vim.» there, and the
+- **A preference said in a shared session is seen.** The gateway sends «[Олег] Мне нравится Vim.» there, and the
   patterns, which want the sentence to open with the preference, never matched it; the author's own label now
   comes off first. A message labelled as someone else's — the Telegram adapter's «[Name|id]» for a group message
   it only observes (4,000 a month in one install), a turn quoting another person's label — is not the author's

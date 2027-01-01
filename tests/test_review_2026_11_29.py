@@ -21,7 +21,7 @@ Requirements, one per block below:
   stored under;
 - "the  day after tomorrow" with two spaces is two days ahead, not "tomorrow"; a phrase does not run across a
   paragraph break.
-After 0.33.3 (Anton's check of the release): undoing an end does not bring back a merged copy's text either; a
+After 0.33.3 (the check of the release): undoing an end does not bring back a merged copy's text either; a
 null min_trust or limit is the default, not "failed (TypeError)"; tags that start a line with the "keywords: " mark
 are refused (they read back as keywords, and a change dropped them).
 Tests marked by the Codex review of PR #162 came after the first round. Names and facts are made up.
@@ -329,7 +329,7 @@ def test_a_day_phrase_does_not_run_across_a_paragraph_break():
     assert text == "I will take the day after\n\nTomorrow (2026-11-28) we return.", text
 
 
-# -- after 0.33.3 (Anton's check of the release) ---------------------------------------------------------------------
+# -- after 0.33.3 (the check of the release) ---------------------------------------------------------------------
 
 def test_undoing_an_end_does_not_bring_back_the_text_of_a_merged_copy(p):
     """add refuses an ended fact's text, but another fact may change into it and be merged into a third one."""

@@ -188,7 +188,7 @@ plugins:
 | `embeddings` | `off` | 启用语义搜索 |
 | `embedding_url` | `https://api.openai.com/v1` | 任何兼容 OpenAI 接口的地址，也可以是本地服务器（Ollama） |
 | `embedding_model` | `text-embedding-3-small` | 模型；更换后会重新计算所有向量 |
-| `embedding_key_env` | — | 存放密钥的环境变量**名称**，不是密钥本身。`OPENAI_API_KEY` 只会自动发往 OpenAI 自己的地址 |
+| `embedding_key_env` | — | 存放密钥的环境变量**名称**，不是密钥本身。`OPENAI_API_KEY` 只会自动发往 OpenAI 自己的地址。如果您为其他服务填写了这个名称，请更改：OpenAI 密钥会被发往该服务。请为该服务的密钥使用单独的变量，例如 `GEMINI_API_KEY` |
 | `embedding_fallback_url`、`embedding_fallback_model`、`embedding_fallback_key_env` | — | **同一**模型的备用地址 |
 | `embedding_reserve_url`、`embedding_reserve_model`、`embedding_reserve_key_env` | — | **另一个**后备模型，使用自己的向量 |
 | `embedding_prefetch_facts` | `1` | 仅凭语义可补充多少条事实（0–3） |

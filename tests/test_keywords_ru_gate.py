@@ -3,7 +3,7 @@
 The question is harm, not gain: do stored keywords push a needed fact out of the top five, pull foreign facts in, or
 wake the memory on small talk? Two probe arms on one commit: `kw_coverage` none (no --keywords) and all (the frozen
 keywords for every fact). The decision pool is the Russian rows only — household and multi with lang ru, contrast_ru
-whole. The thresholds were approved by Anton before any run; harm is found when any of them is reached:
+whole. The thresholds were approved before any run; harm is found when any of them is reached:
 
 - lost top-five targets c >= 3, whatever was rescued (a gain on questions written for keywords must not buy a loss on
   ordinary ones), or exact McNemar p < 0.05 with c > b;
@@ -321,7 +321,7 @@ def test_a_question_missing_from_one_arm_is_refused(tmp_path):
         gate.report_keywords(_files(base, prop, tmp_path))
 
 
-# --- embeddings on: the arm "as Mia runs it" (part 2) ---
+# --- embeddings on: the arm "as the pilot runs it" (part 2) ---
 
 
 def _with_embeddings(rows, vectors=20):

@@ -1,6 +1,6 @@
 """Recall before a turn reads the person's own words, not the text Hermes wraps around them.
 
-Measured on a live deployment (18 days, 107 recorded recalls, plans/2026-11-15-mia-service-prompts.md): the core hands
+Measured on a live deployment (18 days, 107 recorded recalls, 2026-11-15): the core hands
 ``prefetch`` the turn's message as the gateway built it. A Telegram reply carries the whole quoted message in front of
 what the person wrote (``[Replying to: "..."]``), an attachment carries a note with its saved path and instructions for
 the model (``[The user sent a document: ... saved at: /home/.../.hermes/cache/...]``), a cron run starts with the fixed

@@ -160,6 +160,31 @@ def test_the_map_ranks_by_the_settings_memory_runs_on(home, command, monkeypatch
     assert not any("low_trust" in fact["weak"] for fact in found["FACTS"])
 
 
+def test_the_map_says_when_there_is_no_settings_file(home, command):
+    """Memory runs on the defaults then, and the map names them as such: "config" is said of a file that was read."""
+    _remember(home / "memory_store.db")
+    assert _map(command("--json"))["SNAP"]["ranking"]["source"] == "config"  # a file without this plugin's settings
+    (home / "config.yaml").unlink()
+    ranking = _map(command("--json"))["SNAP"]["ranking"]
+    assert ranking == {"source": "absent", "min_trust": 0.3, "half_life": 0, "rerank": False, "meaning": False}
+
+
+def test_a_text_is_screened_once_for_a_map(home, command, monkeypatch):
+    """A map of a large store is mostly this check, and the command may run on a schedule: 12,000 facts took 16 s, each text
+    checked for the fact, for its version and for its author's name again. Nothing of it stays in memory after the map: a text may
+    be forgotten before the next one."""
+    from hermes_plugin_holographic import memory_map
+
+    asked = []
+    real = memory_map._secret_in
+    monkeypatch.setattr(memory_map, "_secret_in", lambda text: asked.append(text) or real(text))
+    _remember(home / "memory_store.db")
+    for _ in range(2):  # the second map checks them anew
+        asked.clear()
+        assert {f["text"] for f in _map(command("--json"))["FACTS"]} == set(FACTS)
+        assert {text: asked.count(text) for text in (*FACTS, "Дмитрий")} == dict.fromkeys((*FACTS, "Дмитрий"), 1)
+
+
 def test_an_empty_store_is_a_map_and_the_options_are_optional(installed):
     _remember(installed / "memory_store.db", facts=())
     empty = _map(_hermes(installed, "--json"))
@@ -225,6 +250,19 @@ def test_a_wrong_zone_is_named(home, command, zone):
     """No such name, an offset past a day, a path, a folder of the zone files: each fails in its own way in Python."""
     _remember(home / "memory_store.db")
     assert repr(zone) in _refusal(command("--json", "--tz", zone))
+
+
+def test_after_hermes_has_said_its_file_is_broken_the_last_line_is_the_commands(installed):
+    """Hermes keeps the last copy it could read and tells the person about the file in lines of its own, before the command."""
+    home = installed
+    _settings(home, scope="user")
+    assert "scope" in _refusal(_hermes(home, "--json"))
+    with (home / "config.yaml").open("a", encoding="utf-8") as file:  # saved half-way
+        file.write("\n bad: [")
+    run = _hermes(home, "--json")
+    said = run.stderr.decode("utf-8", "replace").strip().splitlines()
+    assert (run.returncode, run.stdout) == (2, b"")
+    assert len(said) > 1 and said[-1].startswith("holographic: no map: ") and "scope" in said[-1], said
 
 
 def test_settings_that_cannot_be_read_give_no_map(home, command, monkeypatch):

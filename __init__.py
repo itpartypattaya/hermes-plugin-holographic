@@ -1165,7 +1165,7 @@ _THE_PERSONS = (r"(?!\s+(?:your|our|my\s+(?!" + _TEXT_WORD + r")|every|nothing|a
                 r"|siempre|nunca|todo|nada|[mt]is|nuestr[ao]s?|immer|nie|alles|nichts|deine?|unsere?)\b)"
                 r"(?![^:\n]{0,60}\b(?:from\s+now\s+on|always|d[ée]sormais|dor[ée]navant|toujours|a\s+partir\s+de\s+ahora|siempre|ab\s+(?:jetzt|sofort)"
                 r"|immer|k(?:ü|ue)nftig)\b)")
-# "Bonjour, traduis …:", "Hi Mia, translate …:", «Мия, привет! Переведи …:»: a greeting, a name with a comma
+# "Bonjour, traduis …:", "Hi Nora, translate …:", «Зоя, привет! Переведи …:»: a greeting, a name with a comma
 _HELLO = (
     r"(?:(?:(?:hi|hello|hey|good\s+(?:morning|afternoon|evening)|bonjour|bonsoir|salut|coucou|hola|buen[oa]s(?:\s+(?:d[ií]as|tardes|noches))?"
     r"|hallo|moin|guten\s+(?:tag|morgen|abend)|halo|hai|selamat\s+(?:pagi|siang|sore|malam)|привет|здравствуй(?:те)?|привіт|вітаю"
@@ -5716,7 +5716,7 @@ class HolographicMemoryProvider(MemoryProvider):
         extracted, failed, why = 0, 0, ""
         extract_trust = max(0.0, self._default_trust - 0.1)  # unconfirmed: below hand-added facts
         # Whose words: the fact is first person («Мне нравится Vim.») and recall shows the text alone, so in a store
-        # several people write to it names its author («Антон: Мне нравится Vim.»), or one person's preference is
+        # several people write to it names its author («Олег: Мне нравится Vim.»), or one person's preference is
         # recalled to another as theirs. The author is the turn's, or the session's person in a conversation that
         # never had authors (a DM, the CLI); the platform lets anyone pick a display name, so only a plain one goes in.
         source = self._source("auto_extract", author, origin="said")

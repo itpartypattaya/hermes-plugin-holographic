@@ -828,7 +828,7 @@ class HistoryMixin:
                 if last["status"] != "ended":
                     raise NotFound(f"fact_id {fact_id} not found")
                 # a copy merged into another fact with that text: that fact says it too (another fact may change into
-                # an ended fact's text, add refuses only to store it anew; Anton's check of 0.33.3)
+                # an ended fact's text, add refuses only to store it anew; the check of 0.33.3)
                 if self._one("SELECT 1 FROM facts WHERE content = ?", (last["content"],)) \
                         or self._merged_head(last["content"], fact_id):
                     raise ValueError("another current fact already says this; forget one of them instead")

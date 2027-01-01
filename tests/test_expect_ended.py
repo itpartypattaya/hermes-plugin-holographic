@@ -1,4 +1,4 @@
-"""expect and an end another window wrote (review of 0.44.0, Fable 2026-12-09; Anton's choice 2026-12-10: option 1).
+"""expect and an end another window wrote (review of 0.44.0, Fable 2026-12-09; the maintainer's choice 2026-12-10: option 1).
 
 `end` closes the current version in place: the fact's head keeps its version id. So an agent that read a fact while
 it held and passed that id to `change` or `revert` after another window ended it brought the ended fact back without

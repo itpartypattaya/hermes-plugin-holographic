@@ -137,7 +137,7 @@ def test_never_such_in_a_mixed_batch_names_the_topic(home):
 
 
 def test_an_answer_that_approves_says_the_pc_takes_the_facts_at_its_next_sync(home):
-    """The owner's words (11.12.2026): Mia said «отправила факты на твой ПК» right after the answer, while nothing had
+    """The owner's words (11.12.2026): the agent said «отправила факты на твой ПК» right after the answer, while nothing had
     left yet — the PC takes approved facts at its next sync. The answer tells the agent so; an answer that approves
     nothing does not."""
     p = owner(home)

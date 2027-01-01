@@ -5,7 +5,8 @@
 `auto_extract` reads Indonesian. No new setting and no change of tables, prompts or of what the screen refuses.
 
 ### Added
-- **`auto_extract`: Indonesian preferences and decisions.** Sentences that open with the first-person statement
+- **`auto_extract`: Indonesian preferences and decisions (#291 by binarmultimedia-star).** Sentences that open with the
+  first-person statement
   («Saya lebih suka…», «Aku biasanya…», «Saya tidak suka…», «Saya benci…», «Warna favorit saya biru.») and group or
   project decisions («Kita sudah memutuskan…», «Kami sepakat…», «Kita pakai SQLite…», «Proyek ini menggunakan…»,
   «Aturan proyek ini adalah…», «Mulai sekarang kita memakai…») are stored as `user_pref` and `project` at trust 0.4, as

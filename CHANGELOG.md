@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.62.3 — 2027-01-02
+
+What the screen refuses changes: a login with its password after a file or a folder. No new setting and no change of tables or prompts.
 
 ### Fixed
 - **A file or a folder named shortly before a login does not let the password through.** «Die Datei enthält Login:

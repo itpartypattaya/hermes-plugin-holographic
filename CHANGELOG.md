@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.62.0 — 2027-01-01
+
+`auto_extract` reads Indonesian. No new setting and no change of tables, prompts or of what the screen refuses.
 
 ### Added
 - **`auto_extract`: Indonesian preferences and decisions.** Sentences that open with the first-person statement

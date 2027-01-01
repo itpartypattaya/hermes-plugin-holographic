@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.62.2 — 2027-01-01
 
 What the screen refuses changes: a login with its password in a list, and after the words for access in other languages. No new
 setting and no change of tables or prompts.

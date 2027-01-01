@@ -60,6 +60,7 @@ hermes plugins install holographic --ref <标签对应的 40 位提交哈希> --
 | `hermes memory setup` | 设置向导，询问主要参数 |
 | `hermes memory status` | 显示当前启用的记忆及其状态 |
 | `hermes holographic map --json` | 记忆地图：把数据库导出为 JSON 快照，自动找到数据库。其他参数：`--tz`、`--max-facts` |
+| `hermes holographic stats --json` | 只输出两个数字：当前有多少条事实，其中最近七天新增多少。其他参数：`--home` |
 | `python <插件目录>/memory_map.py --store PATH --json` | 同上，用于指定的任意数据库。其他参数：`--hermes-home`、`--tz`、`--now`、`--config`、`--max-facts`、`--max-entities` |
 | `python <插件目录>/bridge_endpoint.py endpoint --hermes-home <home> --db <store>` | 记忆互通的 Hermes 端；完整命令由 `holomem bridge setup` 给出 |
 | `python -m bridge_endpoint candidates --hermes-home <home>` | 查看有多少事实在等你决定是否发往电脑，不显示内容。需在插件目录下运行 |

@@ -41,6 +41,26 @@ expanded and a managed `config.yaml` laid over the owner's. The names in the map
   before this command, and a home where another memory provider is active, answer exit 2 as well (`'holographic' is not a
   hermes command`).
 
+### Only the numbers
+
+```
+hermes holographic stats [--json] [--home PATH]
+{"schema_version": 1, "current": 43, "new_7d": 3}
+```
+
+For a caller that says how the memory is doing where personal data must not be: one line of JSON with whole numbers, and
+no text of the store on stdout or stderr. `current` is `SNAP.counts.current` of the map. `new_7d` is how many of those were
+first told today or in the six days before, by the machine's own days and by the first version of the fact (by the row's
+own date in a store without a history); a fact reworded today is not new. The map's feed goes one day further back and lists
+facts that have ended since, so its "new" may differ.
+
+- `--home`: the Hermes home the caller means. For another one the answer is exit 3, never the numbers of somebody else.
+- Exit 3: there is nothing to count, and stderr says why: no store yet; `scope` is not `profile`; another home; the
+  store lies outside the home (a `db_path` written out in full is copied with a profile and goes on naming the old
+  profile's store); nobody could read the settings. Exit 1: the store could not be read. Exit 2 is Hermes's own, for a
+  command it does not know: another memory provider, or this plugin before the command.
+- The store is read at one moment and closed before the texts are screened, so a writer does not wait for the check.
+
 ### The script
 
 ```

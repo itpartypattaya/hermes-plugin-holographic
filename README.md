@@ -669,7 +669,16 @@ hermes holographic map --json --tz=+07:00 --max-facts 400     # dates in this zo
 hermes -p work holographic map --json > map.json              # another profile, into a file
 ```
 
-It finds the store and the search settings by itself, opens the store read-only, and prints the facts' texts: treat the
+How many facts there are, without any of their text:
+
+```bash
+hermes holographic stats --json                               # {"schema_version": 1, "current": 43, "new_7d": 3}
+```
+
+`current` is the number of current facts on the map, `new_7d` how many of them were first told today or in the six days
+before. Exit code 3: there is nothing to count ([docs/memory-map.md](docs/memory-map.md#only-the-numbers)).
+
+`map` finds the store and the search settings by itself, opens the store read-only, and prints the facts' texts: treat the
 file as personal data. Exit code 0: the map is on stdout. 2: there is no map to give (no store yet, or `scope` is not
 `profile`, so each person or chat has a store of its own). 1: the store could not be read. The reason is on stderr, without
 the text of any fact. For the store of one person or chat, name the file: `memory_map.py --store PATH`.

@@ -53,6 +53,7 @@ from .store import MemoryStore
 from .text import NEGATORS, analyze, name_forms, name_keys
 
 SCHEMA_VERSION = 1
+STATS_SCHEMA_VERSION = 1  # of count_facts
 # Words for trust (design, decided 29.10.2026), on the number rounded to hundredths (0.30000000000000004 is stored)
 TRUST_NORMAL, TRUST_STRONG = 0.45, 0.65
 STALE_DAYS = 60  # review()'s "never recalled" and "unconfirmed inference"
@@ -459,20 +460,27 @@ class _Snapshot:
         return [dict(r) for r in self.s.read(sql, params)]
 
     # -- facts --
-    def build(self) -> dict:
-        s = self.s
+    def current_rows(self) -> tuple[dict[int, dict], dict[int, dict | None]]:
+        """(the current facts, those put back beside their tombstone), fact_id -> row; what the screen hides is still among
+        the first. A forgotten fact whose row lies beside its tombstone (a backup put back) is not in the map, as the next
+        writer's open would leave it: with its versions and its copies, and those of any keep that has a tombstone (None:
+        such a copy has no row of its own)."""
         current = {r["fact_id"]: r for r in self.rows(
             "SELECT fact_id, content, category, trust_score, retrieval_count, helpful_count, created_at, updated_at "
             "FROM facts ORDER BY fact_id")}
-        # A forgotten fact whose row lies beside its tombstone (a backup put back) is not in the map, as the next writer's
-        # open would leave it: with its versions and its copies, and those of any keep that has a tombstone.
-        beside, unsaid = set(), []
+        beside = set()
         if self.history and self.has("forgotten"):
-            beside = set(s.beside_their_tombstone())
+            beside = set(self.s.beside_their_tombstone())
             if self.has("fact_merges"):
                 beside |= {r["from_fact_id"] for r in self.rows(
                     "SELECT from_fact_id, into_fact_id FROM fact_merges WHERE into_fact_id IN (SELECT fact_id FROM "
                     "forgotten)")}
+        return current, {fact_id: current.pop(fact_id, None) for fact_id in beside}
+
+    def build(self) -> dict:
+        s = self.s
+        current, put_back = self.current_rows()
+        beside, unsaid = put_back.keys(), [row["content"] for row in put_back.values() if row]
         versions: dict[int, list[dict]] = {}
         if self.history:
             for r in self.rows("SELECT * FROM fact_versions ORDER BY fact_id, seq"):
@@ -480,7 +488,6 @@ class _Snapshot:
                     unsaid.append(r["content"])
                     continue
                 versions.setdefault(r["fact_id"], []).append(r)
-        unsaid += [current.pop(fact_id)["content"] for fact_id in beside & current.keys()]
         merges = {r["from_fact_id"]: r for r in self.rows(
             "SELECT from_fact_id, into_fact_id, merged_at FROM fact_merges ORDER BY from_fact_id")} \
             if self.has("fact_merges") else {}
@@ -1064,6 +1071,31 @@ def export_map(store_path, *, hermes_home=None, tz=None, now: datetime | None = 
     finally:
         store.close()
         _screened.cache_clear()  # no text stays in the process: it may be forgotten before the next map
+
+
+def count_facts(store_path, *, now: datetime | None = None) -> dict:
+    """{"schema_version", "current", "new_7d"}: how many facts the map would show as current (SNAP.counts.current) and how
+    many of them were first recorded today or in the six days before, by the machine's own days. Two numbers and no text,
+    for a caller that shows nothing else (`hermes holographic stats`). Read-only; raises FileNotFoundError when there is no
+    store file. The store is closed before the texts are screened: that is most of the work, and in rollback-journal mode
+    a writer waits for the reader."""
+    made = (now or datetime.now(timezone.utc)).astimezone()
+    store = _ReadOnlyStore(store_path)
+    try:
+        snapshot = _Snapshot(store, made, "", None, {})
+        current, _ = snapshot.current_rows()
+        first = {r["fact_id"]: r["recorded_on"] for r in snapshot.rows(  # SQLite gives recorded_on of the row MIN() took
+            "SELECT fact_id, recorded_on, MIN(seq) FROM fact_versions GROUP BY fact_id")} if snapshot.history else {}
+    finally:
+        store.close()
+    try:
+        shown = [row for row in current.values() if not _screen(row["content"])]
+    finally:
+        _screened.cache_clear()  # as in export_map
+    since = (made.date() - timedelta(days=WEEK_DAYS - 1)).isoformat()
+    days = [first.get(row["fact_id"]) or _day(store, row["created_at"]) for row in shown]
+    return {"schema_version": STATS_SCHEMA_VERSION, "current": len(shown),
+            "new_7d": sum(day is not None and day >= since for day in days)}
 
 
 def main(argv=None, *, config: dict | None = None) -> int:

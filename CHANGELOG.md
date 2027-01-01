@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+A new command that only counts. No new setting and no change of tables or prompts.
+
+### Added
+- **`hermes holographic stats`: two numbers of the store, without any text of it.** `{"schema_version": 1, "current": 43,
+  "new_7d": 3}`: how many current facts the memory map shows, and how many of them were first told today or in the six days
+  before. It is for a page or a message that says how the memory is doing and must not hold personal data (hermes-field-notes
+  puts such a line on its pinned dashboard). `--home PATH` refuses to answer for another Hermes home, and a store outside the
+  profile's home is refused too: a `db_path` written out in full is copied with the profile, and the numbers would be of the
+  old one. Exit 3: there is nothing to count; 1: the store could not be read.
+
 ## 0.62.3 — 2027-01-02
 
 What the screen refuses changes: a login with its password after a file or a folder. No new setting and no change of tables or prompts.

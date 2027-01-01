@@ -76,6 +76,7 @@ hermes plugins install holographic --ref <полный хэш коммита н�
 | `hermes memory setup` | Мастер настройки: спрашивает основные параметры |
 | `hermes memory status` | Показывает, какая память включена и работает ли она |
 | `hermes holographic map --json` | Карта памяти: снимок базы в JSON; базу находит сама. Дополнительно: `--tz`, `--max-facts` |
+| `hermes holographic stats --json` | Только числа: сколько фактов сейчас в памяти и сколько из них новых за семь дней. Дополнительно: `--home` |
 | `python <папка плагина>/memory_map.py --store PATH --json` | То же для любой указанной базы. Дополнительно: `--hermes-home`, `--tz`, `--now`, `--config`, `--max-facts`, `--max-entities` |
 | `python <папка плагина>/bridge_endpoint.py endpoint --hermes-home <home> --db <store>` | Сторона Hermes в мосте с ПК; строку целиком печатает `holomem bridge setup` |
 | `python -m bridge_endpoint candidates --hermes-home <home>` | Показывает, сколько фактов ждут решения об отправке на ПК, без их текстов. Запускать из папки плагина |
@@ -289,7 +290,10 @@ hermes holographic map --json --tz=+07:00 --max-facts 400     # даты в эт
 hermes -p work holographic map --json > map.json              # другой профиль, в файл
 ```
 
-Команда есть, когда эта память включена (`memory.provider: holographic`). Базу и настройки она находит сама. Код выхода 0:
+`hermes holographic stats --json` выводит только два числа, без текстов: сколько фактов действует сейчас и сколько из них
+впервые записано за семь дней, считая сегодня. Код выхода 3 значит, что считать нечего.
+
+Команда `map` есть, когда эта память включена (`memory.provider: holographic`). Базу и настройки она находит сама. Код выхода 0:
 карта готова. 2: показывать нечего, базы ещё нет или `scope` не `profile` и у каждого человека или чата база своя. 1: базу не
 удалось прочитать. Причина выводится в stderr без текстов фактов. Для базы одного человека или чата укажите файл:
 `memory_map.py --store PATH`. Подробнее: [docs/memory-map.md](docs/memory-map.md).

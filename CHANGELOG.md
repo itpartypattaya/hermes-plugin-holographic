@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.62.1 — 2027-01-01
 
 What the screen refuses changes: a login with a password made of words around a few digits. No new setting and no change of
 tables or prompts.

@@ -1469,11 +1469,16 @@ _RE_HAS_A_PATH = re.compile(
     _RE_A_FOLDER.pattern + r"|(?<!\w)(?:файл\w{0,2}|files?(?![ \t]+(?:server|share|storage))|репозитори\w{1,3}|репо|ветк\w{1,2}|модел\w{1,3}|образ\w{0,2}|пакет\w{0,2}|repo(?:sitory)?|branch|model|image"
     r"|package|page|типы?|виды?|способы?|уров(?:ень|ни)|тарифы?|types?|methods?|levels?|plans?|options?|kinds?|logs?)(?!\w)", re.IGNORECASE)
 # The same in the other languages; not after a server, «Identifiants du serveur de fichiers»
-_RE_A_PATH_ABROAD = re.compile(
+_A_PATH_ABROAD = (
     r"(?<!\w)(?:ordner\w{0,2}|verzeichnis\w{0,3}|datei(?:en)?|carpetas?|archivos?|repositori\w{1,2}|dossiers?|fichiers?|d[ée]p[ôo]ts?|pastas?|arquivos?"
     r"|reposit[óo]rios?|cartell[ae]|mapp?en?|bestand(?:en)?|folder\w{0,3}|katalog\w{0,3}|plik\w{0,3}|repozytori\w{1,3}|klas[öo]r\w{0,3}|dosya\w{0,3}|berkas"
     r"|тек(?:а|и|у|ою)|репозиторі\w{1,3}|гілк\w{1,2})(?!\w)"
-    r"|文件(?!服)|資料夾|目录|目錄|仓库|倉庫|分支|フォルダ|ファイル(?!サ)|リポジトリ|ブランチ|폴더|파일(?!\s?서버)|저장소|브랜치|โฟลเดอร์|ไฟล์|फ़ोल्डर|फोल्डर|ফোল্ডার|مجلد|مستودع", re.IGNORECASE)
+    r"|文件(?!服)|資料夾|目录|目錄|仓库|倉庫|分支|フォルダ|ファイル(?!サ)|リポジトリ|ブランチ|폴더|파일(?!\s?서버)|저장소|브랜치|โฟลเดอร์|ไฟล์|फ़ोल्डर|फोल्डर|ফোল্ডার|مجلد|مستودع")
+_RE_A_PATH_ABROAD = re.compile(_A_PATH_ABROAD, re.IGNORECASE)
+# Turkish and the scripts of _ACCOUNT_OTHER say what is opened right before the word: «Klasöre erişim: …», «文件夹的账号: …». A file
+# further off is no such thing, «Datei hochgeladen – Login: …», and in the other languages it stands after the word (2027-01-02).
+_RE_OPENED_BEFORE = re.compile(r"(?:eri[şs]im|giri[şs]|hesa[pb])\w*|" + _ACCOUNT_OTHER, re.IGNORECASE)
+_RE_A_PATH_RIGHT_BEFORE = re.compile(r"(?:" + _A_PATH_ABROAD + r")夹?\s?(?:的|へ?の|의|का|की|के)?\s{0,3}\Z", re.IGNORECASE)
 _RE_WEB_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}", re.IGNORECASE)  # "t.me", "status.example.com"
 _RE_WEB_ZONE = re.compile(r"\.(?:com|net|org|info|io|me|ru|su|рф|club|online|app|dev|site|work|co|ai|ua|kz|by|th|de|fr|uk|eu|us|biz|pro|shop|store|tech"
                           r"|technology|cloud|digital|blog|page|link|team|studio|design|media|news|space|world|group|network)\Z", re.IGNORECASE)
@@ -1572,13 +1577,14 @@ def _opens_an_account(pair: re.Match) -> bool:
             given and _RE_MIXED.fullmatch(value) and not (titled and (service or not plain))) \
             or (_RE_A_FOLDER if usual else _RE_HAS_A_PATH).search(between):
         return False
-    path = None if usual else _RE_A_PATH_ABROAD.search(between)
-    if path and not (signed_in and signed_in.start() < path.start()):
-        return False
-    if not usual:  # or before the word: «Klasöre erişim: …», «文件夹的账号: …»
-        ahead = re.split(r"[\n,.;:!?，。；：！？]", pair.string[max(0, pair.start() - 24):pair.start()])[-1]
-        if _RE_A_PATH_ABROAD.search(ahead) and not _RE_SIGNED_IN_TO.search(ahead):
+    if not usual and not names_a_login:  # «Login zum Ordner: …» is a login, whatever it opens
+        path = _RE_A_PATH_ABROAD.search(between)
+        if path and not (signed_in and signed_in.start() < path.start()):
             return False
+        if _RE_OPENED_BEFORE.fullmatch(pair.group("word")):
+            ahead = re.split(r"[\n,.;:!?，。；：！？]", pair.string[max(0, pair.start() - 24):pair.start()])[-1]
+            if _RE_A_PATH_RIGHT_BEFORE.search(ahead) and not _RE_SIGNED_IN_TO.search(ahead):
+                return False
     if usual:  # «admin/qwerty123», «root/123456»; not a role, «user/read-only»
         if "/" in pair.string[pair.end("login"):pair.start("value")]:
             value = value.split("/")[0]  # «admin/Summer2024/2FA»

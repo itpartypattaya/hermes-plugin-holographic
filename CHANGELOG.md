@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **A file or a folder named shortly before a login does not let the password through.** «Die Datei enthält Login:
+  vera/Kitty2019», "Shared folder login: vera/Kitty2019" and "In folder backups — Login: vera/Kitty2019" were stored, recalled
+  and sent to the services of search by meaning in 0.62.2, though 0.62.1 refused them: any word for a file or a folder in the 24
+  characters before the word for the login made the pair a path. Now it does so only right before the word, in the languages that
+  say there what is opened («Klasöre erişim: team/Foto2024», «文件夹的账号: team/Photos2024»), and never for a word that names the
+  login itself («Login zum Ordner: vera/Kitty2019»).
+
 ## 0.62.2 — 2027-01-01
 
 What the screen refuses changes: a login with its password in a list, and after the words for access in other languages. No new

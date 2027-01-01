@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.63.0 — 2027-01-02
 
 A new command that only counts. No new setting and no change of tables or prompts.
 

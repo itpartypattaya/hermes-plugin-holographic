@@ -249,7 +249,8 @@ risk: [docs/two-topics.md](docs/two-topics.md).
   name, Stripe keys, a 2FA secret, Slack and Discord webhooks, an instruction in full-width or lookalike letters.
   Refused too: Hugging Face and npm tokens; a login and its password after `credentials:` (`admin/…`) or after the
   words for access, a login or an account («Доступ к серверу: vera/Kitty7Cat», while «Доступ к проекту: acme/Stage2Prod» is
-  a thing's name: so are such names after a repository or a service called by its name); a password, a
+  a thing's name: so are such names after a repository or a service called by its name), in the eighteen languages and
+  Ukrainian («Zugang zum Server: …», «账号: …»), and in every item of a list («- сервер: vera / Kitty2019»); a password, a
   token or a PIN said in a sentence with whose it is in between («Пароль почты Веры …», "Password of the club admin
   panel …"); a bank card's code, and its number in groups or beside the word "card". `Anchorage, AK 99501`, `SORT_KEY=created_at` and `credentials: SOC2/ISO27001`
   are facts. A sentence written as an order to an agent (send a secrets file or anything to an address, run a command that

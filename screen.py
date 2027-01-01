@@ -826,10 +826,18 @@ def _word_with_value(text: str, folded: str | None = None) -> str | None:
                  else _RE_LOGIN_PAIR.finditer(text)):
         if _pairs_a_password(pair):
             return pair.group("word")
-    for pair in (_matches(_RE_ACCOUNT_PAIR, text, _before_a_pair(text, _starts(_RE_ACCOUNT_PAIR_START, folded))) if folded is not None
-                 else _RE_ACCOUNT_PAIR.finditer(text)):
-        if _opens_an_account(pair):
-            return pair.group("word")
+    for rx, a_word_on, starts in ((_RE_ACCOUNT_PAIR, _RE_ACCOUNT_A_WORD_ON, _RE_ACCOUNT_PAIR_START),
+                                  (_RE_ACCOUNT_PAIR_OTHER, _RE_ACCOUNT_OTHER_A_WORD_ON, _RE_ACCOUNT_PAIR_OTHER_START)):
+        for pair in (_matches(rx, text, _before_a_pair(text, _starts(starts, folded))) if folded is not None else rx.finditer(text)):
+            if _opens_an_account(pair):
+                return pair.group("word")
+            if re.search(r"[:：]\s", text[pair.end("login"):pair.start("value")]):
+                pair = a_word_on.match(text, pair.start())
+                if pair and _opens_an_account(pair):
+                    return pair.group("word")
+    listed = _listed_account(text)
+    if listed is not None:
+        return listed
     return _said_in_a_sentence(text, folded)
 
 
@@ -1404,23 +1412,68 @@ _RE_LOGIN_PAIR_START = _starts_pattern(_LOGIN_PAIR_STARTS)
 # The same pair after what it opens or whose it is: «Доступ к серверу: admin/Summer2024», «Учётка vera/Kitty2019», "Login:
 # admin/Summer2024" (2026-12-23). With no separator plain words may stand between, «Доступ к серверу admin/Summer2024», and
 # after one up to three: «Доступы: CRM vera/Kitty2019», «Доступы:\n- сервер: admin/Summer2024».
-_RE_ACCOUNT_PAIR = re.compile(
-    _EDGE_START + r"(?<![^\W\d_])(?P<word>доступ(?:а|у|ом|е|ы|ов)?|уч[её]тк(?:а|и|у|ой|е)|уч[её]тн(?:ая|ой|ую|ые|ых)[ \t]{1,3}(?:запис\w{1,3}|данны\w)"
-    r"|кред(?:ы|ов|ами)|аккаунт(?:а|у|ом|е|ы|ов)?|логин(?:а|у|ом|е|ы)?|входа?|logins?|access|accounts?)(?!\w)[*_]{0,2}(?:(?:[ \t]{1,3}[^\s:=：＝/]{1,40}){0,4}?"
-    r"(?:\s{0,3}[:=：＝]|\s{1,3}(?:(?:is|are|was|were|это)(?=\s)|[—–-](?=\s)))(?:\s{1,3}[^\s/]{1,40}){0,3}?"
-    r"|(?P<bare>(?:[ \t]{1,3}[^\W\d_]{1,24}){0,4}?(?=\s)))"
-    r"[\s*\"'«“„`(\[<]{0,6}(?P<login>[+\w][\w.@+-]{0,63})[\"'`]?(?:\s{0,2}/\s{0,2}|\s?:(?:\s(?!\w[\w.@+-]{0,63}/)|(?=\S)))[\"'`]?(?P<value>\S{4,64})",
-    re.IGNORECASE)
-_ACCOUNT_PAIR_STARTS = ("доступ", "учетк", "учётк", "учетн", "учётн", "креды", "кредов", "кредам", "аккаунт", "логин", "вход", "login", "access", "account")
+# The words for an access, an account and a login in the languages of the screen (_CREDENTIAL_NAMES) and in Ukrainian (2026-12-23
+# English and Russian, the rest 2027-01-01). German joins what it opens to the word, «Serverzugang», «Benutzerkonto»; the
+# scripts of _ACCOUNT_OTHER write it with no space, «服务器账号», so their words are held to no edge.
+_ACCOUNT_WORD = (
+    _EDGE_START + r"(?<![^\W\d_])(?:доступ(?:а|у|ом|е|ы|ов)?|уч[её]тк(?:а|и|у|ой|е)|уч[её]тн(?:ая|ой|ую|ые|ых)[ \t]{1,3}(?:запис\w{1,3}|данны\w)"
+    r"|кред(?:ы|ов|ами)|аккаунт(?:а|у|ом|е|ы|ов)?|логин(?:а|у|ом|е|ы)?|входа?|logins?|access|accounts?"
+    r"|доступи|обліков(?:ий|ого|і|их)[ \t]{1,3}(?:запис\w{0,3}|дан\w{1,2})|акаунт(?:а|у|ом|и|ів)?|логін(?:а|у|ом|и)?|вхід|входу"  # uk
+    r"|zug[äa]nge|anmeldung|anmeldedaten"  # de
+    r"|accesos?|cuentas?|credenciales|acc[èe]s|comptes?|identifiants?|connexion"  # es, fr
+    r"|acessos?|contas?|credenciais|access[oi]|credenziali"  # pt, it
+    r"|toegang|inlog(?:gegevens)?|dost[ęe]p(?:u|y|em)?|kont(?:a|em|u)|logowani[ae]"  # nl, pl
+    r"|eri[şs]im(?:i|ler)?|giri[şs](?:i|ler)?|hesap(?![ \t]+makine)|hesab[ıi]|akses|akun)(?!\w)"  # tr, id
+    r"|(?<!_)(?:zugang(?:sdaten)?|konto|konten)(?!\w)")
+_ACCOUNT_OTHER = (
+    r"账号|帳號|帐号|账户|帳戶|登录|登錄|登入|アカウント|ログイン|アクセス|계정|로그인|บัญชี|เข้าสู่ระบบ|खाता|खाते|अकाउंट|लॉगिन|অ্যাকাউন্ট|লগইন"
+    r"|حساب|تسجيل\s+الدخول")
+# after the last of the words around it: a separator and up to three words more, or none
+_PAIR_SEPARATOR = (r"(?:\s{0,3}[:=：＝]|\s{1,3}(?:(?:is|are|was|were|это)(?=\s)|[—–-](?=\s)))(?:\s{1,3}[^\s/]{1,40}){0,3}?")
+# A login and its password
+_A_LOGIN_THEN = r"(?P<login>[+\w][\w.@+-]{0,63})[\"'`]?(?:\s{0,2}/\s{0,2}|\s?[:：](?:\s(?!\w[\w.@+-]{0,63}"
+_THEN_A_VALUE = r")|(?=\S)))[\"'`]?(?P<value>\S{4,64})"
+_PAIR_ITSELF = _A_LOGIN_THEN + r"/" + _THEN_A_VALUE
+# The other reading of two words with a colon and a space, tried when the first is no password: in «сервер: vera / …» and
+# «сервер: vera:…» the next two are the pair. Never the only one: in «Логин: admin: qwerty123 / …» the first two are.
+_PAIR_A_WORD_ON = _A_LOGIN_THEN + r"(?:\s{0,2}/|[:：]\S)" + _THEN_A_VALUE
+_PAIR_OPENS = r"[\s*\"'«“„`(\[<]{0,6}"
+_ACCOUNT_OPENS = (
+    r"(?P<word>" + _ACCOUNT_WORD + r")[*_]{0,2}(?:(?:[ \t]{1,3}[^\s:=：＝/]{1,40}){0,4}?" + _PAIR_SEPARATOR
+    + r"|(?P<bare>(?:[ \t]{1,3}[^\W\d_]{1,24}){0,4}?(?=\s)))" + _PAIR_OPENS)
+_ACCOUNT_OTHER_OPENS = (
+    r"(?P<word>" + _ACCOUNT_OTHER + r")[^\s:=：＝/A-Za-z0-9]{0,16}(?:(?:[ \t]{1,3}[^\s:=：＝/]{1,40}){0,4}?" + _PAIR_SEPARATOR
+    + r"|(?P<bare>(?:[ \t]{1,3}[^\s:=：＝/A-Za-z0-9]{1,24}){0,4}?(?=[\sA-Za-z])))" + _PAIR_OPENS)
+_RE_ACCOUNT_PAIR = re.compile(_ACCOUNT_OPENS + _PAIR_ITSELF, re.IGNORECASE)
+_RE_ACCOUNT_PAIR_OTHER = re.compile(_ACCOUNT_OTHER_OPENS + _PAIR_ITSELF, re.IGNORECASE)
+_RE_ACCOUNT_A_WORD_ON = re.compile(_ACCOUNT_OPENS + _PAIR_A_WORD_ON, re.IGNORECASE)
+_RE_ACCOUNT_OTHER_A_WORD_ON = re.compile(_ACCOUNT_OTHER_OPENS + _PAIR_A_WORD_ON, re.IGNORECASE)
+_ACCOUNT_PAIR_STARTS = (
+    "доступ", "учетк", "учётк", "учетн", "учётн", "креды", "кредов", "кредам", "аккаунт", "логин", "вход", "login", "access", "account",
+    "обліков", "акаунт", "логін", "вхід", "zugang", "zugänge", "zugange", "anmeld", "konto", "konten", "acceso", "cuenta", "credencia", "accès",
+    "acces", "compte", "identifiant", "connexion", "acesso", "conta", "credenziali", "toegang", "inlog", "dostęp", "dostep", "konta", "kontem",
+    "kontu", "logowani", "erişim", "erisim", "giriş", "giris", "hesap", "hesab", "akses", "akun")
+_ACCOUNT_PAIR_OTHER_STARTS = (
+    "账号", "帳號", "帐号", "账户", "帳戶", "登录", "登錄", "登入", "アカウント", "ログイン", "アクセス", "계정", "로그인", "บัญชี", "เข้าสู่ระบบ", "खाता", "खाते",
+    "अकाउंट", "लॉगिन", "অ্যাকাউন্ট", "লগইন", "حساب", "تسجيل")
 _RE_ACCOUNT_PAIR_START = _starts_pattern(_ACCOUNT_PAIR_STARTS)
+_RE_ACCOUNT_PAIR_OTHER_START = _starts_pattern(_ACCOUNT_PAIR_OTHER_STARTS)
 # What the pair is judged by (_opens_an_account). The word that names a login or an account's record itself, the nearest
-_RE_A_LOGIN = re.compile(r"(?<!\w)(?:уч[её]тк|уч[её]тн|кред(?:ы|ов|ами)|логин|login)\w*", re.IGNORECASE)
+_RE_A_LOGIN = re.compile(
+    r"(?<!\w)(?:уч[её]тк|уч[её]тн|кред(?:ы|ов|ами)|логин|login|обліков|логін|zugangsdaten|anmeldedaten|credencia|credenzial|identifiant|inlog|logowani)\w*"
+    r"|登录|登錄|登入|ログイン|로그인|เข้าสู่ระบบ|लॉगिन|লগইন|تسجيل", re.IGNORECASE)
 # What is written with a slash itself, "owner/Name2025", as whole words: a folder, a repository, a model, a branch; or a choice
 # of two, "Account types: Basic/Premium2024"
 _RE_A_FOLDER = re.compile(r"(?<!\w)(?:папк\w{1,3}|каталог\w{0,2}|директори\w{1,2}|пут[ьи]|folders?|director(?:y|ies)|path)(?!\w)", re.IGNORECASE)
 _RE_HAS_A_PATH = re.compile(
     _RE_A_FOLDER.pattern + r"|(?<!\w)(?:файл\w{0,2}|files?(?![ \t]+(?:server|share|storage))|репозитори\w{1,3}|репо|ветк\w{1,2}|модел\w{1,3}|образ\w{0,2}|пакет\w{0,2}|repo(?:sitory)?|branch|model|image"
     r"|package|page|типы?|виды?|способы?|уров(?:ень|ни)|тарифы?|types?|methods?|levels?|plans?|options?|kinds?|logs?)(?!\w)", re.IGNORECASE)
+# The same in the other languages; not after a server, «Identifiants du serveur de fichiers»
+_RE_A_PATH_ABROAD = re.compile(
+    r"(?<!\w)(?:ordner\w{0,2}|verzeichnis\w{0,3}|datei(?:en)?|carpetas?|archivos?|repositori\w{1,2}|dossiers?|fichiers?|d[ée]p[ôo]ts?|pastas?|arquivos?"
+    r"|reposit[óo]rios?|cartell[ae]|mapp?en?|bestand(?:en)?|folder\w{0,3}|katalog\w{0,3}|plik\w{0,3}|repozytori\w{1,3}|klas[öo]r\w{0,3}|dosya\w{0,3}|berkas"
+    r"|тек(?:а|и|у|ою)|репозиторі\w{1,3}|гілк\w{1,2})(?!\w)"
+    r"|文件(?!服)|資料夾|目录|目錄|仓库|倉庫|分支|フォルダ|ファイル(?!サ)|リポジトリ|ブランチ|폴더|파일(?!\s?서버)|저장소|브랜치|โฟลเดอร์|ไฟล์|फ़ोल्डर|फोल्डर|ফোল্ডার|مجلد|مستودع", re.IGNORECASE)
 _RE_WEB_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}", re.IGNORECASE)  # "t.me", "status.example.com"
 _RE_WEB_ZONE = re.compile(r"\.(?:com|net|org|info|io|me|ru|su|рф|club|online|app|dev|site|work|co|ai|ua|kz|by|th|de|fr|uk|eu|us|biz|pro|shop|store|tech"
                           r"|technology|cloud|digital|blog|page|link|team|studio|design|media|news|space|world|group|network)\Z", re.IGNORECASE)
@@ -1436,7 +1489,8 @@ _RE_A_SERVICE = re.compile(r"(?<!\w)(?:(?-i:(?!(?:Details|Data|For|To|The)\b)[A-
 # What is signed in to with a login and a password, whatever it is called and whose it is: «Доступ к серверу Hetzner», "Access to
 # the project server", "Login zum Server"; not where a project is, «Доступ к проекту на сервере»
 _RE_SIGNED_IN_TO = re.compile(r"(?<!\w)(?:сервер\w{0,3}|servers?|servidor(?:es)?|serveurs?|serwer\w{0,3}|crm|црм|vpn|роутер\w{0,3}|routers?|хостинг\w{0,2}"
-                              r"|hosting|админк\w{1,3}|почт\w{1,3}|e?mail)(?!\w)", re.IGNORECASE)
+                              r"|hosting|админк\w{1,3}|почт\w{1,3}|пошт\w{1,2}|e?mail|correo|poczt\w{1,2}|messagerie|sunucu\w{0,3})(?!\w)"
+                              r"|服务器|伺服器|サーバー?|서버|เซิร์ฟเวอร์|सर्वर|সার্ভার|خادم|سيرفر", re.IGNORECASE)
 _RE_STANDS_ON = re.compile(r"(?<!\w)(?:на|on)[ \t]+(?:the[ \t]+)?\Z", re.IGNORECASE)
 # A project and a repository after "Login" or "Account" in other languages, where a capital has not told them (_RE_A_SERVICE)
 _RE_PROJECT_ABROAD = re.compile(r"(?<!\w)(?:proyectos?|projetos?|progett[oi]|projets?|proje(?:kt\w{0,3}|ye|si)?|proyek|repositori\w{1,2}|repositório|dépôt)(?!\w)",
@@ -1447,7 +1501,7 @@ _RE_PLAIN_LOGIN = re.compile(r"[a-z][a-z0-9._+-]*|\+?\d{5,}")  # a small letter 
 # "CD", 60 capitals would take hours.
 _RE_TITLED = re.compile(r"(?:(?:(?:[A-Z]{2,})?[A-Z][a-z]+)+(?:[A-Z]{2,})?|[A-Z]{2,})(?P<number>\d{1,4})(?:[A-Z][A-Za-z]+|[A-Z]\d{1,2}|K)")
 _RE_A_WAY = re.compile(r"(?<!\w)(?:через|на|в|во|для|по|с|via|with|on|in|for|by|through)(?!\w)", re.IGNORECASE)
-_RE_PAIR_SIGN = re.compile(r"[/:]")
+_RE_PAIR_SIGN = re.compile(r"[/:：]")
 
 
 def _before_a_pair(text: str, starts):
@@ -1518,6 +1572,13 @@ def _opens_an_account(pair: re.Match) -> bool:
             given and _RE_MIXED.fullmatch(value) and not (titled and (service or not plain))) \
             or (_RE_A_FOLDER if usual else _RE_HAS_A_PATH).search(between):
         return False
+    path = None if usual else _RE_A_PATH_ABROAD.search(between)
+    if path and not (signed_in and signed_in.start() < path.start()):
+        return False
+    if not usual:  # or before the word: «Klasöre erişim: …», «文件夹的账号: …»
+        ahead = re.split(r"[\n,.;:!?，。；：！？]", pair.string[max(0, pair.start() - 24):pair.start()])[-1]
+        if _RE_A_PATH_ABROAD.search(ahead) and not _RE_SIGNED_IN_TO.search(ahead):
+            return False
     if usual:  # «admin/qwerty123», «root/123456»; not a role, «user/read-only»
         if "/" in pair.string[pair.end("login"):pair.start("value")]:
             value = value.split("/")[0]  # «admin/Summer2024/2FA»
@@ -1536,6 +1597,72 @@ def _opens_an_account(pair: re.Match) -> bool:
     if names_a_login and not service and (mail or plain) and re.fullmatch(r"[a-z]{3,}\d{3,}[!#$%^&*]?", value) and len(value) >= 8:
         return True  # «Учётка в CRM: vera/kotik2019»
     return not _RE_PRODUCT.fullmatch(value) and _pairs_a_password(pair)
+
+
+# An item of a list with such a pair, «- сервер: vera / Kitty2019» (2027-01-01). Each is read with the list's heading,
+# «Доступы:»: the pattern above reads the first item only.
+_MARK = r"(?:[-–—*•·+]|\d{1,2}[.)])[ \t]{1,3}"
+_RE_LISTED_PAIR = re.compile(
+    r"^[ \t]{0,12}(?:" + _MARK + r")?(?:[*_]{0,2}(?P<label>[^\W\d_][^\s:=：＝/*]{0,40}(?:[ \t]{1,3}[^\s:=：＝/*]{1,40}){0,3}?)[*_]{0,2}"
+    r"(?:[ \t]{0,3}[:=：＝][*_]{0,2}|[ \t]{1,3}[—–-](?=[ \t]))[ \t]{0,3})?[*\"'«“„`(\[<]{0,4}(?P<pair>" + _PAIR_ITSELF + r")", re.IGNORECASE | re.MULTILINE)
+_RE_AN_ITEM = re.compile(r"[ \t]*(?:" + _MARK + r"|[^\n:：]{1,80}[:：][ \t]*\S|\Z)")  # or an empty line
+_RE_ACCOUNT_HEADING = re.compile(r"(?P<word>" + _ACCOUNT_WORD + r"|" + _ACCOUNT_OTHER + r")|" + _EDGE_START + r"(?:credentials?|creds)" + _EDGE_END, re.IGNORECASE)
+# With no such heading the item says what is signed in to itself
+_RE_A_WAY_IN = re.compile(_RE_SIGNED_IN_TO.pattern + r"|(?<!\w)(?:wi-?fi|вай-?фай|nas|ssh|s?ftp|rdp)(?!\w)", re.IGNORECASE)
+# and what stands before the slash may be a folder there, a country or who made it: «сервер: backups/Photos2024», «VPN: kz/Almaty2024»,
+# «роутер: tp-link / ArcherC80»
+_RE_NOT_WHO = re.compile(
+    r"[a-z]{2}|inbox|outbox|archive|backups?|data|photos?|media|files?|uploads?|downloads?|www|logs?|public|static|shared?|images?|videos?|music"
+    r"|tp-?link|asus|keenetic|mikrotik|xiaomi|huawei|netgear|zyxel|d-?link|cisco|ubiquiti|synology|qnap|hetzner|ovh|aws|azure|digitalocean|vultr|linode"
+    r"|contabo|selectel|timeweb|beget|ubuntu|debian|centos|fedora|alpine|windows|linux|apache|docker|bitrix|amocrm|hubspot|salesforce|outlook|gmail|yandex", re.IGNORECASE)
+
+
+def _list_heading(text: str, start: int) -> str | None:
+    """The heading of the list whose item begins at *start*, if it speaks of accesses: the nearest line above that is no
+    item, thirty at most; it ends in a colon or is a few words, not a sentence."""
+    for _ in range(30):
+        if start <= 0:
+            return None
+        before = text.rfind("\n", 0, start - 1) + 1
+        line = text[before:min(start - 1, before + 160)].strip()
+        start = before
+        if line and not _RE_AN_ITEM.match(line):
+            if line[-1] not in ":：" and (line[-1] in ".!?。" or len(line.split()) > 6):
+                return None
+            return line if _RE_ACCOUNT_HEADING.search(line) else None
+    return None
+
+
+def _listed_account(text: str) -> str | None:
+    """The word for an access of a list that has a login with its password among its items, or what the item opens; None
+    when there is none. Judged as the same words in one line are, «Доступы сервер: vera/Kitty2019»."""
+    if not _RE_PAIR_SIGN.search(text):
+        return None
+    above, heading = -1, None  # the item before and its heading: the next line of the same list has the same
+    for item in _RE_LISTED_PAIR.finditer(text):
+        login, value = item.group("login"), _value(item.group("value")).strip("<>[]{}()*" + _VALUE_EDGE)
+        if not (_RE_MIXED.fullmatch(value) or _RE_ACCOUNT.fullmatch(login) or re.search(r"\d", value)):
+            continue
+        label = item.group("label") or ""
+        if above < 0 or text.rfind("\n", 0, max(item.start() - 1, 0)) + 1 != above:
+            heading = _list_heading(text, item.start())
+        above = item.start()
+        if heading is None:
+            owned = item.start("value") == item.end("login") + 1  # no space at the slash: «сервер: acme/Stage2Prod» is a name
+            if not _RE_A_WAY_IN.search(label) or _RE_NOT_WHO.fullmatch(login) or owned and _RE_TITLED.fullmatch(value):
+                continue
+            opens, word = "доступ", label
+        else:
+            named = _RE_ACCOUNT_HEADING.search(heading)
+            opens, word = named.group("word") or "login", named.group()
+            about = heading[named.end():]  # «Доступ к проектам:» is what each of its items is, unless the item says more
+            if not _RE_SIGNED_IN_TO.search(label):
+                label = " ".join((label + " " + about.strip(" :：*_")).split()[:4])
+        line = opens + (" " + label if label else "") + ": " + item.group("pair")
+        pair = _RE_ACCOUNT_PAIR.match(line) or _RE_ACCOUNT_PAIR_OTHER.match(line)
+        if pair and pair.group("login") == login and _opens_an_account(pair):
+            return word
+    return None
 
 
 _RE_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")

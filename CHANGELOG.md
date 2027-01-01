@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.62.2 — 2027-01-01
+
+What the screen refuses changes: a login with its password in a list, and after the words for access in other languages. No new
+setting and no change of tables or prompts.
+
+### Fixed
+- **A login with its password in a list is refused, whichever item it is.** «Доступы:\n- сервер: vera / Kitty2019» was stored,
+  recalled, and sent to the services of search by meaning and the reranker when those are on: only the first item after the
+  heading was read, and with spaces around the slash, or a colon in its place, not that one either. Now each item is read with
+  its heading («Доступы:», "Credentials:", «Zugangsdaten:»). With no heading an item counts when it names what is signed in to
+  itself: a server, a CRM, a router, a VPN, a mailbox, an admin panel, Wi-Fi («- сервер: vera / Kitty2019»). Folders, makers and
+  countries before the slash are no login («- сервер: backups/Photos2024», «- роутер: tp-link / ArcherC80», «- VPN:
+  kz/Almaty2024»), nor is a thing's name with its owner («- сервер: acme/Stage2Prod»).
+- **The words for an access, an account and a login are known in the eighteen languages of the screen and in Ukrainian**, as the
+  words for a password were: «Zugang zum Server: …», «Acceso al servidor: …», «Accès au serveur …», «Обліковий запис: …», «账号: …»,
+  «アカウント: …». Only English and Russian were. After a folder, a file or a repository in those languages such a pair stays a fact
+  («Acceso al repositorio: acme/Tienda2025»).
+
+A fact stored earlier that reads so is left out of recall (and logged once); `search`, `list` and `history` still show it. The
+price is that of Russian and English: a pair of a small word and a word with a capital and a year is refused after these words
+whatever it means («Konto Sparkasse: giro/Tagesgeld2024»).
+
 ## 0.62.1 — 2027-01-01
 
 What the screen refuses changes: a login with a password made of words around a few digits. No new setting and no change of

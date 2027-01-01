@@ -30,6 +30,7 @@ LISTS = [
     "账号:\n- 网站: example.com\n- 面板: {}", "- 服务器: {}", "- サーバー: {}", "- 서버: {}",
 ]
 LISTED = [
+    "Доступы: сервер: vera / Kitty2019", "Доступы: сервер: vera:Kitty2019", "Zugang: Server: vera / Kitty2019",
     "- сервер: vera / Kitty7Cat", "- CRM: oleg / Winter2024Storm", "- 服务器: vera / Kitty7Cat", "Доступы:\n- сайт: example.com\n- панель: oleg/Winter2024Storm",
     "账号：vera：Kitty2019", "- 服务器：vera：Kitty2019",
     "- роутер: admin / Summer2024", "- сервер: root / qwerty123", "Доступы:\n- сайт: example.com\n- панель: admin / qwerty123",
@@ -105,6 +106,7 @@ def test_an_everyday_fact_in_every_language_is_kept(text):
 
 @pytest.mark.parametrize("text", [
     "Логин: vera: Kitty2019 / телефон у Марка", "Доступ к серверу: vera: Kitty2019 / Notion", "Логин: vera: kotik2019 / 2FA",
+    "Login: admin: qwerty123 / backup", "Доступ: admin: qwerty123 / запасной", "Логин: root: 123456 / Hetzner", "Логин: vera: kotik2019 / почта",
 ])
 def test_what_stands_after_a_password_does_not_hide_it(text):
     """Refused in 0.62.1 too: a slash between spaces may also follow the password."""

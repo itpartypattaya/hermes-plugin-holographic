@@ -826,10 +826,15 @@ def _word_with_value(text: str, folded: str | None = None) -> str | None:
                  else _RE_LOGIN_PAIR.finditer(text)):
         if _pairs_a_password(pair):
             return pair.group("word")
-    for rx, starts in ((_RE_ACCOUNT_PAIR, _RE_ACCOUNT_PAIR_START), (_RE_ACCOUNT_PAIR_OTHER, _RE_ACCOUNT_PAIR_OTHER_START)):
+    for rx, a_word_on, starts in ((_RE_ACCOUNT_PAIR, _RE_ACCOUNT_A_WORD_ON, _RE_ACCOUNT_PAIR_START),
+                                  (_RE_ACCOUNT_PAIR_OTHER, _RE_ACCOUNT_OTHER_A_WORD_ON, _RE_ACCOUNT_PAIR_OTHER_START)):
         for pair in (_matches(rx, text, _before_a_pair(text, _starts(starts, folded))) if folded is not None else rx.finditer(text)):
             if _opens_an_account(pair):
                 return pair.group("word")
+            if re.search(r"[:：]\s", text[pair.end("login"):pair.start("value")]):
+                pair = a_word_on.match(text, pair.start())
+                if pair and _opens_an_account(pair):
+                    return pair.group("word")
     listed = _listed_account(text)
     if listed is not None:
         return listed
@@ -1425,18 +1430,24 @@ _ACCOUNT_OTHER = (
     r"|حساب|تسجيل\s+الدخول")
 # after the last of the words around it: a separator and up to three words more, or none
 _PAIR_SEPARATOR = (r"(?:\s{0,3}[:=：＝]|\s{1,3}(?:(?:is|are|was|were|это)(?=\s)|[—–-](?=\s)))(?:\s{1,3}[^\s/]{1,40}){0,3}?")
-# A login and its password. "сервер: vera / …", "сервер: vera:…" is no pair of «сервер» and «vera», the next two words are one;
-# but the first is a password when it is typed like one, «Логин: vera: Kitty2019 / …»
-_PAIR_ITSELF = (
-    r"(?P<login>[+\w][\w.@+-]{0,63})[\"'`]?(?:\s{0,2}/\s{0,2}|\s?[:：](?:\s(?!\w[\w.@+-]{0,63}/"
-    r"|(?!(?=\S{0,63}\d)(?-i:(?=\S{0,63}[a-z])(?=\S{0,63}[A-Z])))\w[\w.@+-]{0,63}(?:\s{1,2}/\s{0,2}\S{4}|:\S{4}))|(?=\S)))[\"'`]?(?P<value>\S{4,64})")
+# A login and its password
+_A_LOGIN_THEN = r"(?P<login>[+\w][\w.@+-]{0,63})[\"'`]?(?:\s{0,2}/\s{0,2}|\s?[:：](?:\s(?!\w[\w.@+-]{0,63}"
+_THEN_A_VALUE = r")|(?=\S)))[\"'`]?(?P<value>\S{4,64})"
+_PAIR_ITSELF = _A_LOGIN_THEN + r"/" + _THEN_A_VALUE
+# The other reading of two words with a colon and a space, tried when the first is no password: in «сервер: vera / …» and
+# «сервер: vera:…» the next two are the pair. Never the only one: in «Логин: admin: qwerty123 / …» the first two are.
+_PAIR_A_WORD_ON = _A_LOGIN_THEN + r"(?:\s{0,2}/|[:：]\S)" + _THEN_A_VALUE
 _PAIR_OPENS = r"[\s*\"'«“„`(\[<]{0,6}"
-_RE_ACCOUNT_PAIR = re.compile(
+_ACCOUNT_OPENS = (
     r"(?P<word>" + _ACCOUNT_WORD + r")[*_]{0,2}(?:(?:[ \t]{1,3}[^\s:=：＝/]{1,40}){0,4}?" + _PAIR_SEPARATOR
-    + r"|(?P<bare>(?:[ \t]{1,3}[^\W\d_]{1,24}){0,4}?(?=\s)))" + _PAIR_OPENS + _PAIR_ITSELF, re.IGNORECASE)
-_RE_ACCOUNT_PAIR_OTHER = re.compile(
+    + r"|(?P<bare>(?:[ \t]{1,3}[^\W\d_]{1,24}){0,4}?(?=\s)))" + _PAIR_OPENS)
+_ACCOUNT_OTHER_OPENS = (
     r"(?P<word>" + _ACCOUNT_OTHER + r")[^\s:=：＝/A-Za-z0-9]{0,16}(?:(?:[ \t]{1,3}[^\s:=：＝/]{1,40}){0,4}?" + _PAIR_SEPARATOR
-    + r"|(?P<bare>(?:[ \t]{1,3}[^\s:=：＝/A-Za-z0-9]{1,24}){0,4}?(?=[\sA-Za-z])))" + _PAIR_OPENS + _PAIR_ITSELF, re.IGNORECASE)
+    + r"|(?P<bare>(?:[ \t]{1,3}[^\s:=：＝/A-Za-z0-9]{1,24}){0,4}?(?=[\sA-Za-z])))" + _PAIR_OPENS)
+_RE_ACCOUNT_PAIR = re.compile(_ACCOUNT_OPENS + _PAIR_ITSELF, re.IGNORECASE)
+_RE_ACCOUNT_PAIR_OTHER = re.compile(_ACCOUNT_OTHER_OPENS + _PAIR_ITSELF, re.IGNORECASE)
+_RE_ACCOUNT_A_WORD_ON = re.compile(_ACCOUNT_OPENS + _PAIR_A_WORD_ON, re.IGNORECASE)
+_RE_ACCOUNT_OTHER_A_WORD_ON = re.compile(_ACCOUNT_OTHER_OPENS + _PAIR_A_WORD_ON, re.IGNORECASE)
 _ACCOUNT_PAIR_STARTS = (
     "доступ", "учетк", "учётк", "учетн", "учётн", "креды", "кредов", "кредам", "аккаунт", "логин", "вход", "login", "access", "account",
     "обліков", "акаунт", "логін", "вхід", "zugang", "zugänge", "zugange", "anmeld", "konto", "konten", "acceso", "cuenta", "credencia", "accès",

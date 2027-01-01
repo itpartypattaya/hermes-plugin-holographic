@@ -106,7 +106,7 @@ def test_an_everyday_fact_in_every_language_is_kept(text):
 
 # What stands before the word, and is not what it opens
 BEFORE = [
-    "Datei hochgeladen – Login: ", "Die Datei enthält Login: ", "Datei hochgeladen – Konto: ", "Siehe Ordner Notizen – Zugang: ",
+    "Datei hochgeladen – Login: ", "Die Datei enthält Login: ", "Datei hochgeladen – Konto: ", "Datei hochgeladen – Serverzugang: ", "Siehe Ordner Notizen – Zugang: ",
     "In folder backups — Login: ", "Shared folder login: ", "Shared folder access: ", "See the folder - account: ", "Katalog Login: ",
     "Archivo subido - login: ", "El archivo trae acceso: ", "Fichier joint – compte: ", "Le fichier contient les identifiants: ",
     "Arquivo enviado - conta: ", "Bestand met login: ", "Plik wysłany – konto: ", "Dosya yüklendi – hesap: ", "Dosya hazır giriş: ",
@@ -133,6 +133,7 @@ def test_a_word_for_the_login_itself_is_one_with_a_folder_after_it_too(opening):
 @pytest.mark.parametrize("text", [
     "Klasöre erişim: team/Foto2024", "Bu klasöre erişim: team/Foto2024", "文件夹的账号: team/Photos2024", "仓库账号: acme/Shop2025", "フォルダへのアクセス: team/Photos2024",
     "リポジトリのアカウント: acme/Shop2025", "저장소 계정: acme/Shop2025", "फ़ोल्डर का खाता: team/Photos2024",
+    "Ordnerzugang: team/Fotos2024", "Der Verzeichniszugang: team/Fotos2024",
 ])
 def test_a_folder_right_before_the_word_is_what_it_opens_where_it_is_said_so(text):
     assert kept(text), screen._fact_problem(text)

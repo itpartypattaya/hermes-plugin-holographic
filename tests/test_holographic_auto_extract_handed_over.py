@@ -83,7 +83,7 @@ def _stored(provider, *messages):
     ("Bonjour, traduis ce texte :", FR),
     ("Salut ! Peux-tu traduire ce message :", FR),
     ("Hola, traduce este correo:", ES),
-    ("Hallo Mia, übersetze diese E-Mail:", EN),
+    ("Hallo Nora, übersetze diese E-Mail:", EN),
     ("Hi, translate this email:", EN),
     ("Hello! Could you please translate this:", EN),
     ("Привет, переведи это письмо:", RU),
@@ -117,8 +117,8 @@ def _stored(provider, *messages):
     ("Korrigiere bitte diesen Text:", EN),
     ("Please, translate this:", EN),
     ("Good morning, translate this:", EN),
-    ("Мия, переведи это письмо:", RU),
-    ("Мия, привет! Переведи это письмо:", RU),
+    ("Зоя, переведи это письмо:", RU),
+    ("Зоя, привет! Переведи это письмо:", RU),
     ("Доброго дня, переклади цей лист:", UK),
 ])
 def test_what_follows_a_handover_is_not_the_persons(provider, opening, sentence):
@@ -233,7 +233,7 @@ def _seconds(provider, text):
     return time.perf_counter() - started
 
 
-@pytest.mark.parametrize("opening", ["Hello", "Hi,", "Hola, ", "Мия,", "Bonjour Paul"])
+@pytest.mark.parametrize("opening", ["Hello", "Hi,", "Hola, ", "Зоя,", "Bonjour Paul"])
 def test_a_long_run_of_spaces_is_read_in_linear_time(provider, opening):
     # "Hello", 16,000 spaces and a word took seven seconds in a draft of the greeting (review by Fable and Codex)
     assert _seconds(provider, opening + " " * 16_000 + "x") < 1.0

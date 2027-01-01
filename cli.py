@@ -25,7 +25,8 @@ def _no_map(why: str) -> int:
 
 
 def holographic_command(args) -> int:
-    """The exit code: 0 and the map on stdout, or not 0 and one line on stderr without any stored text."""
+    """The exit code: 0 and the map on stdout, or not 0 and one line on stderr without any stored text. What Hermes says of a
+    broken config.yaml, before this runs and while the settings are read, comes above that line."""
     from hermes_constants import get_hermes_home
     from . import memory_map
     from .settings import _load_plugin_config, _store_path, _UnreadConfig
@@ -37,9 +38,10 @@ def holographic_command(args) -> int:
         # the value is not repeated: a ${VAR} put in the wrong key would be a secret
         return _no_map("plugins.hermes-memory-store.scope is not profile, so there is no one store to show")
     home = get_hermes_home()
-    argv = [f"--store={_store_path(config, str(home))}", f"--hermes-home={home}"]
+    argv = [f"--store={_store_path(config, str(home))}", f"--hermes-home={home}", f"--config={home / 'config.yaml'}"]
     if args.tz:
         argv.append(f"--tz={args.tz}")
     if args.max_facts is not None:
         argv.append(f"--max-facts={args.max_facts}")
-    return memory_map.main(argv, config=config)
+    # no settings of this plugin: the file itself says whether there is one (SNAP.ranking.source)
+    return memory_map.main(argv, config=config or None)

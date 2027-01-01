@@ -18,8 +18,8 @@ pytest.importorskip("numpy")
 from hermes_plugin_holographic import HolographicMemoryProvider
 
 DIM = 512
-ANTON = {"id": "111", "name": "Антон", "is_bot": False}
-EVA = {"id": "222", "name": "Ева", "is_bot": False}
+OLEG = {"id": "111", "name": "Олег", "is_bot": False}
+YANA = {"id": "222", "name": "Яна", "is_bot": False}
 
 
 def _provider(tmp_path, scope="profile", **init):
@@ -41,27 +41,27 @@ def _turn(provider, author, text):
 
 def test_each_persons_preference_names_them_in_a_shared_chat(tmp_path):
     provider = _provider(tmp_path, platform="telegram", chat_type="group", chat_id="-1001")
-    _turn(provider, ANTON, "Мне нравится Vim.")
-    _turn(provider, EVA, "Мне нравится рисовать котиков.")
-    _turn(provider, ANTON, "I prefer green tea in the morning.")
-    assert _texts(provider) == ["Антон: I prefer green tea in the morning.", "Антон: Мне нравится Vim.",
-                                "Ева: Мне нравится рисовать котиков."]
+    _turn(provider, OLEG, "Мне нравится Vim.")
+    _turn(provider, YANA, "Мне нравится рисовать котиков.")
+    _turn(provider, OLEG, "I prefer green tea in the morning.")
+    assert _texts(provider) == ["Олег: I prefer green tea in the morning.", "Олег: Мне нравится Vim.",
+                                "Яна: Мне нравится рисовать котиков."]
     provider.shutdown()
 
 
 def test_the_gateways_label_of_the_author_is_taken_off_before_matching(tmp_path):
-    """In a shared session the gateway sends «[Антон] Мне нравится Vim.»: the sentence opens with the label, and the
+    """In a shared session the gateway sends «[Олег] Мне нравится Vim.»: the sentence opens with the label, and the
     patterns, which want the sentence to open with «мне», never matched it."""
     provider = _provider(tmp_path, platform="telegram", chat_type="group", chat_id="-1001", thread_id="7")
-    _turn(provider, ANTON, "[Антон] Мне нравится Vim.")
-    assert _texts(provider) == ["Антон: Мне нравится Vim."]
+    _turn(provider, OLEG, "[Олег] Мне нравится Vim.")
+    assert _texts(provider) == ["Олег: Мне нравится Vim."]
     provider.shutdown()
 
 
 def test_another_persons_label_in_a_turn_is_not_the_author(tmp_path):
     provider = _provider(tmp_path, platform="telegram", chat_type="group", chat_id="-1001", thread_id="7")
-    _turn(provider, ANTON, "[Илья] Мне нравится Emacs.")
-    _turn(provider, ANTON, "[Илья|333]\nМне нравится Emacs.")
+    _turn(provider, OLEG, "[Илья] Мне нравится Emacs.")
+    _turn(provider, OLEG, "[Илья|333]\nМне нравится Emacs.")
     assert _texts(provider) == []
     provider.shutdown()
 
@@ -70,9 +70,9 @@ def test_a_transcript_of_a_shared_chat_stores_nothing_it_cannot_attribute(tmp_pa
     """Session end and compression pass the whole transcript, without authors: observed group messages
     («[Name|id]\\n…», 4,000 a month in one install) and labelled turns are other people's, unlabelled ones unknown."""
     provider = _provider(tmp_path, platform="telegram", chat_type="group", chat_id="-1001")
-    provider.on_turn_start(1, "hi", author_id=ANTON["id"], author_name=ANTON["name"])
+    provider.on_turn_start(1, "hi", author_id=OLEG["id"], author_name=OLEG["name"])
     transcript = [{"role": "user", "content": "[Илья Патиев|333]\nМне нравится Emacs."},
-                  {"role": "user", "content": "[Ева] Мне нравится рисовать котиков."},
+                  {"role": "user", "content": "[Яна] Мне нравится рисовать котиков."},
                   {"role": "user", "content": "I prefer green tea in the morning."}]
     provider.on_pre_compress(transcript)
     provider.on_session_end(transcript)
@@ -107,7 +107,7 @@ def test_a_group_session_name_is_not_the_author_of_its_transcript(tmp_path):
     """A group session started with a person's name (Codex review): a transcript before any turn with an author is
     still nobody's — anyone in the group may have said its sentences."""
     provider = _provider(tmp_path, platform="telegram", chat_type="group", chat_id="-1001", user_id="111",
-                         user_name="Антон")
+                         user_name="Олег")
     provider.on_pre_compress([{"role": "user", "content": "Мне нравится рисовать котиков."}])
     provider.on_session_end([{"role": "user", "content": "I prefer green tea in the morning."}])
     assert _texts(provider) == []
@@ -116,9 +116,9 @@ def test_a_group_session_name_is_not_the_author_of_its_transcript(tmp_path):
 
 def test_a_dm_names_its_person_from_the_session(tmp_path):
     provider = _provider(tmp_path, platform="telegram", chat_type="dm", chat_id="111", user_id="111",
-                         user_name="Антон")
+                         user_name="Олег")
     provider.on_session_end([{"role": "user", "content": "Мне нравится Vim."}])
-    assert _texts(provider) == ["Антон: Мне нравится Vim."]
+    assert _texts(provider) == ["Олег: Мне нравится Vim."]
     provider.shutdown()
 
 
@@ -128,7 +128,7 @@ def test_user_scope_stores_the_sentence_in_its_authors_own_store(tmp_path):
     provider = _provider(tmp_path, scope="user", platform="telegram", chat_type="group", chat_id="-1001")
     _turn(provider, {"id": "444", "name": "🦊", "is_bot": False}, "I prefer green tea in the morning.")
     assert _texts(provider) == ["I prefer green tea in the morning."]
-    _turn(provider, ANTON, "[Антон] Мне нравится Vim.")
+    _turn(provider, OLEG, "[Олег] Мне нравится Vim.")
     assert _texts(provider) == ["Мне нравится Vim."]
     provider.shutdown()
 
@@ -136,18 +136,18 @@ def test_user_scope_stores_the_sentence_in_its_authors_own_store(tmp_path):
 def test_a_forgotten_sentence_does_not_come_back_with_a_name(tmp_path):
     """A tombstone of the bare text (a fact added or extracted before names) and of the named text both hold."""
     provider = _provider(tmp_path, platform="telegram", chat_type="group", chat_id="-1001")
-    for text in ("Мне нравится Vim.", "Антон: I prefer green tea in the morning."):
+    for text in ("Мне нравится Vim.", "Олег: I prefer green tea in the morning."):
         fid = json.loads(provider.handle_tool_call("fact_store", {"action": "add", "content": text}))["fact_id"]
         json.loads(provider.handle_tool_call("fact_store", {"action": "forget", "fact_id": fid}))
-    _turn(provider, ANTON, "Мне нравится Vim.")
-    _turn(provider, ANTON, "I prefer green tea in the morning.")
+    _turn(provider, OLEG, "Мне нравится Vim.")
+    _turn(provider, OLEG, "I prefer green tea in the morning.")
     assert _texts(provider) == []
     provider.shutdown()
 
 
 def test_the_same_preference_said_again_is_stored_once(tmp_path):
     provider = _provider(tmp_path, platform="telegram", chat_type="group", chat_id="-1001")
-    _turn(provider, ANTON, "Мне нравится Vim.")
-    _turn(provider, ANTON, "[Антон] Мне нравится Vim.")
-    assert _texts(provider) == ["Антон: Мне нравится Vim."]
+    _turn(provider, OLEG, "Мне нравится Vim.")
+    _turn(provider, OLEG, "[Олег] Мне нравится Vim.")
+    assert _texts(provider) == ["Олег: Мне нравится Vim."]
     provider.shutdown()

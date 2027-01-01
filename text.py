@@ -2896,7 +2896,7 @@ def stems(text: str) -> set[str]:
 # A negation is a word of NEGATORS, a "without" word or "нельзя", wherever it stands ("…, but not pencils" counts:
 # no contrast rule here), or 不 / 没 (沒) / ไม่ in an unsegmented run (无 非 未 别 begin ordinary words: 无线, 非常).
 # Not seen: numbers written as words or Han numerals (三点; "seven" against "7" is a refusal), "5pm" against "17:00",
-# "25,000" against "25000" (a refusal: "," is a decimal mark too), hosts without a dot or a digit ("hr-ovh"), non-ASCII
+# "25,000" against "25000" (a refusal: "," is a decimal mark too), hosts without a dot or a digit ("backup-box"), non-ASCII
 # addresses, a letter of another script after a number ("12а"), the case of a URL, the negations of Japanese, Korean,
 # Vietnamese or Turkish; a negation said by a word of another meaning ("вегетарианка" / "не ест мясо") is a difference.
 _MERGE_NEGATIVE = _folded("without sans sin sem tanpa ohne بدون बिना ছাড়া без senza olmadan bez zonder нельзя ilman")

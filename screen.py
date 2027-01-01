@@ -1421,7 +1421,7 @@ _RE_A_FOLDER = re.compile(r"(?<!\w)(?:папк\w{1,3}|каталог\w{0,2}|ди
 _RE_HAS_A_PATH = re.compile(
     _RE_A_FOLDER.pattern + r"|(?<!\w)(?:файл\w{0,2}|files?(?![ \t]+(?:server|share|storage))|репозитори\w{1,3}|репо|ветк\w{1,2}|модел\w{1,3}|образ\w{0,2}|пакет\w{0,2}|repo(?:sitory)?|branch|model|image"
     r"|package|page|типы?|виды?|способы?|уров(?:ень|ни)|тарифы?|types?|methods?|levels?|plans?|options?|kinds?|logs?)(?!\w)", re.IGNORECASE)
-_RE_WEB_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}", re.IGNORECASE)  # "t.me", "mia.example.com"
+_RE_WEB_NAME = re.compile(r"[\w-]+(?:\.[\w-]+)*\.[a-z]{2,24}", re.IGNORECASE)  # "t.me", "status.example.com"
 _RE_WEB_ZONE = re.compile(r"\.(?:com|net|org|info|io|me|ru|su|рф|club|online|app|dev|site|work|co|ai|ua|kz|by|th|de|fr|uk|eu|us|biz|pro|shop|store|tech"
                           r"|technology|cloud|digital|blog|page|link|team|studio|design|media|news|space|world|group|network)\Z", re.IGNORECASE)
 # No one's login: a way in, a right, a plan, a folder, «Доступ к серверу: vpn/WireGuard2024», "Access: read/Write2024"
@@ -1429,9 +1429,18 @@ _RE_NO_LOGIN = re.compile(
     r"vpn|ssh|s?ftp|rdp|vnc|smb|https?|api|sso|saml|ldap|oauth\d?|wi-?fi|lan|web|google|apple|telegram|github|gitlab|microsoft|icloud"
     r"|read|write|edit|view|free|family|personal|basic|premium|pro|docs?|src|configs?|apps?|libs?|bin|home|var|etc|scripts?|plans?|notes?"
     r"|feature|fix|release|main|master|dev|prod|stage|staging|office|workspace|tenant|openai|anthropic|nginx", re.IGNORECASE)
-# Where names are written with a slash as well, "vera/project2024": a service called so, «Логин на GitHub», «Доступ к Notion», or a project
-_RE_A_SERVICE = re.compile(r"(?<!\w)(?:(?-i:[A-Z][a-z]+(?:[A-Z][a-z]*)*)|github|gitlab|instagram|telegram|skype|проект\w{0,2}|projects?)(?!\w)",
+# Where names are written with a slash as well, "vera/project2024": a service called so, «Логин на GitHub», «Доступ к Notion», or a project;
+# not a heading's words, "Login Details For The Club"
+_RE_A_SERVICE = re.compile(r"(?<!\w)(?:(?-i:(?!(?:Details|Data|For|To|The)\b)[A-Z][a-z]+(?:[A-Z][a-z]*)*)|github|gitlab|instagram|telegram|skype|проект\w{0,2}|projects?)(?!\w)",
                            re.IGNORECASE)
+# What is signed in to with a login and a password, whatever it is called and whose it is: «Доступ к серверу Hetzner», "Access to
+# the project server", "Login zum Server"; not where a project is, «Доступ к проекту на сервере»
+_RE_SIGNED_IN_TO = re.compile(r"(?<!\w)(?:сервер\w{0,3}|servers?|servidor(?:es)?|serveurs?|serwer\w{0,3}|crm|црм|vpn|роутер\w{0,3}|routers?|хостинг\w{0,2}"
+                              r"|hosting|админк\w{1,3}|почт\w{1,3}|e?mail)(?!\w)", re.IGNORECASE)
+_RE_STANDS_ON = re.compile(r"(?<!\w)(?:на|on)[ \t]+(?:the[ \t]+)?\Z", re.IGNORECASE)
+# A project and a repository after "Login" or "Account" in other languages, where a capital has not told them (_RE_A_SERVICE)
+_RE_PROJECT_ABROAD = re.compile(r"(?<!\w)(?:proyectos?|projetos?|progett[oi]|projets?|proje(?:kt\w{0,3}|ye|si)?|proyek|repositori\w{1,2}|repositório|dépôt)(?!\w)",
+                                re.IGNORECASE)
 _RE_PLAIN_LOGIN = re.compile(r"[a-z][a-z0-9._+-]*|\+?\d{5,}")  # a small letter first, or a phone or an account's number
 # A thing's name: Shop2025App, Stage2Prod, Premium4K, CRMShop2Prod. Words with a capital, or in capitals, two letters and more. A run
 # of capitals is read in one way only: all of it, or all but the last, which begins the next word. Were "ABCD" also "AB" and
@@ -1490,15 +1499,23 @@ def _opens_an_account(pair: re.Match) -> bool:
     mail, a small letter first or a long number, «Доступ в CRM: vera/Kitty2019»; a capital only after a word that names a login
     itself, «Учётка Vera/Kitty2019», with no way in before it, «Логин через Google/Windows2024». «Доступ к серверу:
     VPN/WireGuard2024» is two ways in, "t.me/VeraClub2024" an address, «репозиторий acme/Shop2025» a repository. The second:
-    typed like a password, not a thing's name (Shop2025App)."""
+    typed like a password. Words with a number between them, Kitty7Cat, are one too, but for a thing's name, Shop2025App,
+    after a project or a service called by its name: «Доступ к проекту: acme/Stage2Prod»."""
     login, value = pair.group("login"), _value(pair.group("value")).strip("<>[]{}()*" + _VALUE_EDGE)
     between = pair.string[pair.start():pair.start("login")]
     usual, names_a_login = _RE_ACCOUNT.fullmatch(login), _RE_A_LOGIN.search(between)
     # what it is a login to, after the word itself: "Login" and "Access" open a sentence with a capital
+    signed_in = _RE_SIGNED_IN_TO.search(between)
     service = _RE_A_SERVICE.search(between, pair.end("word") - pair.start())
-    titled = _RE_TITLED.fullmatch(value)
+    if service and signed_in and not _RE_STANDS_ON.search(between[service.end():signed_in.start()]):
+        service = None
+    abroad = _RE_PROJECT_ABROAD.search(between)
+    if abroad and signed_in and signed_in.start() < abroad.start():  # "al servidor del proyecto", not "al proyecto en el servidor"
+        abroad = None
+    titled, plain = _RE_TITLED.fullmatch(value), _RE_PLAIN_LOGIN.fullmatch(login)
+    given = names_a_login and pair.group("bare") is None  # «Логин: …», the login itself after a separator
     if _is_reference(_value(pair.group("value")), assigned=False) or _RE_NO_LOGIN.fullmatch(login) and not (
-            names_a_login and pair.group("bare") is None and _RE_MIXED.fullmatch(value) and not titled) \
+            given and _RE_MIXED.fullmatch(value) and not (titled and (service or not plain))) \
             or (_RE_A_FOLDER if usual else _RE_HAS_A_PATH).search(between):
         return False
     if usual:  # «admin/qwerty123», «root/123456»; not a role, «user/read-only»
@@ -1510,13 +1527,13 @@ def _opens_an_account(pair: re.Match) -> bool:
     if not mail:
         if _RE_WEB_NAME.fullmatch(login) and _RE_WEB_ZONE.search(login):  # not «vera.petrov»
             return False
-        # a thing's name, «Доступ к Notion: workspace/Team2024Hub»; a year between two words after a login is a password too
-        if titled and (len(titled.group("number")) < 4 or service or not _RE_PLAIN_LOGIN.fullmatch(login)):
+        # a thing's name, «Доступ к Notion: workspace/Team2024Hub», «Учётная запись Microsoft/Office365Home»
+        if titled and (service or not plain and not given or abroad and len(titled.group("number")) < 4):
             return False
-        if not _RE_PLAIN_LOGIN.fullmatch(login) and (
+        if not plain and (
                 not names_a_login or not login.isascii() or pair.group("bare") and _RE_A_WAY.search(pair.group("bare"))):
             return False
-    if names_a_login and not service and (mail or _RE_PLAIN_LOGIN.fullmatch(login)) and re.fullmatch(r"[a-z]{3,}\d{3,}[!#$%^&*]?", value) and len(value) >= 8:
+    if names_a_login and not service and (mail or plain) and re.fullmatch(r"[a-z]{3,}\d{3,}[!#$%^&*]?", value) and len(value) >= 8:
         return True  # «Учётка в CRM: vera/kotik2019»
     return not _RE_PRODUCT.fullmatch(value) and _pairs_a_password(pair)
 

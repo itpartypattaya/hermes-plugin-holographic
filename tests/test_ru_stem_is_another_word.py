@@ -49,10 +49,10 @@ def test_another_words_stem_does_not_meet_a_form(asked, written):
     ("менять", "У меня новый ноутбук."),
     ("гулять", "Гуля приедет в субботу."),
     ("пинать", "Пина прислала фото."),
-    ("Читу", "Мия читает книги перед сном."),
+    ("Читу", "Зоя читает книги перед сном."),
     ("Лине", "Кот линяет весной."),
-    ("Рона", "Мия роняет ложку."),
-    ("Гуля", "Мия гуляет в парке."),
+    ("Рона", "Зоя роняет ложку."),
+    ("Гуля", "Зоя гуляет в парке."),
     ("купить", "Дочка купалась в море."),
     ("копить", "Сосед копал грядки."),
     ("путь", "Навигатор путает повороты."),
@@ -124,7 +124,7 @@ def test_forms_of_one_word_still_meet_in_full(asked, written):
 @pytest.mark.parametrize("asked, written", [
     ("система", "Починили систему охлаждения."),
     ("теорема", "Доказали теорему Пифагора."),
-    ("работа", "Ксюша работает из дома."),
+    ("работа", "Даша работает из дома."),
 ])
 def test_a_form_without_its_own_key_is_still_found_through_its_beginning(asked, written):
     """Snowball cuts «систему» to «сист» (-ему read as an adjective ending): the form itself was what the shorter
@@ -146,9 +146,9 @@ def test_a_neuter_noun_in_mya_meets_its_forms(asked, written):
 
 
 @pytest.mark.parametrize("asked, written", [
-    ("игра", "Антон играет в мафию по пятницам."),
+    ("игра", "Олег играет в мафию по пятницам."),
     ("играть", "Новая игра понравилась детям."),
-    ("дела", "Что Ксюша делает по выходным?"),
+    ("дела", "Что Даша делает по выходным?"),
 ])
 def test_a_short_noun_meets_its_verb_as_a_same_root_word(asked, written):
     """«игра» / «играет»: one root, «игр» / «игра» as stems. The derivation dictionary kept a three-letter stem only

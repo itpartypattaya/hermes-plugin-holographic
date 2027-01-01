@@ -34,7 +34,8 @@ expanded and a managed `config.yaml` laid over the owner's. The names in the map
 
 - Exit 0: the map on stdout, UTF-8 on every system. Exit 2: there is no map to give, and one line on stderr says why
   (no store yet; `scope` is not `profile`, so each person or chat has a store of its own; an unknown `--tz`). Exit 1:
-  the store could not be read; only the kind of the error is said, never a text from the store.
+  the store could not be read; only the kind of the error is said, never a text from the store. When `config.yaml` has a
+  formatting error, Hermes writes lines of its own about the file to stderr first; the last line is the command's.
 - A zone west of UTC is written with `=`: `--tz=-05:00`. After a space, Python 3.12 and older take `-05:00` for an option.
 - With `plugins.isolation: host` Hermes offers no commands of memory providers; use the script. A version of the plugin
   before this command, and a home where another memory provider is active, answer exit 2 as well (`'holographic' is not a
@@ -226,7 +227,7 @@ the week newest first), so the same store and `now` give the same bytes.
 
 - `SNAP`: `made` (ISO with offset), `tz`, `store` (file name only), `schema` (meta versions), `counts` (current, ended,
   merged, forgotten, corrected, hidden, entities, provisional, legacy), `week_from`, `excluded`, `ranking` (the search
-  settings contradictions are ordered by: `source` defaults | config | absent | unreadable, `min_trust`, `half_life`,
+  settings contradictions are ordered by: `source` defaults | config | absent (no `config.yaml`) | unreadable, `min_trust`, `half_life`,
   `rerank`, `meaning`), `experience` (`included: false` in this version), `dreaming` (`read`, `reason`, per-file
   state `ok | absent | unreadable | unexpected | profile_only`, `invalid` [{file, id, why}]), `limits` (see
   [Size](#size)).

@@ -42,6 +42,7 @@ import sqlite3
 import sys
 import threading
 from datetime import date, datetime, timedelta, timezone, tzinfo
+from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .entity_names import entity_key, fold
@@ -159,7 +160,12 @@ def _zone(tz) -> tuple[tzinfo | None, str]:
 def _screen(text) -> str | None:
     """Why the provider would keep *text* out of an answer or away from a network call, as a code, or None: the
     strictest of its screens (recall's and the sendable one)."""
-    value = str(text or "")
+    return _screened(str(text or ""))
+
+
+@lru_cache(maxsize=None)
+def _screened(value: str) -> str | None:
+    """A text is asked about for its fact, its version and its author; export_map empties this when the map is made."""
     problem = _recall_problem(value)
     if problem:
         return "instruction" if "instruction" in problem else "credential" if "credential" in problem else "markup"
@@ -1057,6 +1063,7 @@ def export_map(store_path, *, hermes_home=None, tz=None, now: datetime | None = 
         return _limit(snapshot, max_facts, max_entities)
     finally:
         store.close()
+        _screened.cache_clear()  # no text stays in the process: it may be forgotten before the next map
 
 
 def main(argv=None, *, config: dict | None = None) -> int:

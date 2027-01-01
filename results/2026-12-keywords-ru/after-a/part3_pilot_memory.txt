@@ -1,5 +1,5 @@
-P12 (a) part 3, 2026-12-02: as ../part3_mia_memory.txt, but the plugin is the branch at 81d77f7 (the rule of option
-(a)) instead of Mia's installed v0.34.0; Mia's config, a copy of her store, keywords stripped in the second copy, the
+P12 (a) part 3, 2026-12-02: as ../part3_pilot_memory.txt, but the plugin is the branch at 81d77f7 (the rule of option
+(a)) instead of the pilot's installed v0.34.0; the pilot's config, a copy of its store, keywords stripped in the second copy, the
 25 control questions of rerank-watch, one query vector for both copies. Copies and script removed. Numbers and ids only.
 
 facts 40, with keywords 40, left after strip 0

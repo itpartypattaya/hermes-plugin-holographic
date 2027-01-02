@@ -112,6 +112,14 @@ or `hermes memory setup` and pick `holographic`.
 The catalog entry may still pin an older release while a version bump waits for review; to install a given release
 exactly, pass its commit: `hermes plugins install holographic --ref <40-character sha of the tag> --force`.
 
+**Installed by an agent, a script or over ssh without a terminal:** add `--yes-deps`. The plugin needs Python packages, and
+Hermes asks before it installs them. Where nobody can answer, it refuses with "dependency install skipped (non-interactive)":
+a new install stays disabled, and an enabled plugin stays on its old version. The flag is your consent given in advance:
+
+```bash
+hermes plugins install holographic --ref <40-character sha of the tag> --force --yes-deps
+```
+
 ### Memory went off after `hermes update`
 
 Core dropped its bundled copy on 2026-10-11 (Hermes v0.21.7) and installs this plugin in its place. If that
@@ -120,7 +128,8 @@ provider 'holographic' is not installed, so external memory is off", and a faile
 empty and `holographic` listed under `plugins.disabled` in `config.yaml`. Your facts are not touched:
 `memory_store.db` stays where it was. To bring memory back:
 
-1. `hermes plugins install holographic` (add `--force` if a copy is already in `~/.hermes/plugins/holographic/`);
+1. `hermes plugins install holographic` (add `--force` if a copy is already in `~/.hermes/plugins/holographic/`,
+   and `--yes-deps` if the command runs without a terminal);
    if it fails on dependencies, update Hermes first — the cause is usually in core's lock, not in this plugin.
 2. In `config.yaml`: remove `holographic` from `plugins.disabled`, and set `memory.provider: holographic`.
 3. Restart the gateway (or start a new CLI session) and check with `hermes memory status`.

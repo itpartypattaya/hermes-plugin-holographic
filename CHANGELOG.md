@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.63.1 — 2027-01-02
 
 What a voice message and a message with a file recall, and what automatic extraction stores from them, changes. No new setting
 and no change of tables or prompts.

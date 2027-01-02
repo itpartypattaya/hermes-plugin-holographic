@@ -1620,25 +1620,19 @@ _RE_STEER_FRAME = re.compile(
 _RE_SYSTEM_NOTE_LEAD = re.compile(r"\[System note: [^\]]{0,2000}\]\n\n")
 
 
-def _person_speech(content: str) -> str:
+def _person_speech(content: str, shared: bool = False) -> str:
     """The person's own words in a role="user" turn, "" when the turn carries none.
 
     Envelopes are not speech: a delegation notice, a skill prompt, a system note, a cron wrapper or a recalled
     memory block says nothing about the person, though its prose reads like a decision. A steer is speech behind
     a marker, so only its frame goes. The gateway's own text in front of the person's words (a system note, a quoted
-    reply, an attachment note, the cron hint and run time, in any order) comes off first, with the shapes
-    ``_own_words`` strips for recall; what remains is judged as an envelope only then (Codex and Fable review: the
-    core puts the cron hint and the interrupted-turn note before the person's message).
+    reply, an attachment note, the cron hint and run time, in any order) comes off first, as ``_own_words`` does for
+    recall, and in a *shared* chat a speaker's name goes to the front of a transcript; what remains is judged as an envelope only then
+    (Codex and Fable review: the core puts the cron hint and the interrupted-turn note before the person's message).
     """
     if not isinstance(content, str):
         return ""
-    text = _RE_STEER_FRAME.sub(" ", content).strip()
-    while True:  # each pass takes a prefix off, so it ends
-        note = _RE_SYSTEM_NOTE_LEAD.match(text)
-        rest = _own_words(text[note.end():] if note else text)
-        if rest == text:
-            break
-        text = rest
+    text = _unwrapped(_RE_STEER_FRAME.sub(" ", content).strip(), speech=True, shared=shared)
     return "" if text.lstrip().startswith(_INTERNAL_MESSAGE_PREFIXES) else text
 
 
@@ -2049,21 +2043,103 @@ _RE_LEADING_NOTE = re.compile(
     r'\[Replying to[^\n]*?: ".*?"\]\n\n'
     r"|\[The user sent (?:a document|a text document|an audio file attachment|a video attachment)[^\n]*\]\n\n"
     r"|\[IMPORTANT: You are running as a scheduled cron job\..*?\]\n\n"  # [SILENT] inside ends with "] ", not "]\n\n"
-    r"|\[CURRENT RUN TIME: [^\]\n]*\]\n\n", re.S)
+    r"|\[CURRENT RUN TIME: [^\]\n]*\]\n\n"
+    r"|\[Triggering message id: `[^\]\n]*` — use as `message_id` [^\]\n]*\]\n\n", re.S)  # Discord, outermost (gateway/run_inbound.py)
+
+
+# A recording Hermes transcribed: the words in quotes, the file on the line under them (gateway/run_inbound_media.py
+# audio_marker). It stands in front of a caption, one after another for several recordings, so it is rarely the end of
+# the message. The quotes are Hermes': with them "go" is no phrase of prefetch_skip_phrases and a preference no longer
+# opens its sentence. A quote mark beside a blank line ends the search: «"OK"», typed and queued in front of a recording,
+# is not the beginning of its transcript (Codex and Fable review).
+_AUDIO_FILE = r'"\n\[User sent audio: (?P<file>(?=[^\]\n]*(?:[/\\]|unavailable in this sandbox))[^\]\n]*)\]'
+_VOICE_CLIP = r'"(?P<said>(?:(?!"\n\n|\n\n").)*?)' + _AUDIO_FILE
+# A whole line that only names a file for the model, in the shapes agent/image_replay.py _ATTACHMENT_LOCATION lists, or
+# says that there is none (gateway/run.py _build_media_placeholder, run_inbound.py, run_inbound_transcription.py;
+# agent/image_routing.py, agent/media_input.py; Telegram's media of the message replied to). The path's words are in no
+# fact: with them the person's own fell under prefetch_min_coverage (a live deployment: 27 questions typed brought 19
+# facts, spoken 3). The bracket closes the line and holds a location, so "[Image attached: pending] [retry]" in a
+# pasted log stays.
+_LOCATION = r"(?=[^\]\n]*(?:[/\\]|unavailable in this sandbox))[^\]\n]*\]"
+_FILE_LINE = (
+    r"\[(?:(?:User sent (?:audio|an image|a video|a file)|(?:Image|Audio|Video) attached(?: at)?|User attached file"
+    r"|The user attached (?:an audio file|a video) at|The user sent a voice message"
+    r"|If you need a closer look, use vision_analyze with image_url|The user sent that recording; it is saved at): "
+    + _LOCATION + r"|(?:Replied-to )?(?:image|audio|video|document) '[^\n]{0,300}?' (?:saved at: |(?=unavailable ))" + _LOCATION +
+    r"(?: \[Any transcript quoted above is that replied-to voice note, not this message\.\])?"
+    r"|(?:The user sent an image but (?:I couldn't quite see it |something went wrong when I )"
+    r"|The user (?:sent|forwarded) an image\. (?:It is saved at: |File unavailable )"
+    r"|The user sent a voice message but it came through |voice message could not be transcribed automatically; the audio is "
+    r"|Replied-to Telegram attachment (?:too large |could not be ))[^\]\n]*\]"
+    r"|voice message could not be transcribed\])")
+# A recording without a transcript still is one: it counts where the last of them belongs to the message replied to.
+_UNHEARD = ("[voice message could not be transcribed", "[The user sent a voice message")
+_RE_VOICE_CLIP = re.compile(_VOICE_CLIP + r"(?:\n\n|\s*\Z)", re.S)
+# With a replied-to recording the transcripts stand first, so the first quote mark opens one whatever it says: somebody
+# else's words, blank lines and quotes among them, do not pass as typed.
+_RE_ANY_CLIP = re.compile(r'"(?P<said>.*?)' + _AUDIO_FILE + r"(?:\n\n|\s*\Z)", re.S)
+_RE_FILE_LINE = re.compile(_FILE_LINE + r"(?:\n+|\Z)")
+# Both past the head of a message, where queued ones follow each other ("[User message]", gateway/session_queue_batch.py):
+# a transcript there fills a paragraph of its own, which also keeps the search to one reading of the text.
+_RE_LATER_NOTE = re.compile(r'(?P<at>(?:\n\n|\A)(?:\[User message\]\n)?)"(?P<said>(?:(?!\n\n).)*?)' + _AUDIO_FILE
+                            + r"(?=\n|\Z)|\n{1,2}" + _FILE_LINE + r"(?=\n|\Z)", re.S)
+# Telegram transcribes the voice message a person replies to as well: those are somebody else's words, like a quote
+# (plugins/platforms/telegram/telegram_media_fetch.py cache_replied_media). The note names its file.
+_RE_REPLIED_VOICE = re.compile(
+    r"^\[Replied-to audio '[^\n]{0,300}?' (?:saved at: (?P<file>[^\]\n]*)|unavailable in this sandbox)\] "
+    r"\[Any transcript quoted above is that replied-to voice note, not this message\.\]$", re.M)
+_NO_FILE = "unavailable in this sandbox"  # in place of a path the agent cannot open
+
+
+def _file_name(path: str) -> str:
+    return path.strip().replace("\\", "/").rsplit("/", 1)[-1]
+
+
+def _unwrapped(message: str, author: str = "", *, speech: bool = False, shared: bool = False) -> str:
+    """*message* without what Hermes wraps around it, in one pass: what a transcript says is never read as a note.
+
+    The gateway names the author of a message in a *shared* chat (``[Name] text``), before or after a transcript.
+    Recall takes the turn's *author* off; for *speech* whoever is named goes to the front, where the extraction tells
+    the author's words from somebody else's ("[urgent]" in a private chat is a word of the caption), and the notes only
+    it knows (a system note, a notice under a quote) come off too."""
+    replied = {_file_name(note["file"] or _NO_FILE) for note in _RE_REPLIED_VOICE.finditer(message)}
+    clips = _RE_ANY_CLIP if replied else _RE_VOICE_CLIP
+    name = None
+    if shared if speech else author:
+        name = re.compile((r"\[[^\[\]\n]{1,80}\]" if speech else re.escape(f"[{author}]")) + r"(?: |\n|\Z)")
+    said: list[tuple[str, str]] = []  # (words, file name) of the recordings at the head
+    label, start = "", 0
+    while True:
+        if speech and _RE_NOTICE_TURN.match(message, start):
+            return ""
+        if note := (_RE_LEADING_NOTE.match(message, start) or _RE_FILE_LINE.match(message, start)
+                    or (_RE_SYSTEM_NOTE_LEAD.match(message, start) if speech else None)):
+            if note[0].startswith(_UNHEARD):
+                said.append(("", ""))
+            start = note.end()
+        elif clip := clips.match(message, start):
+            said.append((clip["said"], _file_name(clip["file"])))
+            start = clip.end()
+        elif name and (found := name.match(message, start)):
+            start, name = found.end(), None  # once: a name after it is the person's
+            label = (found[0] if found[0][-1] != "]" else found[0] + " ") if speech else ""
+        else:
+            break
+    if _NO_FILE in replied:
+        said = said[:-1]  # which file is not said: the recording of the message replied to is attached last
+    own = [words for words, file in said if file == _NO_FILE or file not in replied]
+    rest = _RE_LATER_NOTE.sub(
+        lambda m: m["at"] + m["said"] if m["file"] and _file_name(m["file"]) not in replied else "",
+        message[start:])
+    return label + "\n\n".join(filter(None, [*own, rest]))
 
 
 def _own_words(message: str, author: str = "") -> str:
-    """What the person wrote in a turn: the leading quote, attachment notes and cron hint off, "" for a notice. In a
-    shared chat the gateway names the author under the quote (``[Name] text``); that name is the turn's author, not
-    what they asked, and named the same person's facts on each of their messages (14 of 20 group turns measured)."""
-    if _RE_NOTICE_TURN.match(message):
-        return ""
-    start = 0
-    while note := _RE_LEADING_NOTE.match(message, start):
-        start = note.end()
-    if author and message.startswith(f"[{author}] ", start):
-        start += len(author) + 3
-    return message[start:]
+    """What the person wrote or said in a turn: the leading quote, attachment notes and cron hint off, a transcript
+    without Hermes' quotes, no line that only names a file, "" for a notice. In a shared chat the gateway names the
+    author (``[Name] text``); that name is the turn's author, not what they asked, and named the same person's facts on
+    each of their messages (14 of 20 group turns measured)."""
+    return "" if _RE_NOTICE_TURN.match(message) else _unwrapped(message, author)
 
 
 def _parts(text: str) -> list[str]:
@@ -5744,7 +5820,7 @@ class HolographicMemoryProvider(MemoryProvider):
                 content = extract_user_instruction_from_skill_message(content)
             if not isinstance(content, str) or len(content) < _extract_floor(content) or _role_prompt(content):
                 continue  # a prompt pasted whole: its sentences pass one by one (Codex review), none is the user's
-            content = _person_speech(content)
+            content = _person_speech(content, group)
             if not content or _role_prompt(content):
                 continue  # an envelope, not the person; or a prompt pasted behind a quote, judged once the quote is off
             label = _RE_SENDER_LABEL.match(content)

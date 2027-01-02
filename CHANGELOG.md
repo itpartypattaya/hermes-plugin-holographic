@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+What a voice message and a message with a file recall, and what automatic extraction stores from them, changes. No new setting
+and no change of tables or prompts.
+
+### Fixed
+- **A spoken question recalls by its words, not by the path of the recording.** Hermes quotes what it heard and writes under it
+  where the recording lies (`[User sent audio: /opt/data/cache/…]`), and recall searched with that path too: its words are in no
+  fact, so the person's own fell under `prefetch_min_coverage`. Reported from a live deployment: 27 questions typed brought 19
+  facts, spoken 3. The line goes wherever it stands, not only at the end: Hermes puts it in front of a caption and between
+  several recordings. So do the other lines that only name a file: a photo's `[Image attached at: …]`, a document's or a
+  replied-to attachment's `saved at: …`, a recording without a transcript.
+- **Hermes' quotes around a transcript go as well.** A spoken "go" is the phrase listed in `prefetch_skip_phrases`, and with
+  `auto_extract` a spoken preference is stored as it was said: English ones were stored in quotes, a Russian one that opens
+  with «мне» was not stored at all.
+- **A voice message somebody replies to is not their own words.** Telegram has it transcribed as well, and recall searched with
+  it and `auto_extract` could store it as the replier's preference. It is now left out like the text of a quoted message.
+- In a shared chat the author's name after a transcript no longer brings the author's own facts, and a line of somebody else
+  named there is not stored as the author's.
+
 ## 0.63.0 — 2027-01-02
 
 A new command that only counts. No new setting and no change of tables or prompts.

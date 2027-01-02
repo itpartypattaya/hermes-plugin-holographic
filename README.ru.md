@@ -61,6 +61,14 @@ hermes config set memory.provider holographic
 hermes plugins install holographic --ref <полный хэш коммита нужной версии, 40 знаков> --force
 ```
 
+**Если ставит агент, скрипт или команда по ssh без терминала,** добавьте `--yes-deps`. Плагину нужны пакеты Python, и Hermes
+спрашивает согласие на их установку. Когда ответить некому, он отказывает: «dependency install skipped (non-interactive)».
+Новый плагин тогда остаётся выключенным, а уже включённый — на прежней версии. Ключ даёт согласие заранее:
+
+```bash
+hermes plugins install holographic --ref <полный хэш коммита нужной версии, 40 знаков> --force --yes-deps
+```
+
 **Память пропала после `hermes update`.** Факты целы, файл `memory_store.db` на месте. Поставьте плагин заново (если копия
 уже есть, добавьте `--force`), уберите `holographic` из `plugins.disabled` в `config.yaml`, задайте
 `memory.provider: holographic` и перезапустите gateway.
@@ -71,7 +79,7 @@ hermes plugins install holographic --ref <полный хэш коммита н�
 
 | Команда | Что делает |
 |---|---|
-| `hermes plugins install holographic` | Ставит или обновляет плагин; `--ref` — нужный коммит, `--force` — поверх имеющейся копии |
+| `hermes plugins install holographic` | Ставит или обновляет плагин; `--ref` — нужный коммит, `--force` — поверх имеющейся копии, `--yes-deps` — согласие на пакеты Python, когда команду запускает агент или скрипт |
 | `hermes config set memory.provider holographic` | Включает эту память |
 | `hermes memory setup` | Мастер настройки: спрашивает основные параметры |
 | `hermes memory status` | Показывает, какая память включена и работает ли она |
